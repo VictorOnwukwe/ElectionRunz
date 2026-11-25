@@ -84,6 +84,13 @@ export const config = {
     successHoldSeconds: 1.1,
   },
 
+  completion: {
+    /** Seconds the "your vote has been cast" note stays up before Act 1 is marked complete. */
+    confirmationSeconds: 2.2,
+    /** Seconds the end-of-Act-1 card stays up if the player does not dismiss it. */
+    messageSeconds: 14,
+  },
+
   ballot: {
     electionTitle: 'National Civic Assembly Election',
     paperTitle: 'Official Ballot Paper',

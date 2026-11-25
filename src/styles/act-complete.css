@@ -1,0 +1,59 @@
+/* End-of-Act-1 card: a small notice near the top. It never blocks the game or the camera. */
+
+.act-complete {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 184px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  background: rgba(13, 17, 23, 0.94);
+  border: 1px solid #30363d;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  color: #f0f6fc;
+}
+
+.act-complete-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7ee787;
+}
+
+.act-complete-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #b6c2cf;
+}
+
+.act-complete-line-main {
+  font-size: 17px;
+  font-weight: 700;
+  color: #f0f6fc;
+}
+
+.act-complete-ok {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 22px;
+  border: 1px solid #3d4650;
+  border-radius: 22px;
+  background: #1b1f24;
+  color: #f0f6fc;
+  font: 600 15px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.act-complete-ok:focus-visible {
+  outline: 3px solid #ffd33d;
+  outline-offset: 2px;
+}

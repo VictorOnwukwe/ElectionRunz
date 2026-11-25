@@ -33,6 +33,8 @@ import { TutorialPrompt } from '../ui/TutorialPrompt';
 import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
 import { AccreditationPanel } from '../ui/AccreditationPanel';
+import { Act1Completion } from '../election/completion/Act1Completion';
+import { Act1CompletionPanel } from '../ui/Act1CompletionPanel';
 import { BallotSelection } from '../election/ballot/BallotSelection';
 import { BallotSelectionPanel } from '../ui/BallotSelectionPanel';
 import { AccreditationDebugPanel } from '../ui/AccreditationDebugPanel';
@@ -82,6 +84,8 @@ export class Game {
   readonly accreditation: AccreditationService;
   /** The private ballot marking step at the voting booth. Its choice is never shown elsewhere. */
   readonly ballotSelection: BallotSelection;
+  /** The end of Act 1: confirmation -> `complete` phase -> short message. Later acts read `completion.handoffReady`. */
+  readonly completion: Act1Completion;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -94,6 +98,7 @@ export class Game {
   private readonly queueDebugView: QueueDebugView | null;
   private readonly accreditationPanel: AccreditationPanel;
   private readonly ballotSelectionPanel: BallotSelectionPanel;
+  private readonly completionPanel: Act1CompletionPanel;
   private readonly accreditationDebugPanel: AccreditationDebugPanel | null;
   private readonly tutorialPrompt: TutorialPrompt;
   private readonly interactionPrompt: InteractionPrompt;
@@ -171,6 +176,7 @@ export class Game {
     this.officials = new OfficialService(this.queue, this.progress);
     this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
     this.ballotSelection = new BallotSelection(this.officials);
+    this.completion = new Act1Completion(this.officials, this.progress, this.config.completion);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
     this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
@@ -298,6 +304,13 @@ export class Game {
       i18n: this.i18n,
       selection: this.ballotSelection,
     });
+    this.completionPanel = new Act1CompletionPanel({
+      parent: options.hud,
+      i18n: this.i18n,
+      completion: this.completion,
+    });
+    // The confirmation note gives way to the completion card; control is never locked.
+    this.completion.events.on('completed', () => this.interactionPrompt.clearMessage());
     this.ballotIndicator = new BallotIndicator({
       parent: options.hud,
       i18n: this.i18n,
@@ -520,6 +533,8 @@ export class Game {
     this.soundEffects.dispose();
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
+    this.completionPanel.dispose();
+    this.completion.dispose();
     this.ballotSelectionPanel.dispose();
     this.ballotSelection.dispose();
     this.ballotIndicator.dispose();
@@ -566,6 +581,7 @@ export class Game {
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     if (active) this.queue.update(dt, pos.x, pos.z);
     this.accreditation.update(dt);
+    this.completion.update(dt);
     this.accreditationPanel.update();
     this.tutorial.update(dt);
 
@@ -649,7 +665,7 @@ export class Game {
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
-      `ballot ${this.ballotSelection.status}\n` + // status only: never which option
+      `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
     );
   }

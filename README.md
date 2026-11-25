@@ -94,6 +94,15 @@ At the voting booth (after collecting a ballot) the player marks one fictional p
 - **Privacy:** `BallotSelection` keeps the mark in memory only. Its events carry no party data, the HUD/debug overlay show status only (`ballot idle|open|confirmed`), NPCs never see it, nothing is stored or logged, and it is cleared on reset. Having a ballot, having marked it, and having deposited it are separate facts (`OfficialService.hasBallot`/`hasVoted`, `BallotSelection.isLocked`).
 - **Not built yet:** depositing the ballot in the box and the booth camera framing (next prompt).
 
+## End of Act 1
+
+`src/election/completion/Act1Completion.ts` sequences the finish: the deposit confirmation stays up for `config.completion.confirmationSeconds`, then the phase moves `ballot_cast` → `complete`, the `completed` event fires (once per run), and a short card (`Act1CompletionPanel`) appears: "Your vote is cast. Election Day continues. Stay informed. Observe the process." It closes on OK or after `messageSeconds`.
+
+- The player is never locked; walking and looking continue throughout.
+- Later systems can detect completion through `progress.is('act1_vote', 'complete')`, the `phaseChanged` event, `completion.events 'completed'`, or `completion.handoffReady` (the Act 2 handoff point). Nothing here starts Act 2, incidents, or counting.
+- Copy rule: no confrontation, no obligation to stay, no suggestion that voting needs follow-up. `act1CompletionUi.test.ts` checks both languages against a forbidden-wording list.
+- A reset cancels a pending completion and clears the card and handoff flag. Repeated deposits are refused by `OfficialService`, and a stray second `voteCast` event is ignored.
+
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.
