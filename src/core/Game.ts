@@ -33,6 +33,7 @@ import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
 import { AccreditationPanel } from '../ui/AccreditationPanel';
 import { AccreditationDebugPanel } from '../ui/AccreditationDebugPanel';
+import { BallotIndicator } from '../ui/BallotIndicator';
 import { TouchStickVisual } from '../ui/TouchStickVisual';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
@@ -92,6 +93,7 @@ export class Game {
   private readonly interactionPrompt: InteractionPrompt;
   private readonly tutorialDebugPanel: TutorialDebugPanel | null;
   private readonly stickVisual: TouchStickVisual;
+  private readonly ballotIndicator: BallotIndicator;
   private readonly arrivalZone: GameplayMarker;
   private readonly arrivalRadius: number;
   private readonly tutorialSignals: TutorialSignals = {
@@ -225,6 +227,18 @@ export class Game {
       });
     }
 
+    const votingBoothPoint = getMarker('voting_booth_point');
+    if (votingBoothPoint) {
+      this.interactions.register({
+        id: 'voting_booth',
+        x: votingBoothPoint.position.x,
+        z: votingBoothPoint.position.z,
+        radius: 1.8,
+        labelKey: 'interaction.votingBooth',
+        enabled: () => this.canInteract() && this.officials.hasBallot && !this.officials.hasVoted,
+      });
+    }
+
     // World-side reactions to act changes. Registered before the tutorial so the
     // world is already prepared (counters zeroed, camera following) when the
     // tutorial takes its starting measurements.
@@ -259,6 +273,11 @@ export class Game {
       i18n: this.i18n,
       accreditation: this.accreditation,
     });
+    this.ballotIndicator = new BallotIndicator({
+      parent: options.hud,
+      i18n: this.i18n,
+      officials: this.officials,
+    });
     this.accreditationDebugPanel = this.config.debug.enabled
       ? new AccreditationDebugPanel({
           parent: options.hud,
@@ -289,7 +308,19 @@ export class Game {
       } else if (point.id === 'official_ballot') {
         const ok = this.officials.collectBallot();
         if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.ballot.issued'));
+      } else if (point.id === 'voting_booth') {
+        this.interactionPrompt.showMessage(this.i18n.t('voting.objectiveBooth'));
       }
+    });
+
+    this.officials.events.on('ballotCollected', () => {
+      this.world.player.setHasBallot(true);
+    });
+    this.officials.events.on('voteCast', () => {
+      this.world.player.setHasBallot(false);
+    });
+    this.officials.events.on('reset', () => {
+      this.world.player.setHasBallot(false);
     });
     this.tutorial.events.on('completed', () => {
       if (this.queue.isPlayerQueued) {
@@ -433,6 +464,7 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
+    this.ballotIndicator.dispose();
     this.accreditation.dispose();
     this.officialView.dispose();
     this.officials.dispose();
@@ -516,6 +548,7 @@ export class Game {
   private resetWorldState(): void {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
+    this.world.player.setHasBallot(false);
     this.queue.reset();
     this.accreditation.reset();
     this.officials.reset();

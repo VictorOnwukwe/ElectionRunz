@@ -80,6 +80,20 @@ describe('PlayerCharacter 3D rendering pipeline', () => {
     character.dispose();
   });
 
+  it('toggles ballot placeholder visibility and reflects hasBallot state', () => {
+    const character = new PlayerCharacter();
+
+    expect(character.hasBallot).toBe(false);
+
+    character.setHasBallot(true);
+    expect(character.hasBallot).toBe(true);
+
+    character.setHasBallot(false);
+    expect(character.hasBallot).toBe(false);
+
+    character.dispose();
+  });
+
   it('disposes resources cleanly without error', () => {
     const character = new PlayerCharacter();
     expect(() => character.dispose()).not.toThrow();

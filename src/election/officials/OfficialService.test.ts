@@ -161,6 +161,71 @@ describe('OfficialService: eligibility', () => {
     service.reset();
     expect(service.isAccredited).toBe(false);
     expect(service.hasBallot).toBe(false);
+    expect(service.ballot).toBeNull();
+    expect(service.hasVoted).toBe(false);
+    expect(service.isBallotEligible()).toBe(false);
+    expect(service.canVote()).toBe(false);
+  });
+
+  it('creates an authoritative BallotRecord with serial number and neutral parties', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    let collectedEventBallot: unknown = null;
+    service.events.on('ballotCollected', ({ ballot }) => {
+      collectedEventBallot = ballot;
+    });
+
+    service.accreditPlayer();
+    const ok = service.collectBallot();
+    expect(ok).toBe(true);
+
+    const ballot = service.ballot;
+    expect(ballot).not.toBeNull();
+    expect(ballot?.serialNumber).toMatch(/^PU01-2026-\d{4}$/);
+    expect(ballot?.isCast).toBe(false);
+    expect(ballot?.parties.length).toBeGreaterThanOrEqual(4);
+    expect(collectedEventBallot).toBe(ballot);
+  });
+
+  it('canVote() gates voting on holding a ballot and not having already voted', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    expect(service.canVote()).toBe(false);
+
+    service.accreditPlayer();
+    expect(service.canVote()).toBe(false);
+
+    service.collectBallot();
+    expect(progress.phase).toBe('ballot_received');
+    expect(service.canVote()).toBe(true);
+
+    let voteCastEmitted = false;
+    service.events.on('voteCast', () => {
+      voteCastEmitted = true;
+    });
+
+    expect(service.recordVoteCast()).toBe(true);
+    expect(voteCastEmitted).toBe(true);
+    expect(service.hasBallot).toBe(false);
+    expect(service.hasVoted).toBe(true);
+    expect(service.ballot?.isCast).toBe(true);
+    expect(service.canVote()).toBe(false);
     expect(service.isBallotEligible()).toBe(false);
   });
 });

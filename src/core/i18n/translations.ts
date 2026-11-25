@@ -74,6 +74,7 @@ export const TRANSLATIONS = {
     'accreditation.retry': 'Try again',
     'accreditation.close': 'Close',
     'interaction.collect_ballot': 'Collect ballot',
+    'interaction.votingBooth': 'Enter voting booth',
     'official.accreditation.verified': 'Accreditation verified. Proceed to collect your ballot.',
     'official.ballot.issued': 'Official ballot paper collected. Proceed to the voting booth.',
     'queue.rejoined': 'You are back in the line, at the back. Stand on the green ring.',
@@ -86,6 +87,9 @@ export const TRANSLATIONS = {
     // Election & Voting flow
     'voting.voteCast': 'Your vote has been cast.',
     'voting.ballotReceived': 'Ballot received.',
+    'voting.ballotInHand': 'Official Ballot in hand',
+    'voting.objectiveBooth': 'Proceed to the private voting booth to cast your vote.',
+    'voting.needBallot': 'You need an official ballot paper before entering the voting booth.',
     'voting.accreditationComplete': 'Accreditation complete.',
   },
   pcm: {
@@ -157,6 +161,7 @@ export const TRANSLATIONS = {
     'accreditation.retry': 'Try again',
     'accreditation.close': 'Close',
     'interaction.collect_ballot': 'Collect ballot paper',
+    'interaction.votingBooth': 'Enter voting booth',
     'official.accreditation.verified': 'Accreditation don verify. Go collect your ballot.',
     'official.ballot.issued': 'You don collect official ballot paper. Go di voting booth.',
     'queue.rejoined': 'You don come back for di line, for di back. Stand for di green ring.',
@@ -169,6 +174,9 @@ export const TRANSLATIONS = {
     // Election & Voting flow
     'voting.voteCast': 'Your vote don enter.',
     'voting.ballotReceived': 'Ballot don land.',
+    'voting.ballotInHand': 'Official Ballot dey your hand',
+    'voting.objectiveBooth': 'Waka go di secret voting booth make you vote.',
+    'voting.needBallot': 'You need official ballot paper before you enter voting booth.',
     'voting.accreditationComplete': 'Accreditation don finish.',
   },
 } as const;

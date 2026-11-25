@@ -95,3 +95,39 @@ body {
   text-align: center;
   font-size: 16px;
 }
+
+/* Ballot possession HUD indicator */
+.hud-ballot-indicator {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(13, 17, 23, 0.88);
+  border: 1px solid rgba(63, 185, 80, 0.6);
+  border-radius: 20px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: #f0f6fc;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  pointer-events: auto;
+  animation: ballot-appear 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud-ballot-indicator .hud-ballot-icon {
+  font-size: 16px;
+}
+
+@keyframes ballot-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

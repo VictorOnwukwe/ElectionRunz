@@ -4,7 +4,7 @@
  */
 
 const isDev = import.meta.env.DEV;
-const params = new URLSearchParams(window.location.search);
+const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
 
 /** `?debug=1` forces debug on (e.g. on a production build); `?debug=0` forces it off. */
 function flag(name: string, fallback: boolean): boolean {
@@ -84,6 +84,46 @@ export const config = {
     successHoldSeconds: 1.1,
   },
 
+  ballot: {
+    electionTitle: 'National Civic Assembly Election',
+    paperTitle: 'Official Ballot Paper',
+    serialPrefix: 'PU01-2026',
+    parties: [
+      {
+        id: 'app',
+        name: 'Alliance for Progressive People',
+        acronym: 'APP',
+        slogan: 'Forward Together',
+        symbol: 'Handshake',
+        color: '#1e88e5',
+      },
+      {
+        id: 'ndc',
+        name: 'National Democratic Coalition',
+        acronym: 'NDC',
+        slogan: 'Justice & Opportunity',
+        symbol: 'Scale of Justice',
+        color: '#2e7d32',
+      },
+      {
+        id: 'upf',
+        name: 'United People Front',
+        acronym: 'UPF',
+        slogan: 'Unity & Prosperity',
+        symbol: 'Rising Sun',
+        color: '#d32f2f',
+      },
+      {
+        id: 'mfa',
+        name: 'Movement for Future Action',
+        acronym: 'MFA',
+        slogan: 'Innovation & Youth',
+        symbol: 'Sprout',
+        color: '#f57c00',
+      },
+    ],
+  },
+
   queue: {
     /** Civilians already standing in line when the player arrives (slots 1..N). */
     civilianCount: 4,
@@ -123,3 +163,19 @@ export const config = {
 } as const;
 
 export type GameConfig = typeof config;
+
+export interface FictionalParty {
+  readonly id: string;
+  readonly name: string;
+  readonly acronym: string;
+  readonly slogan: string;
+  readonly symbol: string;
+  readonly color: string;
+}
+
+export interface BallotConfig {
+  readonly electionTitle: string;
+  readonly paperTitle: string;
+  readonly serialPrefix: string;
+  readonly parties: readonly FictionalParty[];
+}

@@ -39,6 +39,7 @@ export class PlayerCharacter {
   private readonly waistMesh: THREE.Mesh;
   private readonly headGroup = new THREE.Group();
   private readonly hairMeshes = new Map<HairstyleId, THREE.Object3D>();
+  private readonly ballotMesh: THREE.Mesh;
 
   constructor(initialConfig?: PlayerAppearanceConfig) {
     this.root.name = 'PlayerCharacter';
@@ -134,7 +135,20 @@ export class PlayerCharacter {
     rightForearm.position.set(0.36, 1.02, 0);
     rightForearm.castShadow = true;
 
-    this.torsoGroup.add(leftUpperArm, rightUpperArm, leftForearm, rightForearm);
+    // 3b. Placeholder ballot paper in hand
+    const ballotGeo = new THREE.BoxGeometry(0.12, 0.16, 0.005);
+    const ballotMat = new THREE.MeshStandardMaterial({
+      color: 0xfdfdfd,
+      roughness: 0.4,
+    });
+    this.ballotMesh = new THREE.Mesh(ballotGeo, ballotMat);
+    this.ballotMesh.position.set(0.38, 0.85, 0.08);
+    this.ballotMesh.rotation.set(0.2, 0, -0.15);
+    this.ballotMesh.castShadow = true;
+    this.ballotMesh.visible = false;
+    this.disposables.push(ballotGeo, ballotMat);
+
+    this.torsoGroup.add(leftUpperArm, rightUpperArm, leftForearm, rightForearm, this.ballotMesh);
 
     // 4. Head & Neck
     const neckGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.12, 12);
@@ -164,6 +178,16 @@ export class PlayerCharacter {
 
   get appearance(): PlayerAppearanceConfig {
     return { ...this.config };
+  }
+
+  /** True while the player character is visibly holding the official ballot paper. */
+  get hasBallot(): boolean {
+    return this.ballotMesh.visible;
+  }
+
+  /** Shows or hides the paper placeholder attached to the player's hand. */
+  setHasBallot(visible: boolean): void {
+    this.ballotMesh.visible = visible;
   }
 
   setAppearance(config: PlayerAppearanceConfig): void {
