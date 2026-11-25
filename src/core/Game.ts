@@ -1,4 +1,5 @@
 import { SoundEffects } from '../audio/SoundEffects';
+import { AtmosphereAudio } from '../audio/AtmosphereAudio';
 import { CameraRig } from '../camera/CameraRig';
 import { DebugOverlay } from '../debug/DebugOverlay';
 import { InputManager } from '../input/InputManager';
@@ -12,6 +13,8 @@ import { PointerControlsSource } from '../input/PointerControlsSource';
 import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
+import { ChatterSystem } from '../npc/ChatterSystem';
+import { ChatterBubbleView } from '../ui/ChatterBubbleView';
 import { QueueDebugView } from '../debug/QueueDebugView';
 import { PedestrianDebugView } from '../debug/PedestrianDebugView';
 import { OfficialService } from '../election/officials/OfficialService';
@@ -82,6 +85,7 @@ export class Game {
   readonly queue: QueueSystem;
   /** Autonomous population coordinator for the polling unit. */
   readonly population: PollingPopulationDirector;
+  readonly chatter: ChatterSystem;
   readonly officials: OfficialService;
   readonly officialView: OfficialView;
   /** The timed accreditation sequence at the official's desk. */
@@ -99,6 +103,7 @@ export class Game {
   private readonly customizationScreen: CharacterCustomizationScreen | null;
   private readonly openingScreen: OpeningMotivationScreen | null;
   private readonly queueView: QueueView;
+  private readonly chatterBubble: ChatterBubbleView;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -112,6 +117,7 @@ export class Game {
   private readonly stickVisual: TouchStickVisual;
   private readonly ballotIndicator: BallotIndicator;
   private readonly soundEffects = new SoundEffects();
+  private readonly atmosphereAudio = new AtmosphereAudio();
   private readonly arrivalZone: GameplayMarker;
   private readonly arrivalRadius: number;
   private readonly tutorialSignals: TutorialSignals = {
@@ -185,6 +191,13 @@ export class Game {
       stations: getPollingStationPoses(),
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
+    });
+    this.chatter = new ChatterSystem({
+      i18n: this.i18n,
+    });
+    this.chatterBubble = new ChatterBubbleView({
+      parent: options.hud,
+      chatter: this.chatter,
     });
     this.queueView = new QueueView(this.queue, this.population);
     this.world.scene.add(this.queueView.root);
@@ -346,7 +359,10 @@ export class Game {
         })
       : null;
     // Clear the earlier "you are at the front" note so it does not sit behind the card.
-    this.accreditation.events.on('started', () => this.interactionPrompt.clearMessage());
+    this.accreditation.events.on('started', () => {
+      this.interactionPrompt.clearMessage();
+      this.chatter.clearCurrent();
+    });
     // Once the card closes and control is back, point the player at the ballot desk.
     this.accreditation.events.on('closed', ({ outcome }) => {
       if (outcome === 'success') this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
@@ -359,6 +375,7 @@ export class Game {
         lookAt: { x: booth.x, y: 0.95, z: booth.z - 0.8 },
       });
       this.interactionPrompt.clearMessage();
+      this.chatter.clearCurrent();
     });
     this.ballotSelection.events.on('confirmed', () => {
       this.cameraRig.setPrivacyFraming(null);
@@ -473,6 +490,7 @@ export class Game {
       parent: options.hud,
       i18n: this.i18n,
       onContinue: () => {
+        this.atmosphereAudio.unlock();
         if (this.progress.is('act1_vote', 'setup')) {
           this.progress.transitionToPhase('arrival');
         }
@@ -553,7 +571,10 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.tutorialDebugPanel?.dispose();
+    this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
+    this.chatterBubble.dispose();
+    this.chatter.dispose();
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
     this.completionPanel.dispose();
@@ -607,6 +628,12 @@ export class Game {
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
+    if (active && !locked && !this.tutorialPromptVisible()) {
+      this.chatter.update(dt, pos.x, pos.z, this.queue.civilians);
+    } else {
+      this.chatter.clearCurrent();
+    }
+    this.atmosphereAudio.update(dt);
     this.accreditation.update(dt);
     this.completion.update(dt);
     this.accreditationPanel.update();
@@ -630,6 +657,11 @@ export class Game {
   /** Interactions are offered once the player has control and no card is covering the screen. */
   private canInteract(): boolean {
     return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked;
+  }
+
+  private tutorialPromptVisible(): boolean {
+    const snap = this.tutorial.snapshot();
+    return snap.state === 'active' && !!snap.step;
   }
 
   private readTutorialSignals(): Readonly<TutorialSignals> {
@@ -656,6 +688,7 @@ export class Game {
     this.ballotSelection.reset();
     this.queue.reset();
     this.population.reset();
+    this.chatter.reset();
     this.accreditation.reset();
     this.officials.reset();
     this.interactions.reset();
