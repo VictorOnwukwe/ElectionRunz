@@ -31,6 +31,13 @@ export const TRANSLATIONS = {
     'customization.clothing': 'Clothing',
     'customization.confirm': 'Confirm & Continue',
 
+    // Opening motivation sequence
+    'opening.tag': 'Act 1 — Arrive and Vote',
+    'opening.title': 'Election Morning',
+    'opening.body1': 'Today is election day. You arrive at your polling unit not as a party operative or a partisan activist, but as an ordinary citizen who cares about this country.',
+    'opening.body2': 'Your plan is simple: accredit, cast your ballot peacefully in private, and stay to observe the count. The democratic process is only as strong as the people who show up to protect its integrity.',
+    'opening.continue': 'Begin Election Day',
+
     // Tutorial & Actions (Test strings)
     'tutorial.move': 'Move',
     'tutorial.look': 'Look',
@@ -67,6 +74,13 @@ export const TRANSLATIONS = {
     'customization.hair': 'Hair Style',
     'customization.clothing': 'Cloth',
     'customization.confirm': 'Konfam & Kontinue',
+
+    // Opening motivation sequence
+    'opening.tag': 'Act 1 — Reach & Vote',
+    'opening.title': 'Election Morning',
+    'opening.body1': 'Today na election day. You reach your polling unit not as party member or person wey dey carry party for head, but as ordinary citizen wey love this country.',
+    'opening.body2': 'Your plan clear: do accreditation, vote for secret peacefully, and stand ground to observe di count. Di election dey work well when correct citizens show up to protect am.',
+    'opening.continue': 'Start Election Day',
 
     // Tutorial & Actions (Test strings)
     'tutorial.move': 'Waka',

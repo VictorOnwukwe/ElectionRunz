@@ -10,6 +10,7 @@ import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
 import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
 import { CharacterCustomizationScreen } from '../ui/CharacterCustomizationScreen';
+import { OpeningMotivationScreen } from '../ui/OpeningMotivationScreen';
 import { config, type GameConfig } from './config';
 import { GameLoop, type FrameInfo } from './GameLoop';
 import { Renderer } from './Renderer';
@@ -45,6 +46,7 @@ export class Game {
   private readonly debug: DebugOverlay | null;
   private readonly languageScreen: LanguageSelectionScreen | null;
   private readonly customizationScreen: CharacterCustomizationScreen | null;
+  private readonly openingScreen: OpeningMotivationScreen | null;
   private readonly resizeObserver: ResizeObserver;
   private disposed = false;
   /** True between start() and stop(); visibility pauses don't change it. */
@@ -108,30 +110,47 @@ export class Game {
       onConfirm: (_appearance) => {
         this.customizationScreen?.hide();
         if (this.progress.is('act1_vote', 'setup')) {
-          this.progress.transitionToPhase('arrival');
+          this.openingScreen?.show();
         }
       },
     });
     this.customizationScreen.hide();
 
+    // Opening motivation sequence overlay
+    this.openingScreen = new OpeningMotivationScreen({
+      parent: options.hud,
+      i18n: this.i18n,
+      onContinue: () => {
+        if (this.progress.is('act1_vote', 'setup')) {
+          this.progress.transitionToPhase('arrival');
+        }
+      },
+    });
+    this.openingScreen.hide();
+
     // React to phase changes and reset
     this.progress.events.on('phaseChanged', ({ to }) => {
       if (to === 'setup') {
+        this.openingScreen?.hide();
         this.customizationScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
         this.customizationScreen?.hide();
+        this.openingScreen?.hide();
       }
     });
 
     this.progress.events.on('reset', ({ to }) => {
+      this.openingScreen?.reset();
       if (to.act === 'act1_vote' && to.phase === 'setup') {
+        this.openingScreen?.hide();
         this.customizationScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
         this.customizationScreen?.hide();
+        this.openingScreen?.hide();
       }
     });
 
@@ -180,6 +199,7 @@ export class Game {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.openingScreen?.dispose();
     this.customizationScreen?.dispose();
     this.languageScreen?.dispose();
     this.settings.dispose();

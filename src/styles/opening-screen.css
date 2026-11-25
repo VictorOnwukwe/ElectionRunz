@@ -1,0 +1,140 @@
+/* Opening motivation sequence screen overlay and card */
+
+.opening-screen-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(13, 17, 23, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 100;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.opening-card {
+  width: 100%;
+  max-width: 480px;
+  background: #1b1f24;
+  border: 1px solid #30363d;
+  border-radius: 14px;
+  padding: 28px 24px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+}
+
+.opening-badge {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: rgba(46, 160, 67, 0.15);
+  border: 1px solid rgba(46, 160, 67, 0.4);
+  color: #7ee787;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.opening-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.opening-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #f0f6fc;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.opening-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.opening-paragraph {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #c9d1d9;
+}
+
+.opening-paragraph.secondary {
+  color: #8b949e;
+}
+
+.opening-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.opening-continue-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 24px;
+  background: #238636;
+  border: 1px solid rgba(240, 246, 252, 0.1);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.opening-continue-btn:hover {
+  background: #2ea043;
+  transform: translateY(-1px);
+}
+
+.opening-continue-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.opening-continue-btn:active {
+  background: #267a36;
+  transform: translateY(0);
+}
+
+/* Very narrow mobile viewport adjustments (< 360px) */
+@media (max-width: 360px) {
+  .opening-card {
+    padding: 20px 16px;
+    gap: 14px;
+  }
+
+  .opening-title {
+    font-size: 20px;
+  }
+
+  .opening-paragraph {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .opening-continue-btn {
+    min-height: 48px;
+    font-size: 15px;
+  }
+}
