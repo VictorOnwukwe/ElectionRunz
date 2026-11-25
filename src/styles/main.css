@@ -419,3 +419,76 @@ body {
   font-style: italic;
 }
 
+
+/* Voter assistance card: small, non-modal, never blocks movement */
+.assist-card {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 68px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(92vw, 400px);
+  padding: 12px 16px;
+  background: rgba(13, 17, 23, 0.92);
+  border: 1px solid rgba(126, 231, 135, 0.5);
+  border-radius: 12px;
+  color: #f0f6fc;
+  z-index: 16;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.assist-speaker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7ee787;
+}
+
+.assist-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.assist-timer {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.assist-timer-fill {
+  height: 100%;
+  background: rgba(126, 231, 135, 0.8);
+}
+
+.assist-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.assist-help,
+.assist-skip {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assist-help {
+  flex: 1;
+  border: 1px solid rgba(126, 231, 135, 0.6);
+  background: rgba(35, 134, 54, 0.92);
+  color: #fff;
+}
+
+.assist-skip {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #c9d1d9;
+}

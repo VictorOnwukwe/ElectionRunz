@@ -158,3 +158,12 @@ Key rules:
 - **Queue:** `VoterQueue` order is authoritative; each slot is free / reserved / occupied. The player is a normal occupant, newcomers join behind the current tail, and a release shifts everyone forward. `reset()` clears reservations.
 - **Arrival pacing:** 12–28 s base interval, occasional 25–45 s pauses, irregular, slowing or pausing when the line is long (`config.ts`).
 - **Debug (dev or `?debug=1`):** F6 / `?colliders=1` shows collider boxes and body radii (red = blocked), F7 / `?routes=1` shows remaining waypoints. The debug overlay lists queue slot states, arrival timer and pending arrivals.
+
+## Voter assistance (Act 1)
+
+Three optional, non-combat moments: a lost voter asks where the line starts, a first-time voter asks what happens next, an elderly voter asks where to wait. Each is a person standing in the compound with a floating marker, offered once the tutorial is done.
+
+- **Flow:** *Talk* → a small card (not a modal; movement is never locked) → one helpful button, or **Not now** (Enter helps, Escape skips) → a short thank-you. The card closes by itself after 20 s, if you walk away, or if another card (accreditation, ballot) opens.
+- **Once per run:** helping completes a request for good; skipping lets you ask again. `VoterAssistance` (`src/election/assistance`) is pure logic with a `helped` event. No civic metric exists yet, so nothing is awarded; the future metric should subscribe to `assistance.events.helped`.
+- **Reset:** the Act 1 reset makes everyone need help again.
+- **Copy:** English and Nigerian Pidgin in `translations.ts` (`assist.*`). The player speaks as a fellow voter, never as an official, and gives only general directions.

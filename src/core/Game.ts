@@ -14,6 +14,10 @@ import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
 import { ChatterSystem } from '../npc/ChatterSystem';
+import { AssistanceView } from '../npc/AssistanceView';
+import { AssistancePanel } from '../ui/AssistancePanel';
+import { VoterAssistance } from '../election/assistance/VoterAssistance';
+import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
 import { ChatterBubbleView } from '../ui/ChatterBubbleView';
 import { QueueDebugView } from '../debug/QueueDebugView';
 import { PedestrianDebugView } from '../debug/PedestrianDebugView';
@@ -86,6 +90,8 @@ export class Game {
   /** Autonomous population coordinator for the polling unit. */
   readonly population: PollingPopulationDirector;
   readonly chatter: ChatterSystem;
+  /** Optional, once-per-run voter help during Act 1. Later systems can subscribe to `assistance.events.helped`. */
+  readonly assistance: VoterAssistance;
   readonly officials: OfficialService;
   readonly officialView: OfficialView;
   /** The timed accreditation sequence at the official's desk. */
@@ -104,6 +110,8 @@ export class Game {
   private readonly openingScreen: OpeningMotivationScreen | null;
   private readonly queueView: QueueView;
   private readonly chatterBubble: ChatterBubbleView;
+  private readonly assistanceView: AssistanceView;
+  private readonly assistancePanel: AssistancePanel;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -199,6 +207,14 @@ export class Game {
       parent: options.hud,
       chatter: this.chatter,
     });
+    this.assistance = new VoterAssistance();
+    this.assistanceView = new AssistanceView(this.assistance);
+    this.world.scene.add(this.assistanceView.root);
+    this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance });
+    // The people who ask for help are solid, so nobody (player or voter) walks through them.
+    for (const r of ASSISTANCE_REQUESTS) {
+      this.world.collision.addCollider({ id: `assist_${r.id}`, minX: r.x - 0.28, maxX: r.x + 0.28, minZ: r.z - 0.28, maxZ: r.z + 0.28 });
+    }
     this.queueView = new QueueView(this.queue, this.population);
     this.world.scene.add(this.queueView.root);
     this.officials = new OfficialService(this.queue, this.progress);
@@ -251,6 +267,18 @@ export class Game {
           // After a debug "reset accreditation" the player queues up again.
           (this.progress.is('act1_vote', 'accreditation') && !this.officials.isAccredited)),
     });
+
+    for (const r of ASSISTANCE_REQUESTS) {
+      this.interactions.register({
+        id: `assist:${r.id}`,
+        x: r.x,
+        z: r.z,
+        radius: r.radius,
+        labelKey: 'assist.talk',
+        // Offered only once the tutorial has finished and nothing else is covering the screen.
+        enabled: () => this.canInteract() && !this.tutorialPromptVisible() && this.assistance.canOpen(r.id),
+      });
+    }
 
     const accreditationPoint = getMarker('accreditation_point');
     if (accreditationPoint) {
@@ -389,6 +417,13 @@ export class Game {
       : null;
 
     this.interactions.events.on('interacted', ({ point }) => {
+      if (point.id.startsWith('assist:')) {
+        if (this.assistance.open(point.id.slice('assist:'.length))) {
+          this.interactionPrompt.clearMessage();
+          this.chatter.clearCurrent();
+        }
+        return;
+      }
       if (point.id === TUTORIAL_INTERACTION_ID) {
         this.interactionPrompt.showMessage(this.i18n.t('interaction.infoBoard.text'));
         this.tutorial.notifyInteraction(point.id);
@@ -573,6 +608,9 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
+    this.assistancePanel.dispose();
+    this.assistanceView.dispose();
+    this.assistance.dispose();
     this.chatterBubble.dispose();
     this.chatter.dispose();
     this.accreditationDebugPanel?.dispose();
@@ -628,7 +666,12 @@ export class Game {
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
-    if (active && !locked && !this.tutorialPromptVisible()) {
+    // Helping is optional and never holds the player: anything that covers the screen just closes it.
+    if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
+    this.assistance.update(dt, pos.x, pos.z);
+    this.assistancePanel.update();
+    this.assistanceView.update(dt, pos.x, pos.z);
+    if (active && !locked && !this.tutorialPromptVisible() && !this.assistance.isActive) {
       this.chatter.update(dt, pos.x, pos.z, this.queue.civilians);
     } else {
       this.chatter.clearCurrent();
@@ -689,6 +732,7 @@ export class Game {
     this.queue.reset();
     this.population.reset();
     this.chatter.reset();
+    this.assistance.reset();
     this.accreditation.reset();
     this.officials.reset();
     this.interactions.reset();
@@ -739,6 +783,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
