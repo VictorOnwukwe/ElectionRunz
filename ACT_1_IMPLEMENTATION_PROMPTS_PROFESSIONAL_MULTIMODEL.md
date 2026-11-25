@@ -171,8 +171,6 @@ Tiny mechanical edit only?
 
 Copy/localization review only?
 → Claude Haiku
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 Do not optimize for the lowest nominal model cost.
@@ -249,8 +247,6 @@ Receive Vote-Cast Confirmation
 Act 1 Complete
 ↓
 Election Day Continues
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -352,8 +348,6 @@ OUTPUT
 ### Recommended Act 1 Build Order
 ### Risks
 ### Recommended Next Prompt
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -432,8 +426,6 @@ FINAL REPORT
 ### Allowed Transitions
 ### Tests
 ### Known Limitations
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -486,8 +478,6 @@ FINAL REPORT
 ### Persistence
 ### Mobile Verification
 ### Remaining
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -536,8 +526,6 @@ Selected appearance must be available to the player system and allow Act 1 setup
 
 VERIFICATION
 Test every category, reload persistence, reset, body-preset switching, and mobile layout. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -604,8 +592,6 @@ DO NOT
 
 VERIFICATION
 Manually confirm the player can navigate the blockout and reach all markers. Check narrow viewport. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -650,8 +636,6 @@ DO NOT
 
 VERIFICATION
 Test fresh run, reset, English, Pidgin, mobile width. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -702,8 +686,6 @@ Guard against double advancement, stuck state after reset, joining queue before 
 
 VERIFICATION
 Test keyboard/mouse, touch path if available, reset, skip controls, and sequence breaks. Run build/tests.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -754,12 +736,379 @@ DO NOT
 
 VERIFICATION
 Test join, advance, front, leave/rejoin according to rule, reset, repeated run. Run build/tests.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 9 — Add Election Officials and Polling Desk Behavior
+
+# Prompt 9 — Implement the Complete Civilian Voter Lifecycle
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:**  
+`feat: add complete civilian voter lifecycle`
+
+```text
+Read:
+
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+
+Then inspect the current implementation from Prompts 1–8 before editing.
+
+You are extending the voter queue system created in Prompt 8.
+
+Do not assume the repository still matches an earlier turn. Read the actual current files and adapt to them.
+
+## Product problem
+
+Civilian NPCs must not behave like queue decorations that disappear after reaching accreditation.
+
+Each civilian should complete a simplified voter journey:
+
+ARRIVING
+→ FINDING_QUEUE
+→ QUEUED
+→ MOVING_FORWARD
+→ AT_ACCREDITATION
+→ BEING_ACCREDITED
+→ ACCREDITED
+→ COLLECTING_BALLOT
+→ WALKING_TO_VOTING_AREA
+→ VOTING_PRIVATELY
+→ WALKING_TO_BALLOT_BOX
+→ CASTING_BALLOT
+→ POST_VOTE
+   → LEAVING_POLLING_AREA
+   OR
+   → STAYING_TO_OBSERVE
+
+You may rename states to fit the existing architecture, but preserve this progression.
+
+## Election-process abstraction
+
+For NPCs, the intended sequence is:
+
+1. arrive,
+2. join queue,
+3. move forward,
+4. complete simplified accreditation,
+5. receive ballot,
+6. walk to private voting area,
+7. spend a short believable time voting,
+8. walk to ballot box,
+9. deposit ballot,
+10. transition to post-vote behavior.
+
+Do not simulate real identity data.
+Do not model a named real election device in detail.
+Do not reveal which fictional party an NPC voted for.
+
+## Architecture
+
+The lifecycle must be state-driven.
+
+There must be one authoritative civilian voter state.
+
+Do not derive lifecycle state from:
+- animation completion alone,
+- mesh parenting,
+- scene hierarchy,
+- scattered timers.
+
+If an NPC state machine already exists, extend it rather than creating a competing system.
+
+Keep state separate from Three.js presentation.
+
+## Queue integration
+
+When a civilian reaches the front:
+
+1. the queue system hands them into accreditation,
+2. the front slot is released when appropriate,
+3. remaining voters advance,
+4. the civilian continues to accreditation instead of disappearing.
+
+If Prompt 8 currently despawns/removes front voters, replace that behavior with a lifecycle transition.
+
+## Accreditation
+
+NPC accreditation is autonomous and lightweight:
+
+- move to accreditation marker,
+- face official if practical,
+- pause for a configurable short duration,
+- mark accreditation complete,
+- continue to ballot collection.
+
+Do not build the player's detailed accreditation UI here.
+
+## Ballot collection
+
+After accreditation:
+
+- move to ballot official / collection marker,
+- pause briefly,
+- set NPC ballot possession to true,
+- continue toward voting area.
+
+A visible ballot mesh is optional.
+Logical state is mandatory.
+
+## Voting behavior
+
+At the voting area:
+
+- occupy the configured voting point,
+- enter private-voting state,
+- remain for a small randomized duration,
+- exit with a completed ballot.
+
+Use a configurable range such as roughly 2–5 seconds in the accelerated simulation.
+
+Do not expose vote choice.
+
+## Ballot-box behavior
+
+After voting:
+
+- move to ballot-box marker,
+- pause briefly,
+- enter casting-ballot state,
+- set ballot possession to false,
+- mark NPC as having voted.
+
+Do not despawn the civilian beside the ballot box.
+
+## Post-vote behavior
+
+Assign one of two configurable outcomes:
+
+### Leave
+- walk toward a configured exit/departure route,
+- leave the active polling area,
+- only despawn or return to pool after reaching a safe off-screen departure point.
+
+### Stay to observe
+- move to a configured observation/waiting area,
+- leave the voting queue permanently,
+- remain alive in the world,
+- use relaxed idle behavior,
+- remain available for later Act 2/Act 3 systems.
+
+Use configurable game-design defaults, for example:
+
+leaveAfterVoting: 0.65
+stayToObserve: 0.35
+
+These are game-design values, not real-world voter statistics.
+
+## Environment markers
+
+If missing, add data-driven markers for:
+
+- accreditation point,
+- ballot collection point,
+- voting position,
+- ballot box,
+- post-vote observation positions,
+- exit/departure route,
+- safe despawn/pooling point.
+
+Do not rely on arbitrary mesh names.
+
+## Movement
+
+Use the existing simple NPC movement approach.
+
+Do not add a navmesh solely for this feature.
+
+The visible path should read:
+
+queue
+→ accreditation
+→ ballot collection
+→ voting area
+→ ballot box
+→ exit OR observation area.
+
+Avoid obvious wall/desk intersections where practical.
+
+## Timing variation
+
+Add small configurable variation to:
+
+- walking speed,
+- accreditation duration,
+- ballot collection pause,
+- voting duration,
+- ballot-box pause,
+- leave/stay decision.
+
+Avoid robotic synchronization, but keep throughput predictable.
+
+## Concurrent voters
+
+The polling process must support several civilians being at different stages simultaneously.
+
+Example:
+
+- one at accreditation,
+- one collecting a ballot,
+- one voting,
+- one approaching ballot box,
+- one leaving,
+- while the queue continues.
+
+Do not serialize the entire polling unit around one global voter.
+
+## Capacity
+
+If only one voting point or ballot-box functional point exists:
+
+- prevent multiple NPCs from occupying the exact same spot,
+- use a tiny waiting/holding mechanism if necessary.
+
+Keep this local and lightweight.
+Do not build a general reservation framework unless one already exists.
+
+## Reset requirements
+
+Reset must restore:
+
+- civilian lifecycle state,
+- queue membership/order,
+- ballot possession,
+- has-voted state,
+- observation/leave assignment,
+- positions,
+- movement targets,
+- timers,
+- temporary reservations.
+
+After reset, no NPC should remain:
+- accredited,
+- already voted,
+- duplicated,
+- invisible,
+- stuck at booth,
+- stuck at ballot box.
+
+## Debug support
+
+In development, make it possible to inspect:
+
+- NPC id,
+- current voter state,
+- current movement target,
+- ballot possession,
+- has-voted flag,
+- post-vote choice.
+
+Extend existing debug labels if available.
+
+## Performance
+
+Avoid:
+
+- per-NPC production DOM,
+- unnecessary per-frame allocations,
+- expensive pathfinding,
+- repeated full-world scans.
+
+This system should be simple enough to scale to the current polling-unit population.
+
+## Edge cases
+
+Explicitly verify:
+
+1. civilian reaches front,
+2. queue advances behind them,
+3. accreditation completes,
+4. ballot is collected,
+5. civilian reaches voting area,
+6. civilian exits voting area,
+7. ballot is cast,
+8. civilian leaves correctly,
+9. civilian stays to observe correctly,
+10. multiple civilians occupy different stages concurrently,
+11. reset during accreditation,
+12. reset during voting,
+13. reset while walking to ballot box,
+14. reset after observation assignment,
+15. no civilian votes twice,
+16. no civilian permanently blocks the queue front.
+
+## Acceptance criteria
+
+This feature is complete only when:
+
+- civilians no longer disappear after reaching the front,
+- civilians continue visibly beyond accreditation,
+- civilians autonomously complete the simplified voting journey,
+- the queue keeps processing new voters,
+- multiple civilians can be at different stages simultaneously,
+- ballots are deposited,
+- post-vote civilians either leave through a believable route or remain in an observation area,
+- nobody disappears beside accreditation or ballot box,
+- observing civilians remain available in-world,
+- reset is reliable,
+- production build succeeds,
+- no obvious console errors are introduced.
+
+## Do not implement
+
+Do not implement:
+
+- player accreditation UI,
+- player ballot UI,
+- NPC party choices,
+- counting,
+- result recording,
+- misinformation,
+- thugs,
+- combat,
+- Act 2 incidents,
+- navmesh/pathfinding framework,
+- final art.
+
+This prompt is only about completing the civilian voter lifecycle.
+
+## Verification
+
+Before finishing:
+
+1. run the game,
+2. observe several NPCs from queue through post-vote,
+3. verify at least one leaving voter,
+4. verify at least one observing voter,
+5. reset while NPCs are in different lifecycle stages,
+6. replay,
+7. run relevant tests,
+8. run production build,
+9. fix errors introduced by this implementation.
+
+Do not stop simply because a file/import differs from an earlier prompt.
+
+If the repository differs from your assumptions:
+- inspect the current file,
+- adapt,
+- continue.
+
+Only stop for a genuine blocker that cannot be resolved safely from the repository and project docs.
+
+## Final response
+
+### Changed
+### Civilian Lifecycle
+### Queue Integration
+### Post-Vote Behavior
+### Verification
+### Remaining
+```
+
+# Prompt 10 — Add Election Officials and Polling Desk Behavior
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -793,13 +1142,11 @@ DO NOT
 
 VERIFICATION
 Test every eligibility state before/after progression. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 10 — Implement Simplified Accreditation
+# Prompt 11 — Implement Simplified Accreditation
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -845,13 +1192,11 @@ Force success, force failure, reset accreditation.
 
 VERIFICATION
 Test preconditions, duplicate prevention, reset, ballot eligibility, mobile interaction. Run build/tests.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 11 — Implement Ballot Receipt
+# Prompt 12 — Implement Ballot Receipt
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -888,12 +1233,10 @@ Repeated interaction, reset, pre-accreditation access, voting without ballot.
 
 VERIFICATION
 Test queue → accreditation → ballot receipt. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 12 — Create the Fictional Ballot UI
+# Prompt 13 — Create the Fictional Ballot UI
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -935,13 +1278,11 @@ DO NOT
 
 VERIFICATION
 Test each option, cancel, confirmation lock, mobile layout, keyboard focus. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 13 — Add Voting Booth / Privacy Interaction
+# Prompt 14 — Add Voting Booth / Privacy Interaction
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -985,13 +1326,11 @@ DO NOT
 
 VERIFICATION
 Test complete sequence on desktop and narrow viewport. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 14 — Add Ballot Box Deposit
+# Prompt 15 — Add Ballot Box Deposit
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -1035,12 +1374,10 @@ DO NOT
 
 VERIFICATION
 Test all invalid and valid paths. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 15 — Add “Stay Engaged” Transition After Voting
+# Prompt 16 — Add “Stay Engaged” Transition After Voting
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1078,13 +1415,602 @@ DO NOT
 
 VERIFICATION
 Test normal completion, reset, repeated deposit prevention, and both language variants. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 16 — Add Basic Civic Atmosphere and NPC Chatter
+
+# Prompt 17 — Add Autonomous Polling-Unit Population and Social Activity
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:**  
+`feat: add autonomous polling unit population simulation`
+
+```text
+Read:
+
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+
+Then inspect the current repository, especially the systems implemented through Prompts 8, 9, and 16.
+
+Do not assume the current code still matches an earlier version.
+
+## Problem to solve
+
+The polling unit currently behaves too much like a player-triggered scene.
+
+Observed problems include:
+
+- NPC voting activity does not begin naturally until the player joins the queue,
+- the player tends to become the last voter,
+- new voters do not naturally arrive behind the player,
+- NPC population does not continuously change,
+- post-vote civilians do not create believable social activity,
+- the polling unit feels like it is waiting for the player rather than operating independently.
+
+This is not the intended experience.
+
+The polling unit must feel like an active civic environment that continues functioning whether or not the player participates.
+
+The player is one participant in an already-running election process.
+
+## Core design principle
+
+The simulation must be **player-independent**.
+
+NPC arrival, queue progression, voting, post-vote decisions, observation, loitering, and departure must continue without requiring:
+
+- the player to join the queue,
+- the player to approach the polling unit,
+- the player to trigger a tutorial step,
+- or the player to interact with officials.
+
+The player can enter this ongoing process at any point.
+
+## Desired world behavior
+
+At any given time, the polling unit may contain a mix of:
+
+- civilians approaching the polling unit,
+- civilians joining the queue,
+- civilians already queued,
+- civilians being accredited,
+- civilians collecting ballots,
+- civilians voting,
+- civilians depositing ballots,
+- civilians leaving,
+- civilians staying to observe,
+- civilians standing alone,
+- civilians sitting/standing around the outer polling area,
+- small social groups chatting,
+- a few people waiting outside the core polling area.
+
+The exact composition should change over time.
+
+Do not make every civilian behave identically.
+
+## Introduce an Ambient Population Director
+
+Create a small, explicit system responsible for maintaining believable civilian flow.
+
+Suggested responsibility:
+
+`PollingPopulationDirector`
+
+or an equivalent name that fits the current architecture.
+
+Its job is to coordinate:
+
+- incoming voter arrivals,
+- active population targets,
+- queue replenishment,
+- post-vote population distribution,
+- ambient non-queue civilians,
+- simple social grouping,
+- population caps,
+- cleanup/pooling.
+
+It must NOT contain the detailed logic for every NPC state.
+
+Individual NPCs should still use the voter lifecycle/state machine implemented earlier.
+
+The director manages population flow; NPC state machines manage individual behavior.
+
+## NPC arrival system
+
+New voters should arrive independently of the player.
+
+Implement configurable arrival behavior.
+
+Suggested configuration:
+
+- initial voter population,
+- minimum active voter population,
+- maximum active voter population,
+- arrival interval range,
+- arrival burst probability,
+- maximum queue size,
+- maximum total civilian count.
+
+Example only:
+
+```ts
+initialVoters: 8
+minActiveVoters: 6
+maxActiveVoters: 20
+arrivalIntervalSeconds: [4, 10]
+maxQueueSize: 12
+maxTotalCivilians: 28
+```
+
+Do not copy these values blindly if the current scene scale requires different numbers.
+
+Keep them in polling-unit/game configuration.
+
+## Arrival behavior
+
+New voters should:
+
+1. spawn or become active at configured off-screen / edge-of-world arrival points,
+2. walk toward the polling unit,
+3. choose the queue as their normal destination,
+4. join at the current back of the queue,
+5. participate in the full voter lifecycle.
+
+NPCs should be able to arrive:
+
+- before the player joins,
+- while the player is queued,
+- after the player has voted.
+
+This means the player must no longer always be the final voter.
+
+## Queue integration
+
+The queue must remain open to new NPC arrivals while the player is inside it.
+
+If the player is already in the queue:
+
+- new voters should join behind the current final occupant,
+- not insert ahead of the player,
+- not wait for the player to leave.
+
+If the player is at the back and a new voter arrives later:
+
+- that voter should occupy a position behind the player,
+- the queue should extend or reuse available queue slots as designed.
+
+If the current queue implementation uses a fixed-size slot list, adapt it so new voters can join up to the configured queue capacity.
+
+Do not break the player's queue membership.
+
+## Simulation start
+
+NPC election activity must begin when the polling-unit scene becomes active.
+
+It must NOT wait for:
+- player queue join,
+- player interaction,
+- tutorial completion.
+
+If tutorial progression currently gates NPC voting, remove that dependency.
+
+The tutorial should observe the world; it should not control whether the world functions.
+
+## Initial world population
+
+When the polling unit loads, do not spawn every NPC into the queue.
+
+Create a believable initial distribution.
+
+For example, the initial population may include:
+
+- several people already queued,
+- one voter already at accreditation,
+- one voter between accreditation and voting,
+- one or two post-vote observers,
+- one small social group outside the main queue,
+- one or two ambient individuals.
+
+The precise numbers should be configurable and scaled to performance.
+
+This makes the scene feel active immediately.
+
+## Ambient civilian categories
+
+Not every civilian visible at the polling unit needs to be actively voting at that exact moment.
+
+Support lightweight ambient roles such as:
+
+### Incoming Voter
+Walking toward the queue.
+
+### Active Voter
+Currently somewhere in the voter lifecycle.
+
+### Post-Vote Observer
+Has voted and remains near the observation area.
+
+### Loitering / Waiting Civilian
+Stays near the outer polling environment without joining the queue immediately.
+
+### Social Civilian
+Participates in a small conversational group.
+
+These may be represented as states, roles, or behavior modes depending on the existing NPC architecture.
+
+Do not create a second conflicting state machine if one can be extended cleanly.
+
+## Social grouping
+
+Add lightweight small-group behavior.
+
+Some civilians should occasionally form groups of:
+
+- 2 people,
+- 3 people,
+- occasionally 4 people.
+
+Groups can exist:
+- outside the polling-unit core,
+- near shade,
+- near perimeter wall,
+- near waiting/observation area.
+
+They should:
+
+- stand with reasonable spacing,
+- face roughly toward one another where practical,
+- use idle/chatter-ready behavior,
+- remain for a randomized duration,
+- eventually dissolve naturally.
+
+When a group dissolves, members may:
+
+- leave,
+- continue observing,
+- join the queue if they have not yet voted,
+- move to another ambient position.
+
+Keep this behavior simple.
+
+Do not build a full social-AI simulation.
+
+## Solo civilians
+
+Some civilians should remain alone.
+
+Possible behaviors:
+
+- standing under shade,
+- checking phone,
+- observing queue,
+- waiting quietly,
+- standing near perimeter,
+- sitting if a suitable placeholder seat exists.
+
+Do not make every idle civilian form a group.
+
+## Inside vs outside activity
+
+Use explicit configured zones or markers for:
+
+### Core polling area
+Where voting operations happen.
+
+### Observation/waiting area
+Where post-vote observers can remain.
+
+### Outer polling area
+Where civilians may loiter or socialize without blocking voting.
+
+### Arrival/exit area
+Used for NPC entry and departure.
+
+NPC distribution should make these areas visually distinct.
+
+Avoid crowding all civilians around the ballot box or accreditation table.
+
+## Post-vote distribution
+
+The earlier voter lifecycle already supports:
+
+- leave,
+- stay to observe.
+
+Extend this into a richer but still simple distribution.
+
+For civilians who stay after voting, configure possible behaviors such as:
+
+- remain as observer,
+- move to a small social group,
+- stand alone,
+- move to outer waiting area.
+
+Example weighted distribution for post-vote civilians:
+
+```text
+leave: 0.55
+observe: 0.20
+socialize: 0.15
+stand_alone: 0.10
+```
+
+These are game-design values only.
+
+Keep them configurable.
+
+Do not claim they represent real Nigerian voter statistics.
+
+## Pre-vote ambient civilians
+
+Optionally allow a small percentage of newly arrived civilians to:
+
+- pause outside,
+- chat briefly,
+- then join the queue.
+
+This should create a more natural entrance flow.
+
+Do not let too many NPCs delay indefinitely.
+
+Eventually, an intending voter should join the queue unless assigned a non-voter ambient role.
+
+## Election throughput
+
+The polling operation should continue independently.
+
+Ensure:
+
+- voters keep reaching accreditation,
+- voters keep receiving ballots,
+- voters keep voting,
+- voters keep depositing ballots,
+- queue vacancies are filled over time,
+- arrivals continue according to configured limits.
+
+The world should not freeze because the player is standing still.
+
+## Player relationship to simulation
+
+The player must not be treated as the simulation's clock or trigger.
+
+The player can:
+
+- join an existing queue,
+- have NPCs arrive behind them,
+- watch several NPCs vote without participating,
+- leave the queue and see polling continue,
+- finish voting and watch additional voters continue afterward.
+
+This is a critical acceptance requirement.
+
+## Population cap and performance
+
+The system must remain suitable for browser/mobile targets.
+
+Use configurable caps.
+
+Avoid:
+
+- unlimited spawning,
+- expensive global searches every frame,
+- per-NPC heavy decision trees,
+- creating/destroying geometry repeatedly.
+
+Prefer:
+
+- object pooling where existing architecture supports it,
+- event-driven state changes,
+- low-frequency director updates,
+- capped social groups,
+- reused NPC models/materials.
+
+The population director does not need to update every frame.
+
+A lower-frequency simulation tick is acceptable.
+
+## Despawning / recycling
+
+NPCs who leave should:
+
+1. walk to a configured departure point,
+2. move out of the player's useful view,
+3. then despawn or return to a pool.
+
+Never pop out visibly beside:
+- queue,
+- officials,
+- voting booth,
+- ballot box,
+- observation area.
+
+If NPC pooling exists, reuse it.
+
+If not, implement the smallest clean lifecycle cleanup necessary.
+
+## Spawn safety
+
+Do not spawn civilians:
+
+- directly in front of the player,
+- inside walls,
+- on top of another civilian,
+- inside voting booth,
+- inside officials' desks.
+
+Use configured arrival markers.
+
+If multiple arrival markers exist, choose among them with light variation.
+
+## Time-based variation
+
+Prepare the population director so its configuration can eventually change by election time/phase.
+
+For Act 1, a simple static profile is sufficient.
+
+However, avoid hard-coding arrival rate directly into the NPC class.
+
+Later acts may reduce or stop new arrivals after polls close.
+
+## Debug controls
+
+Add development-only visibility for:
+
+- current total civilians,
+- queued voters,
+- active voters,
+- post-vote observers,
+- social groups,
+- arrivals waiting/spawning,
+- configured population cap.
+
+If practical, add a debug toggle to:
+
+- pause/resume population director,
+- force one new arrival,
+- clear ambient civilians.
+
+Do not build a large debug dashboard.
+
+## Reset behavior
+
+Act 1 reset must restore the population simulation cleanly.
+
+Reset should:
+
+- cancel pending arrival timers,
+- remove/recycle dynamically spawned civilians,
+- rebuild the intended initial population,
+- clear social groups,
+- clear occupancy/reservations,
+- restore queue state,
+- restart autonomous population flow.
+
+No duplicates should accumulate after repeated resets.
+
+## Edge cases
+
+Explicitly test:
+
+1. player never joins queue for several minutes,
+2. NPCs continue arriving and voting,
+3. player joins after several NPCs have already voted,
+4. NPC arrives behind player while player is queued,
+5. multiple NPCs arrive over time,
+6. player leaves queue and NPC flow continues,
+7. player completes voting and more NPCs continue afterward,
+8. some voters leave after voting,
+9. some voters stay to observe,
+10. some stayers join social groups,
+11. some civilians remain alone,
+12. small groups form and dissolve,
+13. population does not exceed configured cap,
+14. queue does not exceed its configured capacity,
+15. reset removes dynamic population cleanly,
+16. repeated resets do not duplicate timers or NPCs,
+17. NPCs do not visibly pop in/out near the player.
+
+## Acceptance criteria
+
+The prompt is complete only when all of the following are true:
+
+- the polling unit visibly operates before player queue participation,
+- NPC voting no longer depends on the player joining,
+- new voters naturally arrive over time,
+- new voters can join behind the player,
+- the player is not always the last voter,
+- polling continues after the player votes,
+- civilians exist in multiple meaningful roles at once,
+- post-vote civilians do not all behave identically,
+- some civilians leave,
+- some remain as observers,
+- some gather in small groups,
+- some remain alone,
+- the outer polling area feels inhabited,
+- the core polling area remains readable and functional,
+- population remains within performance caps,
+- reset/replay remains reliable,
+- production build succeeds,
+- no obvious console errors are introduced.
+
+## Do not implement
+
+Do not implement:
+
+- detailed dialogue content,
+- the full chatter system from the next prompt,
+- misinformation,
+- combat,
+- thugs,
+- crowd panic,
+- counting,
+- poll closing,
+- result recording,
+- advanced navigation,
+- schedules for an entire city,
+- relationship simulation,
+- personality AI.
+
+This prompt is specifically about autonomous population flow and lightweight natural social distribution.
+
+## Verification procedure
+
+Before finishing:
+
+1. start the game and do not touch the queue,
+2. observe the polling unit for long enough to confirm autonomous voting,
+3. verify new arrivals appear,
+4. join the queue midway through ongoing activity,
+5. verify at least one NPC joins behind the player,
+6. complete the player's voting flow,
+7. verify NPC voting continues afterward,
+8. inspect post-vote observation/leave/social/solo behaviors,
+9. perform at least three resets,
+10. verify no population/timer duplication,
+11. run relevant tests,
+12. run production build,
+13. fix regressions introduced by this work.
+
+If the current repository differs from the assumptions in this prompt:
+
+- inspect the actual implementation,
+- adapt the change to the current code,
+- continue.
+
+Do not stop at a recoverable mismatch.
+
+Only stop if there is a genuine blocker that cannot safely be resolved from the repository and project documentation.
+
+## Final response format
+
+### Changed
+List important modules/files changed.
+
+### Autonomous Population
+Explain how NPC arrivals and activity now continue independently of the player.
+
+### Queue Integration
+Explain how new voters join before/behind/after the player.
+
+### Social Distribution
+Explain observer, leave, group, and solo behaviors.
+
+### Performance
+State caps/update strategy/pooling behavior.
+
+### Verification
+List manual flows, tests, and build performed.
+
+### Remaining
+State what is deliberately deferred to later prompts.
+```
+
+# Prompt 18 — Add Basic Civic Atmosphere and NPC Chatter
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -1124,13 +2050,11 @@ DO NOT
 
 VERIFICATION
 Test safe audio initialization, no autoplay errors, language switching, reset/replay, and mobile behavior if possible. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 17 — Add Simple Voter Assistance Interactions
+# Prompt 19 — Add Simple Voter Assistance Interactions
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1169,12 +2093,10 @@ DO NOT
 
 VERIFICATION
 Test optional skip, completion, repeat prevention, reset, language. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 18 — Add Act 1 Public Trust / Civic Courage Hooks
+# Prompt 20 — Add Act 1 Public Trust / Civic Courage Hooks
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -1203,13 +2125,11 @@ If visible, keep subtle. If not visible, expose state cleanly for later use.
 
 TESTS
 Test positive change, negative change, clamp, reset. Run build/tests.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 19 — Add Act 1 Checkpoint and Resume Support
+# Prompt 21 — Add Act 1 Checkpoint and Resume Support
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -1252,13 +2172,11 @@ DO NOT
 
 VERIFICATION
 Run build/tests and manually test reload paths.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 20 — Mobile UX Review for Act 1
+# Prompt 22 — Mobile UX Review for Act 1
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1300,12 +2218,10 @@ Targeted fixes only. No whole-UI redesign.
 
 VERIFICATION
 Document tested/simulated viewports, issues found/fixed, and remaining limitations. Run build.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 21 — Performance Pass for Act 1
+# Prompt 23 — Performance Pass for Act 1
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -1364,13 +2280,11 @@ FINAL REPORT
 ### Changes
 ### Performance Impact
 ### Remaining Risks
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 22 — Harden Act 1 Reset and Replay
+# Prompt 24 — Harden Act 1 Reset and Replay
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -1415,12 +2329,10 @@ DO NOT
 
 VERIFICATION
 Run build/tests and report remaining reset limitation.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
-# Prompt 23 — Act 1 Acceptance Audit
+# Prompt 25 — Act 1 Acceptance Audit
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1488,13 +2400,11 @@ FINAL REPORT
 ### Verification
 ### Known Limitations
 ### Recommended Act 2 Entry Point
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 24 — Act 1 Polish Pass
+# Prompt 26 — Act 1 Polish Pass
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1544,13 +2454,11 @@ DO NOT
 
 VERIFICATION
 Run full Act 1 after polishing and report what changed, why, and remaining rough edges.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
 
-# Prompt 25 — Prepare Act 1 Systems for Act 2 Handoff
+# Prompt 27 — Prepare Act 1 Systems for Act 2 Handoff
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -1587,8 +2495,6 @@ FINAL REPORT
 ### Handoff Contract
 ### Regression Verification
 ### Next Recommended Prompt
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1602,8 +2508,6 @@ Review only the English and Nigerian Pidgin copy changed in the latest diff.
 Do not modify architecture.
 
 Check natural wording, restrained Pidgin, clarity, consistency, political neutrality, repetition, and UI length on mobile. Suggest only necessary changes. Do not rewrite every line merely for style.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1626,8 +2530,6 @@ Identify:
 6. verification steps.
 
 Avoid broad refactoring unless the root cause genuinely requires it. Then provide a concise implementation plan that Gemini 3.8 Flash High can execute. If that implementation fails meaningfully, escalate to GPT-6.2 Sol.
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1648,8 +2550,6 @@ Final response:
 ### Changed
 ### Verification
 ### Remaining Risk
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1804,8 +2704,6 @@ GPT-6 Luna / Codex
 
 Claude Haiku / Claude Code
 ≈ 0–5%
-
-Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 These are not quotas.
