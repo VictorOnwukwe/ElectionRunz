@@ -1,0 +1,1762 @@
+# Election Day — Act 1 Implementation Prompts
+## Professional Multi-Model Workflow
+
+## Purpose
+
+This document contains the detailed implementation sequence for **Act 1: Arrive and Vote**.
+
+It is intentionally more explicit than a normal task list. Each prompt defines the player-facing goal, expected technical behavior, architectural boundaries, edge cases, mobile behavior, verification requirements, and exact commit boundary.
+
+The current project direction is not a combat-first game. The game is a **browser-based 3D Nigerian civic-action experience** where the player participates in the election, remains engaged after voting, follows the result through collation, verifies continuity, and stays until the final result is declared.
+
+Act 1 covers only:
+
+> **Arrive → Learn → Join Queue → Accredit → Receive Ballot → Vote → Deposit Ballot → Continue**
+
+Do not implement later acts unless a prompt explicitly says to prepare an interface for them.
+
+---
+
+# Required Reading Before Any Prompt
+
+Before executing any prompt in this file, read:
+
+- `PROJECT_CONTEXT.md`
+- `AGENTS.md`
+- `PRD.md`
+- `ELECTION_DAY_EXTENDED_GAME_VISION.md`
+
+Then inspect the existing repository before editing. Never assume the repository still matches an earlier prompt.
+
+---
+
+# Model Routing Strategy
+
+The governing priority is:
+
+> **Effective and professional first. Cost-efficient second.**
+
+Do not assign a weaker model to a feature merely because it is cheaper.
+
+The cheapest model is only cheaper if it reliably completes the task without repeated retries, rework, or architectural damage.
+
+## Primary Implementation Model
+
+**Gemini 3.8 Flash via Antigravity**
+
+Use for most feature implementation.
+
+Use **Medium** reasoning for:
+- straightforward feature implementation,
+- UI,
+- configuration,
+- localization,
+- simple state wiring,
+- ordinary interactions,
+- isolated gameplay systems.
+
+Use **High** reasoning for:
+- multi-file features,
+- queue/NPC coordination,
+- camera/input work,
+- save/resume,
+- reset/replay,
+- performance,
+- non-trivial Three.js behavior,
+- features that must adapt to a changing repository.
+
+Gemini should be expected to:
+- inspect the current repository before editing,
+- adapt to current file contents,
+- continue through recoverable mismatches,
+- run build/tests,
+- fix issues it introduces,
+- and complete the requested feature rather than stopping at the first patch conflict.
+
+## Architecture / Review Model
+
+**Claude Sonnet via Claude Code**
+
+Use for:
+- architecture,
+- game-state design,
+- cross-system planning,
+- acceptance audits,
+- code review,
+- diagnosing difficult bugs,
+- determining the smallest safe fix,
+- identifying regressions and coupling.
+
+Prefer Claude to review/diagnose before asking another model to perform a broad refactor.
+
+## Strong Implementation Model
+
+**GPT-6.2 Sol via Codex**
+
+Use when:
+- Gemini 3.8 Flash High fails meaningfully,
+- implementation spans multiple tightly coupled systems,
+- a difficult bug requires repeated test-and-revise cycles,
+- repository state has diverged enough that a stronger implementation agent is justified,
+- the task requires careful refactoring while preserving behavior.
+
+Default reasoning:
+- **Medium** for ordinary hard implementation,
+- **High** for difficult cross-system debugging,
+- **Extra High** only for genuinely stubborn problems.
+
+OpenAI currently recommends Sol as the starting point for most serious coding and multistep work, while Luna is positioned for bounded repetitive tasks.
+
+## Specialist / Experimental Model
+
+**Gemini 4 Hydrogen via Antigravity**
+
+Use selectively when the task is specifically helped by stronger spatial/3D reasoning, such as:
+- 3D layout interpretation,
+- spatial relationships,
+- camera/scene reasoning,
+- physical arrangement,
+- environment composition,
+- collision/layout analysis.
+
+Do not use Hydrogen as the default general-purpose repo coder unless it proves more reliable on this codebase.
+
+## Micro-Task Model
+
+**GPT-6 Luna via Codex**
+
+Use only for small, tightly bounded edits such as:
+- renaming a field,
+- adding a config value,
+- changing one localized string,
+- adding a trivial helper,
+- updating documentation,
+- writing a small isolated unit test,
+- mechanical edits with clear expected output.
+
+Do not assign Luna ownership of a full feature.
+
+## Lightweight Review Model
+
+**Claude Haiku via Claude Code**
+
+Use for:
+- copy review,
+- localization review,
+- documentation cleanup,
+- tiny non-architectural code-reading tasks.
+
+# Quality-First Routing Rule
+
+Use this routing ladder:
+
+```text
+Architecture, review, diagnosis?
+→ Claude Sonnet
+
+Normal feature implementation?
+→ Gemini 3.8 Flash Medium
+
+Complex feature / multi-file / changing repo?
+→ Gemini 3.8 Flash High
+
+Gemini High fails or task needs stronger implementation?
+→ GPT-6.2 Sol Medium/High
+
+3D/spatial specialist problem?
+→ Consider Gemini 4 Hydrogen
+
+Tiny mechanical edit only?
+→ GPT-6 Luna
+
+Copy/localization review only?
+→ Claude Haiku
+```
+
+Do not optimize for the lowest nominal model cost.
+
+Optimize for:
+1. correctness,
+2. completion,
+3. maintainability,
+4. professional quality,
+5. then model usage.
+
+A model that fails three times is more expensive than a stronger model that completes the feature once.
+
+# Global Engineering Rules
+
+For every prompt:
+
+1. Read the relevant files first.
+2. Preserve existing working behavior.
+3. Make the smallest coherent change.
+4. Do not refactor unrelated systems.
+5. Keep gameplay state separate from Three.js presentation objects.
+6. Keep mobile support in mind.
+7. Use semantic input actions rather than raw key codes inside gameplay logic.
+8. Avoid adding dependencies unless clearly justified.
+9. Add comments only where they improve maintainability.
+10. Run the build before finishing.
+11. Run relevant tests if they exist.
+12. Report exactly what changed.
+
+---
+
+# Act 1 Target Experience
+
+```text
+Launch Game
+↓
+Choose Language
+↓
+Choose Basic Character Appearance
+↓
+Short Motivation Sequence
+↓
+Spawn Near Polling Unit
+↓
+Learn Movement
+↓
+Learn Camera
+↓
+Approach Polling Unit
+↓
+Observe Queue / Officials / Environment
+↓
+Join Queue
+↓
+Queue Advances
+↓
+Reach Accreditation
+↓
+Complete Simplified Accreditation
+↓
+Collect Ballot
+↓
+Enter Voting Area
+↓
+Select Fictional Party Privately
+↓
+Confirm Vote
+↓
+Deposit Ballot
+↓
+Receive Vote-Cast Confirmation
+↓
+Act 1 Complete
+↓
+Election Day Continues
+```
+
+---
+# Prompt 1 — Audit the Existing Repository Before Act 1
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `docs: define act 1 implementation plan`
+
+```text
+Read, in this order:
+
+1. PROJECT_CONTEXT.md
+2. AGENTS.md
+3. PRD.md
+4. ELECTION_DAY_EXTENDED_GAME_VISION.md
+5. this prompt file
+
+Then inspect the full repository.
+
+Do not implement gameplay yet.
+
+Your job is to produce a concrete technical implementation plan for Act 1: Arrive and Vote based on the actual repository state.
+
+PRODUCT CONTEXT
+This is not primarily a combat game. Act 1 is a civic participation sequence that should teach the player how the game world works and take them through a fictionalized, simplified election-day voting flow.
+
+The player is:
+- an ordinary patriotic citizen,
+- politically neutral,
+- not a police officer,
+- not a party operative,
+- not an election official.
+
+YOUR AUDIT MUST IDENTIFY
+
+A. Existing reusable systems
+For each reusable system, state:
+- file/module name,
+- what it already does,
+- whether it is sufficient for Act 1,
+- whether it needs extension.
+
+Inspect especially:
+- app bootstrap,
+- game loop,
+- input,
+- camera,
+- player,
+- UI,
+- asset loading,
+- settings,
+- save state,
+- event system,
+- state machines,
+- debug tools.
+
+B. Missing systems
+Identify what Act 1 still needs, including:
+- language selection,
+- player appearance selection,
+- act/phase state,
+- tutorial state,
+- queue,
+- election officials,
+- accreditation,
+- ballot possession,
+- private voting interaction,
+- ballot deposit,
+- Act 1 completion.
+
+C. Architecture conflicts
+Look for assumptions that would cause problems, especially:
+- combat-first progression,
+- player state mixed into rendering,
+- hard-coded keyboard controls,
+- UI directly mutating game state,
+- scene objects acting as source of truth,
+- lack of reset support,
+- no mobile path.
+
+D. Recommended implementation order
+Give a numbered order that follows the least risky dependency chain.
+
+E. Risks
+Call out likely architectural traps, mobile concerns, save/reset concerns, duplicated state, or anything likely to block later collation acts.
+
+DO NOT
+- add gameplay,
+- introduce dependencies,
+- restructure the whole project,
+- rewrite files simply because you prefer another style.
+
+OUTPUT
+### Repository State
+### Reusable Systems
+### Missing Systems
+### Architecture Issues
+### Recommended Act 1 Build Order
+### Risks
+### Recommended Next Prompt
+```
+
+---
+
+# Prompt 2 — Add Act and Election Phase State Architecture
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: add act and election phase state model`
+
+```text
+Read the project documentation and the repository audit from Prompt 1.
+
+Implement the minimum reusable state architecture needed for the game to understand acts and election phases.
+
+PRODUCT REQUIREMENT
+The game will eventually progress through:
+- Act 1: Arrive and Vote
+- Act 2: Remain Engaged at Polling Unit
+- Act 3: Stay for the Count
+- Act 4: Follow the Result
+- Act 5: Collation
+- Act 6: Higher Collation
+- Act 7: Final Declaration
+
+Only Act 1 gameplay is being implemented now.
+
+REQUIRED STATE MODEL
+Create an explicit top-level GameAct representation:
+- act1_vote
+- act2_polling
+- act3_count
+- act4_follow
+- act5_collation
+- act6_higher_collation
+- act7_declaration
+
+Create explicit Act 1 phases:
+- setup
+- arrival
+- tutorial
+- queue
+- accreditation
+- ballot_received
+- voting
+- ballot_cast
+- complete
+
+REQUIRED BEHAVIOR
+- one authoritative source of truth for current act,
+- one authoritative source of truth for current phase,
+- controlled transition methods,
+- act/phase change events,
+- reset to initial Act 1 state,
+- development-time invalid-transition validation.
+
+Minimum transition path:
+setup → arrival → tutorial → queue → accreditation → ballot_received → voting → ballot_cast → complete
+
+ARCHITECTURAL CONSTRAINTS
+- State must not live inside UI.
+- State must not depend on a Three.js mesh.
+- Later acts must be addable without replacing the Act 1 API.
+- Do not build a generic workflow engine.
+- Do not add a state-machine library unless already used.
+
+TESTING
+Add tests for valid transitions, invalid transitions, and reset behavior.
+
+VERIFICATION
+Run typecheck/build and relevant tests.
+
+FINAL REPORT
+### Changed
+### State Model
+### Allowed Transitions
+### Tests
+### Known Limitations
+```
+
+---
+# Prompt 3 — Add Language Preference and Localization Foundation
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add english and pidgin language preference`
+
+```text
+Read PROJECT_CONTEXT.md, AGENTS.md, and the current Act 1 state architecture.
+
+Implement the language preference foundation used by Act 1 and later game content.
+
+SUPPORTED LANGUAGES
+- English
+- Nigerian Pidgin
+
+PLAYER-FACING FLOW
+Before normal Act 1 gameplay begins, the player should be able to choose English or Nigerian Pidgin. If a preference already exists locally, preload it, but the setup flow must still be able to change it.
+
+TECHNICAL REQUIREMENTS
+Create:
+- typed language identifier,
+- small settings service/store,
+- localization lookup mechanism,
+- clean API such as t("tutorial.move") instead of scattered language conditionals.
+
+PERSISTENCE
+Persist selected language locally. Handle missing, invalid, or stale values. Default safely to English.
+
+UI
+Create a minimal language selection screen that is usable with keyboard, mouse, and touch; has clear selection state; uses accessible buttons; works on narrow mobile widths; and causes no horizontal overflow.
+
+TEST STRINGS
+Add a small localization set proving the path works, such as Continue, Move, Interact, and Your vote has been cast. Use restrained, natural Pidgin.
+
+DO NOT
+- add voice acting,
+- add auto-detection,
+- add more languages,
+- embed election logic in the localization engine.
+
+VERIFICATION
+Test first launch, language switching, page reload, invalid local storage, and narrow mobile width. Run build.
+
+FINAL REPORT
+### Changed
+### Localization API
+### Persistence
+### Mobile Verification
+### Remaining
+```
+
+---
+
+# Prompt 4 — Add Basic Character Customization
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add basic player character customization`
+
+```text
+Read AGENTS.md and inspect the current player/rendering setup.
+
+Implement lightweight character customization for Act 1.
+
+PRODUCT GOAL
+Give the player enough appearance control to feel represented without turning this into a full character-creator project.
+
+REQUIRED OPTIONS
+Body preset: male, female
+Skin tone: at least 4 configurable options
+Hairstyle: at least 4 placeholder/configurable options
+Clothing preset: at least 4 placeholder/configurable options
+
+DATA ARCHITECTURE
+Create a typed PlayerAppearanceConfig. It must be serializable, persistable, independent from gameplay stats, and independent from later combat logic.
+
+RENDERING
+If final assets do not exist, use placeholder humanoid/simple model, material/color swaps, and clearly named asset hooks. Do not invent binary assets. The character must visibly change enough to prove the pipeline.
+
+PERSISTENCE
+Save selection locally and handle stale values gracefully.
+
+UI
+Show current selections, allow cycling/choosing options, support mouse and touch, and remain usable on narrow screens.
+
+DO NOT
+- add facial sliders,
+- add body sliders,
+- add stats,
+- add inventory,
+- add cosmetic unlocks.
+
+INTEGRATION
+Selected appearance must be available to the player system and allow Act 1 setup to continue into arrival.
+
+VERIFICATION
+Test every category, reload persistence, reset, body-preset switching, and mobile layout. Run build.
+```
+
+---
+
+# Prompt 5 — Create the Act 1 Polling Unit Blockout
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:** `feat: add act 1 polling unit blockout`
+
+```text
+Read the project docs and current world architecture.
+
+Create the first polling-unit blockout as a fictional Nigerian primary-school polling location. This is gameplay blockout, not final art.
+
+ENVIRONMENT GOALS
+The player should immediately understand where the polling unit is, where the queue is, where officials are, where voting happens, where the ballot box is, and where they approach from.
+
+REQUIRED ELEMENTS
+- primary school building mass,
+- entrance/gate,
+- perimeter or partial boundary wall,
+- roadside,
+- open forecourt,
+- polling canopy/shaded area,
+- election-official desk,
+- waiting/queue lane,
+- private voting area,
+- ballot box area,
+- a few basic environmental props,
+- clear walkable space.
+
+REQUIRED GAMEPLAY MARKERS
+- player spawn,
+- queue start/end,
+- queue slots,
+- accreditation point,
+- ballot collection point,
+- voting interaction point,
+- ballot deposit point,
+- official positions,
+- civilian spawn points,
+- security positions,
+- future incident entry points,
+- future flee points.
+
+Markers must be data-driven and independent of arbitrary child mesh names.
+
+COLLISION
+Use only simple collision required to prevent walking through major masses while keeping every interaction point reachable.
+
+DEBUG SUPPORT
+Add development-only marker visualization that distinguishes queue, official, interaction, and player-spawn markers.
+
+CAMERA / READABILITY
+Check approach path, sightline to queue, officials, ballot box, and mobile camera usability.
+
+DO NOT
+- add combat,
+- add thugs,
+- add detailed election logic,
+- add final art,
+- add expensive decorative complexity.
+
+VERIFICATION
+Manually confirm the player can navigate the blockout and reach all markers. Check narrow viewport. Run build.
+```
+
+---
+# Prompt 6 — Add the Opening Motivation Sequence
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add act 1 opening motivation sequence`
+
+```text
+Read the extended game vision carefully before editing.
+
+Implement the short Act 1 opening sequence.
+
+NARRATIVE GOAL
+The player should understand that they are an ordinary patriotic citizen, here to vote, care about the process, and are politically neutral. This is the beginning of a longer election-day journey.
+
+TONE
+Grounded, hopeful, civic, restrained. Avoid melodrama, partisan language, action-movie framing, or references to defeating enemies.
+
+FLOW
+1. language/customization complete
+2. short opening panel appears
+3. player continues
+4. Act 1 moves to arrival/tutorial
+5. normal third-person control begins
+
+COPY
+All copy must be localized. English and Pidgin must communicate the same meaning. Keep it brief.
+
+TECHNICAL REQUIREMENTS
+- strings in localization/config data,
+- no hard-coded narrative strings in state logic,
+- continue works on mouse/touch/keyboard where appropriate,
+- opening does not repeat after completion unless Act 1 resets.
+
+DO NOT
+- add cinematic camera tooling,
+- add voice acting,
+- add real parties,
+- add combat references.
+
+VERIFICATION
+Test fresh run, reset, English, Pidgin, mobile width. Run build.
+```
+
+---
+
+# Prompt 7 — Integrate the Act 1 Tutorial State Machine
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: add act 1 tutorial progression`
+
+```text
+Read the current input, player, camera, act-state, and UI systems.
+
+Implement an explicit tutorial progression system for Act 1.
+
+REQUIRED STEPS
+1. movement
+2. camera look
+3. approach polling unit
+4. basic interaction
+5. join queue
+
+Each step must have an entry condition, localized prompt, completion condition, optional hint, and clean transition. Do not advance merely because time passed.
+
+MOVEMENT
+Complete after meaningful movement distance.
+
+CAMERA
+Complete after measurable camera input.
+
+APPROACH
+Complete when player enters a defined arrival zone.
+
+INTERACTION
+Use a harmless interaction, e.g. checking polling information.
+
+JOIN QUEUE
+Complete only after queue system confirms membership.
+
+MOBILE
+Desktop and mobile inputs must satisfy the same semantic actions. Avoid key-specific instructions as the only copy.
+
+DEBUG
+Add development-only skip current step, reset tutorial, and current-step display.
+
+FAILURE PREVENTION
+Guard against double advancement, stuck state after reset, joining queue before tutorial catches up, and stale UI after skipping.
+
+VERIFICATION
+Test keyboard/mouse, touch path if available, reset, skip controls, and sequence breaks. Run build/tests.
+```
+
+---
+
+# Prompt 8 — Build the Voter Queue System
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: add polling unit voter queue system`
+
+```text
+Read AGENTS.md and inspect NPC, movement, world-marker, and interaction systems.
+
+Implement the first reusable voter queue system. This is a core Act 1 system and must be deterministic enough to debug.
+
+PLAYER-FACING BEHAVIOR
+The player approaches the queue, sees Join queue, joins at the back, advances gradually with civilians, and eventually reaches the front.
+
+DATA MODEL
+The queue should have ordered slot positions, current occupants, clear front/back, player insertion, front release, and reset support. Do not encode order through scene hierarchy.
+
+NPC BEHAVIOR
+Civilians occupy assigned slots, move to the next slot when instructed, avoid large overlap, and use subtle idle variation. Simple marker-to-marker movement is enough.
+
+PLAYER BEHAVIOR
+The player should not be fully on rails, but queue order must be preserved. They cannot access accreditation before reaching the front. If they walk far away, choose one simple documented rule: remove them from queue after a threshold, or explicitly pause queue membership.
+
+PROGRESSION
+Joining updates Act phase as needed. Reaching the front enables accreditation but does not auto-complete it.
+
+RESET
+Restore NPC order, player membership, slots, front index, and movement-in-progress state.
+
+EDGE CASES
+- player joins twice,
+- reset while queued,
+- NPC moving during reset,
+- player reaches front during another animation.
+
+DEBUG
+Show slot indices, occupant IDs, and player queue status in development.
+
+DO NOT
+- add arguments,
+- add punishment systems,
+- add navmesh,
+- add full crowd simulation.
+
+VERIFICATION
+Test join, advance, front, leave/rejoin according to rule, reset, repeated run. Run build/tests.
+```
+
+---
+# Prompt 9 — Add Election Officials and Polling Desk Behavior
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add election officials and polling desk`
+
+```text
+Read the existing NPC and interaction systems.
+
+Implement two officials: Accreditation Official and Ballot Official.
+
+Use placeholder humanoids or existing compatible models. Do not block on final art.
+
+BEHAVIOR
+Officials remain near assigned markers, face relevant interaction areas, use subtle idle/work behavior if available, and expose interactions only when the player is eligible.
+
+ELIGIBILITY
+Accreditation official: inactive before front of queue, active at front when phase allows, inactive after accreditation.
+Ballot official: inactive before accreditation, active after success, inactive after ballot received.
+
+PROMPTS
+Use localized data such as Proceed for accreditation and Collect ballot, with concise natural Pidgin equivalents.
+
+ARCHITECTURE
+Officials must not directly mutate Act state. Interactions call a service/controller. Eligibility derives from authoritative state. Reset-safe.
+
+DO NOT
+- add branching dialogue,
+- add voice,
+- add facial animation,
+- add real election branding.
+
+VERIFICATION
+Test every eligibility state before/after progression. Run build.
+```
+
+---
+
+# Prompt 10 — Implement Simplified Accreditation
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: implement simplified voter accreditation flow`
+
+```text
+Read queue, official, interaction, UI, and Act state systems.
+
+Implement a fictional simplified accreditation sequence.
+
+PRODUCT INTENT
+Teach that verification occurs before ballot receipt. Do not reproduce a real device in technical detail.
+
+PRECONDITIONS
+Player joined queue, reached front, is not already accredited, and Act phase is correct.
+
+FLOW
+1. reach front
+2. official becomes interactable
+3. activate interaction
+4. pause/reduce normal movement as needed
+5. short accreditation UI
+6. brief verification progress
+7. success
+8. UI closes
+9. control returns
+10. accreditation state stored
+11. ballot official becomes eligible
+
+STATE
+Use explicit accreditation state such as not_started, in_progress, success. Debug failure may exist but normal flow succeeds.
+
+EDGE CASES
+Repeated presses, reset during accreditation, phase mismatch, already accredited.
+
+DO NOT
+- build a complex minigame,
+- reproduce a named device,
+- store mock sensitive voter data.
+
+DEBUG
+Force success, force failure, reset accreditation.
+
+VERIFICATION
+Test preconditions, duplicate prevention, reset, ballot eligibility, mobile interaction. Run build/tests.
+```
+
+---
+
+# Prompt 11 — Implement Ballot Receipt
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add ballot receipt interaction`
+
+```text
+Read accreditation, officials, interaction, state, and UI systems.
+
+Implement ballot receipt.
+
+PRECONDITIONS
+Accreditation complete, no existing ballot, vote not already cast, correct Act phase.
+
+FLOW
+1. ballot official becomes interactable
+2. prompt appears
+3. player interacts
+4. short handoff feedback
+5. ballot possession becomes true
+6. Act phase becomes ballot_received
+7. voting area becomes next objective
+
+STATE
+Represent ballot possession explicitly. Do not infer it from UI visibility, mesh parenting, or animation.
+
+VISUAL
+If practical, attach a paper placeholder to hand or show a subtle UI indicator. If no socket exists, use UI only.
+
+BALLOT DATA
+Use fictional parties in config. Do not expose selection yet.
+
+EDGE CASES
+Repeated interaction, reset, pre-accreditation access, voting without ballot.
+
+VERIFICATION
+Test queue → accreditation → ballot receipt. Run build.
+```
+
+---
+# Prompt 12 — Create the Fictional Ballot UI
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: add fictional ballot selection interface`
+
+```text
+Read political neutrality requirements before editing.
+
+Implement the fictional ballot selection interface.
+
+PRODUCT GOAL
+The player makes a private choice without the game endorsing, ranking, or emotionally favoring any fictional party.
+
+BALLOT DATA
+Create 3–5 fictional parties with fictional name, symbol, color, and optional candidate/party label. Do not copy real Nigerian branding.
+
+NEUTRAL PRESENTATION
+All options must have equal visual weight and interaction behavior. No recommendation state, no favorable ordering cue, no gameplay advantage.
+
+UI FLOW
+1. opens only in voting interaction
+2. player selects one option
+3. selected state is visible
+4. player confirms
+5. choice locks for current run
+6. UI closes after confirmation or explicit pre-confirmation cancel
+
+PRIVACY
+Selected fictional party must not appear in general HUD, affect later political messaging, be exposed to NPCs, be logged unnecessarily, or persist longer than required.
+
+INPUT / ACCESSIBILITY
+Support keyboard, mouse, touch; mobile-sized buttons; visible focus; clear selected state; not color-only.
+
+DO NOT
+- use real parties,
+- add campaign messaging,
+- add party rewards,
+- persist vote preference in analytics-like state.
+
+VERIFICATION
+Test each option, cancel, confirmation lock, mobile layout, keyboard focus. Run build.
+```
+
+---
+
+# Prompt 13 — Add Voting Booth / Privacy Interaction
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:** `feat: add private voting interaction flow`
+
+```text
+Read player controller, camera, interaction, ballot UI, and Act state systems.
+
+Implement the private voting interaction.
+
+PRECONDITIONS
+Player possesses ballot, has not completed ballot selection, Act phase allows voting, and player is within interaction range.
+
+FLOW
+1. approach voting point
+2. prompt appears
+3. activate interaction
+4. third-person movement temporarily suspends
+5. camera transitions into privacy-focused framing
+6. ballot UI opens
+7. select and confirm
+8. completed-ballot state becomes true
+9. ballot UI closes
+10. camera returns smoothly
+11. movement resumes
+12. player still possesses completed ballot
+13. ballot box becomes next objective
+
+STATE SEPARATION
+Keep distinct: has physical ballot, has selected vote, has deposited ballot. Do not collapse to one boolean.
+
+PRIVACY
+After completion, selected party does not appear in HUD and causes no nearby NPC reaction.
+
+EDGE CASES
+Cancel before confirmation, repeated interaction, reset while in voting mode, orientation change, tab blur/focus.
+
+DO NOT
+- build a cinematic system,
+- expose vote choice.
+
+VERIFICATION
+Test complete sequence on desktop and narrow viewport. Run build.
+```
+
+---
+
+# Prompt 14 — Add Ballot Box Deposit
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add ballot box deposit interaction`
+
+```text
+Read ballot, interaction, Act state, and player state systems.
+
+Implement ballot deposit.
+
+PRECONDITIONS
+Player possesses ballot, ballot selection is complete, vote not already cast, player is near ballot box, and phase allows deposit.
+
+FLOW
+1. approach ballot box
+2. localized prompt
+3. interact
+4. short deposit animation/feedback
+5. ballot possession false
+6. vote-cast true
+7. Act phase ballot_cast
+8. confirmation appears
+
+CONFIRMATION
+English: Your vote has been cast.
+Pidgin: natural equivalent.
+
+FEEDBACK
+Short animation, sound, or subtle UI. Restrained.
+
+EDGE CASES
+Prevent duplicate deposit, early deposit, no-ballot deposit, and state mismatch after reset.
+
+RESET
+Restore ballot box, ballot state, vote-cast state, and interaction availability.
+
+DO NOT
+- end entire game,
+- trigger Act 2 incidents,
+- reveal selected party.
+
+VERIFICATION
+Test all invalid and valid paths. Run build.
+```
+
+---
+# Prompt 15 — Add “Stay Engaged” Transition After Voting
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: transition from voting into continued civic engagement`
+
+```text
+Read ELECTION_DAY_EXTENDED_GAME_VISION.md carefully.
+
+Implement the end of Act 1.
+
+PRODUCT PURPOSE
+The player understands that voting is complete, Act 1 is complete, the fictional election-day experience continues, and they can remain engaged without the game implying unlawful interference.
+
+FLOW
+1. vote-cast confirmation finishes
+2. Act 1 phase moves to complete
+3. short completion messaging appears
+4. player remains in the world
+5. future Act 2 handoff point becomes available
+
+SUGGESTED MESSAGE
+Your vote is cast. Election Day continues.
+Stay informed. Observe the process.
+
+BOUNDARIES
+Do not imply confrontation with security, interference with officials, that every voter must physically follow materials, or that voting is meaningless unless they remain.
+
+TECHNICAL REQUIREMENTS
+Act completion event fires once; UI dismisses cleanly; player control remains; later systems can detect Act 1 completion.
+
+DO NOT
+- implement Act 2 incidents,
+- trigger combat,
+- start counting.
+
+VERIFICATION
+Test normal completion, reset, repeated deposit prevention, and both language variants. Run build.
+```
+
+---
+
+# Prompt 16 — Add Basic Civic Atmosphere and NPC Chatter
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: add act 1 polling unit ambience and chatter`
+
+```text
+Read game tone/audio direction.
+
+Add lightweight Act 1 atmosphere.
+
+AUDIO LAYERS
+- low crowd murmur,
+- distant road traffic,
+- subtle generator hum,
+- occasional footsteps,
+- low official activity.
+
+CHATTER
+Add a small data-driven pool of short NPC text chatter around waiting, heat, queue movement, first-time uncertainty, and ordinary small talk.
+
+LANGUAGE
+Provide English and Pidgin where appropriate.
+
+BEHAVIOR
+Chatter should not spam, repeat too frequently, overlap excessively, or compete with tutorial prompts.
+
+POLITICAL NEUTRALITY
+No candidate praise, party persuasion, real names, or real politicians.
+
+AUDIO SAFETY
+Respect browser user-gesture requirements, master volume, and muted state.
+
+DO NOT
+- add cinematic music,
+- add combat tension music,
+- add voice synthesis.
+
+VERIFICATION
+Test safe audio initialization, no autoplay errors, language switching, reset/replay, and mobile behavior if possible. Run build.
+```
+
+---
+
+# Prompt 17 — Add Simple Voter Assistance Interactions
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `feat: add basic voter assistance interactions`
+
+```text
+Read the extended game vision and civic gameplay goals.
+
+Add 2–3 lightweight non-combat voter-assistance interactions during Act 1.
+
+PURPOSE
+Establish early that helping the election process is broader than fighting.
+
+IMPLEMENT AT LEAST TWO
+1. Confused voter asks where queue starts.
+2. First-time voter asks what happens next.
+3. Elderly voter needs help identifying correct waiting/queue area.
+
+INTERACTION DESIGN
+Each is optional, takes under ~20 seconds, does not block main flow, uses simple prompt/dialogue UI, has one clearly helpful response, and avoids complex branching.
+
+REWARD
+If civic metric exists, grant a small positive change. Do not make it farmable.
+
+LOCALIZATION
+Support English and Nigerian Pidgin.
+
+STATE
+Each interaction completes once per Act 1 run.
+
+DO NOT
+- provide real-world legal advice,
+- make player impersonate an official,
+- add political persuasion,
+- create dialogue trees.
+
+VERIFICATION
+Test optional skip, completion, repeat prevention, reset, language. Run build.
+```
+
+---
+# Prompt 18 — Add Act 1 Public Trust / Civic Courage Hooks
+
+**Model:** Gemini 3.8 Flash Medium via Antigravity
+
+**Commit message:** `feat: connect act 1 actions to civic trust`
+
+```text
+Read the current civic metric system if one exists.
+
+Connect Act 1 actions to the game's civic metric. If none exists, create the smallest reusable implementation needed.
+
+METRIC
+Use current chosen name if defined. Otherwise use CivicCourage or PublicTrust based on docs. Do not create multiple factions yet.
+
+SUGGESTED INPUTS
+Positive: help confused voter, help first-time voter, complete voting flow correctly.
+Negative: repeatedly bypass queue, intentionally disrupt flow, harm civilian if combat already exists.
+
+DESIGN RULE
+Do not heavily reward mandatory progression. The metric represents civic behavior, not simply moving forward.
+
+TECHNICAL REQUIREMENTS
+Clamp range, keep values in config, use service/API, emit changes, avoid direct global mutation, reset-safe, checkpoint-safe.
+
+UI
+If visible, keep subtle. If not visible, expose state cleanly for later use.
+
+TESTS
+Test positive change, negative change, clamp, reset. Run build/tests.
+```
+
+---
+
+# Prompt 19 — Add Act 1 Checkpoint and Resume Support
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:** `feat: add act 1 checkpoint and resume support`
+
+```text
+Read AGENTS.md and inspect save/settings architecture.
+
+Implement a simple Act 1 checkpoint/resume system. Do not build save-anywhere.
+
+PERSISTED SETUP
+- language,
+- appearance.
+
+MINIMUM GAMEPLAY CHECKPOINT
+After setup. Optionally after accreditation only if reconstruction remains clean.
+
+PERSISTABLE GAMEPLAY STATE
+If storing later checkpoint, include only Act phase, accreditation complete, ballot possession, ballot completion, vote-cast state, and checkpoint spawn identifier. Never store Three.js object references.
+
+POLITICAL PRIVACY
+Do not persist fictional party choice longer than necessary. If a post-selection checkpoint truly requires it, clear after deposit/run end.
+
+VERSIONING
+Add simple save schema version. Malformed/old data falls back safely.
+
+RESUME
+Restore setup, reconstruct Act state, place player at checkpoint, restore interaction eligibility.
+
+RESET
+Provide clear progress/restart.
+
+EDGE CASES
+Reload before setup, after setup, invalid storage, stale version, reset then reload.
+
+DO NOT
+- add cloud saves,
+- add accounts,
+- add multiple save slots.
+
+VERIFICATION
+Run build/tests and manually test reload paths.
+```
+
+---
+
+# Prompt 20 — Mobile UX Review for Act 1
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `fix: improve act 1 mobile interaction flow`
+
+```text
+Perform a dedicated mobile UX audit of Act 1. Do not add new gameplay features.
+
+AUDIT EVERY STEP
+language, customization, opening, movement, camera drag, tutorial, queue join, queue waiting, accreditation, ballot receipt, ballot UI, private voting, deposit, completion.
+
+CHECK TOUCH
+- target size,
+- double taps,
+- gesture conflict,
+- overlapping controls,
+- touch-through overlays.
+
+CHECK LAYOUT
+- 320px width,
+- narrow portrait,
+- wider portrait,
+- landscape,
+- orientation change.
+
+CHECK CAMERA
+- drag conflict with UI,
+- jump after modal close,
+- touch lock-up.
+
+CHECK BROWSER BEHAVIOR
+- page scrolling,
+- overscroll,
+- unwanted gestures,
+- viewport changes from browser chrome.
+
+FIX
+Targeted fixes only. No whole-UI redesign.
+
+VERIFICATION
+Document tested/simulated viewports, issues found/fixed, and remaining limitations. Run build.
+```
+
+---
+# Prompt 21 — Performance Pass for Act 1
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Escalation:** GPT-6.2 Sol via Codex if Gemini 3.8 Flash High fails to isolate or resolve a material issue after one serious retry.
+
+**Commit message:** `perf: optimize act 1 polling unit performance`
+
+```text
+Perform a targeted performance audit of Act 1. Do not rewrite stable architecture.
+
+INSPECT RENDERING
+- draw calls,
+- material count,
+- geometry count,
+- shadow cost,
+- pixel ratio,
+- texture dimensions,
+- transparent objects.
+
+INSPECT NPCS
+- active count,
+- per-frame updates,
+- animation mixers,
+- queue update frequency.
+
+INSPECT INPUT / INTERACTION
+- raycast frequency,
+- event listeners,
+- pointer/touch handler cost.
+
+INSPECT GAME LOOP
+- allocations per frame,
+- repeated object creation,
+- unnecessary traversal,
+- expensive logging.
+
+INSPECT UI
+- unnecessary DOM updates,
+- layout thrashing,
+- repeated expensive work.
+
+OPTIMIZATION RULES
+Prefer cached objects, lower update frequency, shared geometry/materials, simple shadows/colliders, object reuse, event-driven UI. Avoid speculative micro-optimization and architecture rewrites.
+
+TARGET
+Smooth desktop, practical ~30 FPS mid-range mobile, stable memory across repeated restarts.
+
+DEBUG PANEL
+If no simple dev FPS indicator exists, add a minimal one. Do not add a large profiling framework.
+
+VERIFICATION
+Run build, repeated Act 1 flow, at least five restarts, and document before/after observations if measurable.
+
+FINAL REPORT
+### Bottlenecks Found
+### Changes
+### Performance Impact
+### Remaining Risks
+```
+
+---
+
+# Prompt 22 — Harden Act 1 Reset and Replay
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:** `fix: harden act 1 reset and replay behavior`
+
+```text
+Audit and harden the complete Act 1 reset/replay path. The player must be able to restart without reloading the browser.
+
+RESET PLAYER
+position, movement state, interaction state; appearance remains unless full setup reset chosen.
+
+RESET CAMERA
+follow state, orientation, temporary voting mode.
+
+RESET ACT STATE
+phase, vote state, accreditation, ballot, tutorial.
+
+RESET QUEUE
+NPC order, player membership, slot occupancy, in-progress movement.
+
+RESET NPCS
+officials, civilians, optional assistance interactions.
+
+RESET UI
+modals, prompts, localization, completion messages.
+
+RESET CIVIC METRIC
+as intended for Act start.
+
+RESET AUDIO
+temporary layers/prompts.
+
+LEAK AUDIT
+Check duplicated listeners/NPCs, stale timers, animation callbacks, promises, DOM nodes, Three.js resources, debug objects.
+
+STRESS TEST
+At least five partial-progress resets and three full-completion replays.
+
+DO NOT
+- add gameplay,
+- rewrite stable systems.
+
+VERIFICATION
+Run build/tests and report remaining reset limitation.
+```
+
+---
+# Prompt 23 — Act 1 Acceptance Audit
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `test: complete act 1 acceptance audit`
+
+```text
+Read all core project docs before auditing. Do not add new gameplay systems.
+
+REQUIRED FLOW
+1. Game loads.
+2. Choose English/Pidgin.
+3. Configure appearance.
+4. Opening motivation appears once.
+5. Gain control.
+6. Movement tutorial.
+7. Camera tutorial.
+8. Approach polling unit.
+9. Environment clearly communicates voting area.
+10. Join queue.
+11. Queue progresses.
+12. Reach front.
+13. Accreditation available.
+14. Accreditation completes.
+15. Ballot official available.
+16. Receive one ballot.
+17. Enter private voting.
+18. Ballot UI is neutral.
+19. Select fictional party.
+20. Confirm vote.
+21. Exit voting mode.
+22. Ballot box becomes valid.
+23. Deposit ballot.
+24. Vote-cast confirmation.
+25. Party choice not exposed afterward.
+26. Act 1 completes.
+27. Election Day continues message.
+28. Player remains in world.
+29. Mobile input remains usable.
+30. Restart without page refresh.
+
+AUDIT PRODUCT CORRECTNESS
+Civic-process direction preserved, not combat-first, politically neutral.
+
+AUDIT TECHNICAL CORRECTNESS
+State transitions, queue, accreditation, ballot state, voting state, reset.
+
+AUDIT PRIVACY
+Fictional vote not unnecessarily persisted/exposed.
+
+AUDIT MOBILE
+Touch-only completion possible.
+
+AUDIT PERFORMANCE
+No obvious severe regressions.
+
+AUDIT MAINTAINABILITY
+No duplicated source of truth, no phase logic hard-coded in UI, no raw key handling in gameplay systems.
+
+FIX POLICY
+Fix only blockers, material bugs, obvious regressions, broken acceptance criteria. No optional features.
+
+FINAL REPORT
+### Acceptance Checklist (PASS/FAIL)
+### Files Changed
+### Verification
+### Known Limitations
+### Recommended Act 2 Entry Point
+```
+
+---
+
+# Prompt 24 — Act 1 Polish Pass
+
+**Model:** Claude Sonnet via Claude Code
+
+**Implementation escalation:** GPT-6.2 Sol via Codex only if review finds difficult multi-system changes.
+
+**Commit message:** `polish: refine act 1 voting experience`
+
+```text
+Read the Act 1 acceptance report. Do not add new systems.
+
+POLISH OPENING
+Concise, clear, not preachy, not action-movie-like.
+
+POLISH MOVEMENT
+Responsive, no obvious acceleration/deceleration problems, mobile-friendly.
+
+POLISH CAMERA
+Stable, no major clipping, smooth voting transition.
+
+POLISH QUEUE
+Not too slow, believable spacing, less robotic synchronization.
+
+POLISH OFFICIALS
+Readable roles and clear interaction timing.
+
+POLISH ACCREDITATION
+Short, understandable, not over-simulated.
+
+POLISH BALLOT
+Neutral, readable, mobile-friendly, confirmation clear.
+
+POLISH DEPOSIT
+Satisfying but restrained.
+
+POLISH LOCALIZATION
+Natural English, restrained Nigerian Pidgin, no awkward literal translations.
+
+POLISH AMBIENCE / UI
+Alive but subdued, no clutter, no unnecessary instructions after mastery.
+
+DO NOT
+- add combat,
+- add misinformation,
+- add Act 2 incidents,
+- add voice acting,
+- add cinematic systems.
+
+VERIFICATION
+Run full Act 1 after polishing and report what changed, why, and remaining rough edges.
+```
+
+---
+
+# Prompt 25 — Prepare Act 1 Systems for Act 2 Handoff
+
+**Model:** Claude Sonnet via Claude Code
+
+**Commit message:** `refactor: prepare act 1 systems for post-vote gameplay`
+
+```text
+Read ELECTION_DAY_EXTENDED_GAME_VISION.md and current Act 1 implementation.
+
+Refactor only what is necessary so Act 1 hands off cleanly into Act 2. Do not implement Act 2 content.
+
+ACT 2 DIRECTION
+Remaining at polling unit, observation, voter confidence, misinformation, non-combat disruption, optional physical disruption, civic decisions.
+
+HANDOFF REQUIREMENTS
+PLAYER: remains in world and retains control.
+ACT STATE: Act 1 complete; next Act can begin explicitly.
+VOTE STATE: future systems know player voted without exposing which party.
+POLLING UNIT: remains active; civilians/officials remain; state can evolve.
+PHONE: remains available for later messages.
+CIVIC METRIC: remains available.
+SAVE: can distinguish completed Act 1.
+
+ARCHITECTURE GUARDRAILS
+Do not create speculative generic systems for every future act. Do not build Act 2 incidents, result recording, collation, or transport. Only expose clean seams.
+
+VERIFICATION
+Run entire Act 1 acceptance flow. Confirm no unexpected behavior changes, reset still works, mobile still works, Act completion fires once.
+
+DEVELOPER NOTE
+Add a short note explaining exact Act 1 → Act 2 handoff event/state and what Act 2 should subscribe to or call next.
+
+FINAL REPORT
+### Refactor Summary
+### Handoff Contract
+### Regression Verification
+### Next Recommended Prompt
+```
+
+---
+# Optional Review Prompt — Copy / Localization
+
+**Model:** Claude Haiku via Claude Code
+
+```text
+Review only the English and Nigerian Pidgin copy changed in the latest diff.
+
+Do not modify architecture.
+
+Check natural wording, restrained Pidgin, clarity, consistency, political neutrality, repetition, and UI length on mobile. Suggest only necessary changes. Do not rewrite every line merely for style.
+```
+
+---
+
+# Optional Review Prompt — Difficult Bug Diagnosis
+
+**Model:** Claude Sonnet via Claude Code
+
+```text
+Read AGENTS.md and inspect the current bug.
+
+Do not edit code yet.
+
+Identify:
+1. exact observed symptom,
+2. likely root cause,
+3. affected modules,
+4. smallest safe fix,
+5. regression risks,
+6. verification steps.
+
+Avoid broad refactoring unless the root cause genuinely requires it. Then provide a concise implementation plan that Gemini 3.8 Flash High can execute. If that implementation fails meaningfully, escalate to GPT-6.2 Sol.
+```
+
+---
+
+# Optional Escalation Prompt — Difficult Implementation
+
+**Model:** GPT-6.2 Sol via Codex
+
+Use Medium reasoning by default; use High for difficult cross-system failures.
+
+```text
+Read AGENTS.md, the current code, and the approved diagnosis.
+
+Implement only the approved fix. Preserve architecture, avoid unrelated refactors, run relevant tests and production build, and exercise the affected flow where possible.
+
+Final response:
+### Root Cause Addressed
+### Changed
+### Verification
+### Remaining Risk
+```
+
+---
+
+# Recommended Commit Discipline
+
+After each prompt:
+1. Review the diff.
+2. Run the game.
+3. Manually test the affected flow.
+4. Run automated tests if available.
+5. Fix blockers.
+6. Commit using the provided message.
+7. Start the next prompt only after the current step is stable.
+
+Do not batch many prompts into one commit.
+
+---
+
+# Recommended Agent Roles
+
+## Antigravity / Gemini 3.8 Flash
+
+Role:
+**Primary implementation engineer**
+
+Default instruction:
+
+> Read the current repository before editing. Follow the existing architecture. Adapt to the current file contents rather than assuming earlier versions still apply. Complete the requested feature end-to-end, run the build/tests, and fix recoverable issues you introduce. Do not stop at the first patch mismatch. Do not refactor unrelated systems.
+
+Default:
+**Gemini 3.8 Flash Medium**
+
+Escalate within Gemini to:
+**Gemini 3.8 Flash High**
+for complex or multi-file features.
+
+---
+
+## Claude Code / Claude Sonnet
+
+Role:
+**Architect, reviewer, diagnostician**
+
+Default instruction:
+
+> Inspect the repository and actual implementation first. Prefer precise diagnosis and targeted recommendations. Preserve working systems unless there is a concrete reason to change them. Identify the smallest safe implementation path.
+
+---
+
+## Codex / GPT-6.2 Sol
+
+Role:
+**Strong implementation and rescue engineer**
+
+Use when:
+- Gemini cannot complete a feature reliably,
+- a bug spans several systems,
+- implementation requires careful refactoring,
+- repeated build/test cycles are needed.
+
+Default:
+**Sol Medium**
+
+Use:
+**Sol High**
+for difficult debugging.
+
+---
+
+## Codex / GPT-6 Luna
+
+Role:
+**Micro-task editor only**
+
+Use for:
+- trivial edits,
+- docs,
+- tiny helpers,
+- simple tests,
+- mechanical changes with an obvious expected result.
+
+Do not use Luna as the owner of a complete gameplay feature.
+
+---
+
+## Gemini 4 Hydrogen
+
+Role:
+**Optional spatial/3D specialist**
+
+Use selectively for:
+- scene layout,
+- spatial reasoning,
+- camera/geometry relationships,
+- environment interpretation.
+
+Do not make it the default coding agent without evidence that it performs better on this repository.
+
+# Act 1 Completion Gate
+
+Do not begin Act 2 until all are true:
+- language selection works,
+- customization works,
+- opening works,
+- movement works,
+- camera works,
+- tutorial works,
+- polling unit is readable,
+- queue is reliable,
+- accreditation works,
+- ballot receipt works,
+- private fictional vote selection works,
+- ballot deposit works,
+- selected party remains private,
+- Act 1 completes correctly,
+- player understands election day continues,
+- mobile flow works,
+- checkpoint/resume works at intended scope,
+- reset works without reload,
+- performance is acceptable,
+- no major state leaks remain.
+
+Only then proceed to:
+
+> **Act 2 — Remain Engaged at the Polling Unit**
+
+---
+
+# Practical Model Usage Target
+
+A quality-first Act 1 split should look roughly like:
+
+```text
+Gemini 3.8 Flash Medium / Antigravity
+≈ 35–45%
+
+Gemini 3.8 Flash High / Antigravity
+≈ 20–30%
+
+Claude Sonnet / Claude Code
+≈ 20–30%
+
+GPT-6.2 Sol / Codex
+≈ 5–15%
+
+Gemini 4 Hydrogen / Antigravity
+≈ 0–5%
+
+GPT-6 Luna / Codex
+≈ 0–5%
+
+Claude Haiku / Claude Code
+≈ 0–5%
+```
+
+These are not quotas.
+
+The governing principle is:
+
+> **Use the least expensive model that is still professionally reliable for the task — not the cheapest model available.**
+
+For feature ownership, reliability matters more than raw model cost.
+
+For this project:
+- Claude Sonnet should shape architecture and diagnose.
+- Gemini 3.8 Flash should implement most features.
+- GPT-6.2 Sol should handle hard implementation and rescue work.
+- Hydrogen is optional for spatial/3D-specific tasks.
+- Luna should remain limited to micro-edits.
