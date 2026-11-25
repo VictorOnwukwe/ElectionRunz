@@ -16,7 +16,9 @@ export type MarkerType =
   | 'civilian_spawn'
   | 'security'
   | 'incident_entry'
-  | 'flee_point';
+  | 'flee_point'
+  | 'arrival_zone'
+  | 'information';
 
 export interface MarkerPosition {
   readonly x: number;
@@ -55,6 +57,26 @@ export const PU01_MARKERS: readonly GameplayMarker[] = [
     label: 'Player Spawn (Roadside)',
     position: { x: 0, y: 0, z: 21 },
     rotation: { yaw: Math.PI }, // Facing North towards gate
+  },
+
+  // 1b. Arrival zone: just inside the gate. Reaching it completes the tutorial's
+  // "approach the polling unit" step. Radius lives in metadata so it stays data.
+  {
+    id: 'arrival_zone',
+    type: 'arrival_zone',
+    label: 'Arrival Zone (Inside the Gate)',
+    position: { x: 0, y: 0, z: 11.5 },
+    metadata: { radius: 2.5 },
+  },
+
+  // 1c. Notice board interaction point: the tutorial's harmless "check the
+  // polling information" interaction. The board mesh sits just north of it.
+  {
+    id: 'info_board_point',
+    type: 'information',
+    label: 'Polling Unit Notice Board',
+    position: { x: -3.5, y: 0, z: 12.6 },
+    rotation: { yaw: 0 }, // Player stands here facing +Z, toward the board
   },
 
   // 2. Queue Markers (Voter line leading towards official accreditation table)
@@ -261,6 +283,20 @@ export const PU01_MARKERS: readonly GameplayMarker[] = [
 /**
  * Marker registry lookup helpers.
  */
+
+/** True when (x, z) is within `radius` metres of the marker on the ground plane. */
+export function isWithinMarker(marker: GameplayMarker, x: number, z: number, radius: number): boolean {
+  const dx = x - marker.position.x;
+  const dz = z - marker.position.z;
+  return dx * dx + dz * dz <= radius * radius;
+}
+
+/** The radius stored in a marker's metadata, if it has a valid one. */
+export function getMarkerRadius(marker: GameplayMarker): number | undefined {
+  const r = marker.metadata?.radius;
+  return typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : undefined;
+}
+
 export function getMarker(id: string): GameplayMarker | undefined {
   return PU01_MARKERS.find((m) => m.id === id);
 }

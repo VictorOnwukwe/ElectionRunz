@@ -39,6 +39,53 @@ export const config = {
     /** Approach view looking from the roadside into the school gate. */
     position: { x: 0, y: 5.2, z: 27.5 },
     lookAt: { x: 0, y: 1.5, z: 12.0 },
+    /** Third-person follow camera used once the player has control. */
+    follow: {
+      distance: 7,
+      /** Radians above the horizon. */
+      pitch: 0.55,
+      minPitch: 0.12,
+      maxPitch: 1.15,
+      /** Height above the player's feet that the camera looks at. */
+      targetHeight: 1.5,
+      /** How quickly the camera catches up with the player (higher = tighter). */
+      followSharpness: 10,
+      /** Seconds to blend from the establishing shot into the follow view. */
+      blendSeconds: 0.9,
+    },
+  },
+
+  player: {
+    walkSpeed: 3.0,
+    sprintSpeed: 5.0,
+    /** Collision radius in metres. */
+    radius: 0.35,
+    /** How quickly the character turns to face its direction of travel. */
+    turnSharpness: 14,
+    /** The player may not leave the ground plane. */
+    bounds: 29,
+  },
+
+  input: {
+    /** Radians of camera rotation per pixel dragged. */
+    mouseLookSensitivity: 0.0035,
+    touchLookSensitivity: 0.006,
+    /** Pixels of drag at which the touch stick is fully pushed. */
+    stickRadius: 56,
+    stickDeadzone: 0.2,
+    /** Touches that start left of this fraction of the screen width drive movement. */
+    stickZoneFraction: 0.45,
+  },
+
+  tutorial: {
+    /** Metres actually walked (collisions don't count) to finish the movement step. */
+    moveDistance: 4,
+    /** Total radians of camera rotation to finish the look step (about 40 degrees). */
+    lookRadians: 0.7,
+    /** Seconds on one step before its hint appears. A hint never advances anything. */
+    hintDelaySeconds: 10,
+    /** Metres within which an interaction point can be used. */
+    interactionRadius: 2.2,
   },
 
   loop: {

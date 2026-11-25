@@ -172,7 +172,7 @@ Tiny mechanical edit only?
 Copy/localization review only?
 → Claude Haiku
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 Do not optimize for the lowest nominal model cost.
@@ -250,7 +250,7 @@ Act 1 Complete
 ↓
 Election Day Continues
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -353,7 +353,7 @@ OUTPUT
 ### Risks
 ### Recommended Next Prompt
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -433,7 +433,7 @@ FINAL REPORT
 ### Tests
 ### Known Limitations
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -487,7 +487,7 @@ FINAL REPORT
 ### Mobile Verification
 ### Remaining
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -537,7 +537,7 @@ Selected appearance must be available to the player system and allow Act 1 setup
 VERIFICATION
 Test every category, reload persistence, reset, body-preset switching, and mobile layout. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -605,7 +605,7 @@ DO NOT
 VERIFICATION
 Manually confirm the player can navigate the blockout and reach all markers. Check narrow viewport. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -651,7 +651,7 @@ DO NOT
 VERIFICATION
 Test fresh run, reset, English, Pidgin, mobile width. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -703,7 +703,7 @@ Guard against double advancement, stuck state after reset, joining queue before 
 VERIFICATION
 Test keyboard/mouse, touch path if available, reset, skip controls, and sequence breaks. Run build/tests.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -755,7 +755,7 @@ DO NOT
 VERIFICATION
 Test join, advance, front, leave/rejoin according to rule, reset, repeated run. Run build/tests.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -794,7 +794,7 @@ DO NOT
 VERIFICATION
 Test every eligibility state before/after progression. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -846,7 +846,7 @@ Force success, force failure, reset accreditation.
 VERIFICATION
 Test preconditions, duplicate prevention, reset, ballot eligibility, mobile interaction. Run build/tests.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -889,7 +889,7 @@ Repeated interaction, reset, pre-accreditation access, voting without ballot.
 VERIFICATION
 Test queue → accreditation → ballot receipt. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -936,7 +936,7 @@ DO NOT
 VERIFICATION
 Test each option, cancel, confirmation lock, mobile layout, keyboard focus. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -986,7 +986,7 @@ DO NOT
 VERIFICATION
 Test complete sequence on desktop and narrow viewport. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1036,7 +1036,7 @@ DO NOT
 VERIFICATION
 Test all invalid and valid paths. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1079,7 +1079,7 @@ DO NOT
 VERIFICATION
 Test normal completion, reset, repeated deposit prevention, and both language variants. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1125,7 +1125,7 @@ DO NOT
 VERIFICATION
 Test safe audio initialization, no autoplay errors, language switching, reset/replay, and mobile behavior if possible. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1170,7 +1170,7 @@ DO NOT
 VERIFICATION
 Test optional skip, completion, repeat prevention, reset, language. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1204,7 +1204,7 @@ If visible, keep subtle. If not visible, expose state cleanly for later use.
 TESTS
 Test positive change, negative change, clamp, reset. Run build/tests.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1253,7 +1253,7 @@ DO NOT
 VERIFICATION
 Run build/tests and manually test reload paths.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1301,7 +1301,7 @@ Targeted fixes only. No whole-UI redesign.
 VERIFICATION
 Document tested/simulated viewports, issues found/fixed, and remaining limitations. Run build.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1365,7 +1365,7 @@ FINAL REPORT
 ### Performance Impact
 ### Remaining Risks
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1416,7 +1416,7 @@ DO NOT
 VERIFICATION
 Run build/tests and report remaining reset limitation.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1489,7 +1489,7 @@ FINAL REPORT
 ### Known Limitations
 ### Recommended Act 2 Entry Point
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1545,7 +1545,7 @@ DO NOT
 VERIFICATION
 Run full Act 1 after polishing and report what changed, why, and remaining rough edges.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1588,7 +1588,7 @@ FINAL REPORT
 ### Regression Verification
 ### Next Recommended Prompt
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1603,7 +1603,7 @@ Do not modify architecture.
 
 Check natural wording, restrained Pidgin, clarity, consistency, political neutrality, repetition, and UI length on mobile. Suggest only necessary changes. Do not rewrite every line merely for style.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1627,7 +1627,7 @@ Identify:
 
 Avoid broad refactoring unless the root cause genuinely requires it. Then provide a concise implementation plan that Gemini 3.8 Flash High can execute. If that implementation fails meaningfully, escalate to GPT-6.2 Sol.
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1649,7 +1649,7 @@ Final response:
 ### Verification
 ### Remaining Risk
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 ---
@@ -1805,7 +1805,7 @@ GPT-6 Luna / Codex
 Claude Haiku / Claude Code
 ≈ 0–5%
 
-Stash the changes and add the commit message.
+Stage the changes and add the commit message. Don't commit. Just stage changes and add commit message on the vscode GUI.
 ```
 
 These are not quotas.

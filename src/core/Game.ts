@@ -6,6 +6,17 @@ import { AssetLoader } from '../assets/AssetLoader';
 import { ActStateMachine } from '../election/ActStateMachine';
 import { DevScene } from '../world/DevScene';
 import { PlayerCharacter } from '../player/PlayerCharacter';
+import { PlayerController } from '../player/PlayerController';
+import { PointerControlsSource } from '../input/PointerControlsSource';
+import { PlayerQueueMembership } from '../election/PlayerQueueMembership';
+import { TutorialProgression } from '../election/tutorial/TutorialProgression';
+import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
+import { InteractionSystem } from '../interaction/InteractionSystem';
+import { getMarker, getMarkerRadius, isWithinMarker, type GameplayMarker } from '../world/markers';
+import { TutorialPrompt } from '../ui/TutorialPrompt';
+import { InteractionPrompt } from '../ui/InteractionPrompt';
+import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
+import { TouchStickVisual } from '../ui/TouchStickVisual';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
 import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
@@ -40,6 +51,11 @@ export class Game {
   readonly progress: ActStateMachine;
   readonly settings: SettingsStore;
   readonly i18n: LocalizationService;
+  readonly playerController: PlayerController;
+  readonly interactions: InteractionSystem;
+  /** Placeholder until the real voter queue (Act 1 Prompt 8) replaces it. */
+  readonly queueMembership: PlayerQueueMembership;
+  readonly tutorial: TutorialProgression;
 
   private world: DevScene;
   private readonly loop: GameLoop;
@@ -47,6 +63,19 @@ export class Game {
   private readonly languageScreen: LanguageSelectionScreen | null;
   private readonly customizationScreen: CharacterCustomizationScreen | null;
   private readonly openingScreen: OpeningMotivationScreen | null;
+  private readonly tutorialPrompt: TutorialPrompt;
+  private readonly interactionPrompt: InteractionPrompt;
+  private readonly tutorialDebugPanel: TutorialDebugPanel | null;
+  private readonly stickVisual: TouchStickVisual;
+  private readonly arrivalZone: GameplayMarker;
+  private readonly arrivalRadius: number;
+  private readonly tutorialSignals: TutorialSignals = {
+    travelled: 0,
+    looked: 0,
+    inArrivalZone: false,
+    queued: false,
+  };
+  private readonly lookDelta = { x: 0, y: 0 };
   private readonly resizeObserver: ResizeObserver;
   private disposed = false;
   /** True between start() and stop(); visibility pauses don't change it. */
@@ -59,6 +88,15 @@ export class Game {
     this.cameraRig = new CameraRig(this.config.camera);
     this.input = new InputManager();
     this.input.addSource(new KeyboardInputSource());
+    // Mouse drag and touch (stick + look) feed the same semantic actions as the keyboard.
+    this.stickVisual = new TouchStickVisual(options.hud);
+    this.input.addSource(
+      new PointerControlsSource({
+        target: options.container,
+        visual: this.stickVisual,
+        ...this.config.input,
+      }),
+    );
     this.assets = new AssetLoader();
     this.progress = new ActStateMachine({ strict: this.config.debug.strictState });
     this.settings = options.settings ?? new SettingsStore();
@@ -75,6 +113,93 @@ export class Game {
     this.world.player.setAppearance(this.settings.getAppearance());
     this.settings.events.on('appearanceChanged', ({ appearance }) => {
       this.world.player.setAppearance(appearance);
+    });
+
+    // Player control, interactions and the queue seam
+    const spawn = getMarker('player_spawn')?.position ?? { x: 0, y: 0, z: 21 };
+    this.playerController = new PlayerController({
+      target: this.world.player.root,
+      input: this.input,
+      collision: this.world.collision,
+      settings: this.config.player,
+      spawn: { ...spawn, yaw: Math.PI },
+    });
+    this.queueMembership = new PlayerQueueMembership();
+    this.interactions = new InteractionSystem();
+
+    const zone = getMarker('arrival_zone');
+    const zoneRadius = zone ? getMarkerRadius(zone) : undefined;
+    if (!zone || zoneRadius === undefined) throw new Error('PU-01 is missing a valid arrival_zone marker');
+    this.arrivalZone = zone;
+    this.arrivalRadius = zoneRadius;
+
+    const board = getMarker('info_board_point');
+    const queueStart = getMarker('queue_start');
+    if (!board || !queueStart) throw new Error('PU-01 is missing the notice board or queue start marker');
+    this.interactions.register({
+      id: TUTORIAL_INTERACTION_ID,
+      x: board.position.x,
+      z: board.position.z,
+      radius: this.config.tutorial.interactionRadius,
+      labelKey: 'interaction.infoBoard',
+      enabled: () => this.controlsActive(),
+    });
+    this.interactions.register({
+      id: 'queue_join',
+      x: queueStart.position.x,
+      z: queueStart.position.z,
+      radius: this.config.tutorial.interactionRadius,
+      labelKey: 'interaction.joinQueue',
+      // Not offered until the tutorial has reached this step, so the player
+      // cannot join ahead of it. The real queue (Prompt 8) takes over later.
+      enabled: () => this.tutorial.activeStepId === 'joinQueue' && !this.queueMembership.isPlayerQueued,
+    });
+
+    // World-side reactions to act changes. Registered before the tutorial so the
+    // world is already prepared (counters zeroed, camera following) when the
+    // tutorial takes its starting measurements.
+    this.progress.events.on('phaseChanged', ({ to }) => {
+      if (to === 'arrival') this.cameraRig.startFollow();
+    });
+    this.progress.events.on('reset', () => this.resetWorldState());
+
+    this.tutorial = new TutorialProgression({
+      machine: this.progress,
+      signals: () => this.readTutorialSignals(),
+      thresholds: {
+        moveDistance: this.config.tutorial.moveDistance,
+        lookRadians: this.config.tutorial.lookRadians,
+        hintDelaySeconds: this.config.tutorial.hintDelaySeconds,
+      },
+      onSkipJoinQueue: () => {
+        this.queueMembership.join();
+      },
+    });
+
+    this.tutorialPrompt = new TutorialPrompt({ parent: options.hud, i18n: this.i18n, tutorial: this.tutorial });
+    this.interactionPrompt = new InteractionPrompt({
+      parent: options.hud,
+      i18n: this.i18n,
+      interactions: this.interactions,
+      // The on-screen button is just another way to produce the `interact` action.
+      onActivate: () => this.input.tap('interact', 'ui'),
+    });
+    this.tutorialDebugPanel = this.config.debug.enabled
+      ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
+      : null;
+
+    this.interactions.events.on('interacted', ({ point }) => {
+      if (point.id === TUTORIAL_INTERACTION_ID) {
+        this.interactionPrompt.showMessage(this.i18n.t('interaction.infoBoard.text'));
+        this.tutorial.notifyInteraction(point.id);
+      } else if (point.id === 'queue_join') {
+        this.queueMembership.join();
+      }
+    });
+    this.tutorial.events.on('completed', () => {
+      if (this.queueMembership.isPlayerQueued) {
+        this.interactionPrompt.showMessage(this.i18n.t('tutorial.complete'));
+      }
     });
 
     this.debug =
@@ -199,6 +324,12 @@ export class Game {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.tutorialDebugPanel?.dispose();
+    this.interactionPrompt.dispose();
+    this.tutorialPrompt.dispose();
+    this.tutorial.dispose();
+    this.interactions.dispose();
+    this.stickVisual.dispose();
     this.openingScreen?.dispose();
     this.customizationScreen?.dispose();
     this.languageScreen?.dispose();
@@ -213,11 +344,55 @@ export class Game {
   }
 
   private update(frame: FrameInfo): void {
-    // Order: read input → simulate → camera. Future systems slot in here.
-    this.world.update(frame.delta);
-    this.cameraRig.update(frame.delta);
+    const dt = frame.delta;
+    const active = this.controlsActive();
+
+    // Order: read input -> simulate -> interactions -> tutorial -> camera.
+    // Look is always drained so nothing queued before control begins can jump the camera later.
+    this.input.consumeLook(this.lookDelta);
+    if (active) {
+      this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
+      this.playerController.update(dt, this.cameraRig.yaw);
+    }
+
+    const pos = this.world.player.root.position;
+    this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
+    this.interactions.update(pos.x, pos.z, active && this.input.wasPressed('interact'));
+    this.tutorial.update(dt);
+
+    this.world.update(dt);
+    this.cameraRig.update(dt);
     this.debug?.update(frame);
     this.input.endFrame();
+  }
+
+  /** The player has control once Act 1 is past setup (language, appearance, opening). */
+  private controlsActive(): boolean {
+    return !this.progress.is('act1_vote', 'setup');
+  }
+
+  private readTutorialSignals(): Readonly<TutorialSignals> {
+    const s = this.tutorialSignals;
+    s.travelled = this.playerController.distanceTravelled;
+    s.looked = this.cameraRig.lookTravel;
+    s.inArrivalZone = isWithinMarker(
+      this.arrivalZone,
+      this.playerController.x,
+      this.playerController.z,
+      this.arrivalRadius,
+    );
+    s.queued = this.queueMembership.isPlayerQueued;
+    return s;
+  }
+
+  /** Act 1 reset: everything the player did returns to how it was before arrival. */
+  private resetWorldState(): void {
+    this.playerController.resetToSpawn();
+    this.cameraRig.stopFollow();
+    this.queueMembership.reset();
+    this.interactions.reset();
+    this.interactionPrompt.clearMessage();
+    this.input.releaseAll();
   }
 
   private render(_frame: FrameInfo): void {
@@ -243,6 +418,13 @@ export class Game {
     const r = this.renderer.three.info.render;
     const c = this.renderer.canvas;
     const { act, phase } = this.progress.state;
-    return `${act} / ${phase ?? '-'} [${this.i18n.language}]\ndraws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`;
+    const t = this.tutorial.snapshot();
+    const step = t.step ? `${t.stepIndex + 1}/${t.stepCount} ${t.step.id}` : t.state;
+    return (
+      `${act} / ${phase ?? '-'} [${this.i18n.language}]\n` +
+      `tutorial ${step}\n` +
+      `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
+      `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
+    );
   }
 }

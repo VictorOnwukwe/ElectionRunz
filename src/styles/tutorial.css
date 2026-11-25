@@ -1,0 +1,146 @@
+/* Tutorial card, interaction prompt, touch stick, and dev controls */
+
+.tutorial-card {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 460px);
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  background: rgba(13, 17, 23, 0.82);
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+/* In development the debug overlay sits top-left; keep the card clear of it on narrow screens. */
+.hud-root:has(.debug-overlay) .tutorial-card {
+  top: calc(env(safe-area-inset-top) + 148px);
+}
+
+@media (min-width: 720px) {
+  .hud-root:has(.debug-overlay) .tutorial-card {
+    top: calc(env(safe-area-inset-top) + 12px);
+  }
+}
+
+.tutorial-progress {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7ee787;
+}
+
+.tutorial-prompt {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #f0f6fc;
+}
+
+.tutorial-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #b6c2cf;
+}
+
+.hud-message {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 96px);
+  transform: translateX(-50%);
+  width: min(92vw, 440px);
+  padding: 12px 16px;
+  background: rgba(13, 17, 23, 0.88);
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f0f6fc;
+  text-align: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.interaction-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 28px);
+  transform: translateX(-50%);
+  /* 48px+ touch target */
+  min-height: 52px;
+  min-width: 168px;
+  max-width: 92vw;
+  padding: 0 24px;
+  white-space: nowrap;
+  border: 1px solid rgba(126, 231, 135, 0.6);
+  border-radius: 26px;
+  background: rgba(35, 134, 54, 0.92);
+  color: #fff;
+  font: 600 16px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  touch-action: manipulation;
+}
+
+.interaction-prompt:active {
+  background: rgba(46, 160, 67, 1);
+}
+
+.touch-stick-base {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  transform: translate(-50%, -50%);
+}
+
+.tutorial-debug {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: calc(env(safe-area-inset-right) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #9fe89f;
+}
+
+.tutorial-debug button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid #3d4650;
+  border-radius: 4px;
+  background: #1b1f24;
+  color: #e6edf3;
+  font: inherit;
+  cursor: pointer;
+}

@@ -18,6 +18,8 @@ export const MARKER_TYPE_COLORS: Record<MarkerType, number> = {
   civilian_spawn: 0xadb5bd, // Slate Silver
   incident_entry: 0xe63946, // Crimson Red
   flee_point: 0x7209b7, // Violet Purple
+  arrival_zone: 0xff5d8f, // Pink
+  information: 0xf8f9fa, // White
 };
 
 /**

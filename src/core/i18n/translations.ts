@@ -44,6 +44,25 @@ export const TRANSLATIONS = {
     'tutorial.interact': 'Interact',
     'tutorial.joinQueue': 'Join Queue',
 
+    // Tutorial progression (Act 1)
+    'tutorial.progress': 'Step {current} of {total}',
+    'tutorial.step.movement.prompt': 'Walk a few steps toward the polling unit.',
+    'tutorial.step.movement.hint': 'Touch: hold and drag on the left side of the screen. Keyboard: W, A, S, D or the arrow keys.',
+    'tutorial.step.look.prompt': 'Look around to get your bearings.',
+    'tutorial.step.look.hint': 'Touch: drag on the right side of the screen. Mouse: click and drag.',
+    'tutorial.step.approach.prompt': 'Go through the gate into the polling unit.',
+    'tutorial.step.approach.hint': 'Follow the road to the open gate in the wall ahead.',
+    'tutorial.step.interact.prompt': 'Check the notice board just inside the gate.',
+    'tutorial.step.interact.hint': 'Walk up to the white board on the left, then tap Interact or press E.',
+    'tutorial.step.joinQueue.prompt': 'Join the voter queue.',
+    'tutorial.step.joinQueue.hint': 'Walk to the back of the line, then tap Join queue or press E.',
+    'tutorial.complete': 'You are in the queue. Wait for your turn.',
+
+    // Interaction points
+    'interaction.infoBoard': 'Check notice board',
+    'interaction.infoBoard.text': 'Polling Unit 001 · Community Primary School. Accredited voters only. Join the queue and wait your turn.',
+    'interaction.joinQueue': 'Join queue',
+
     // Election & Voting flow
     'voting.voteCast': 'Your vote has been cast.',
     'voting.ballotReceived': 'Ballot received.',
@@ -87,6 +106,25 @@ export const TRANSLATIONS = {
     'tutorial.look': 'Look around',
     'tutorial.interact': 'Interact',
     'tutorial.joinQueue': 'Join di line',
+
+    // Tutorial progression (Act 1)
+    'tutorial.progress': 'Step {current} for {total}',
+    'tutorial.step.movement.prompt': 'Waka small go meet di polling unit.',
+    'tutorial.step.movement.hint': 'Phone: hold and drag for di left side of di screen. Keyboard: W, A, S, D or di arrow keys.',
+    'tutorial.step.look.prompt': 'Look round make you sabi where you dey.',
+    'tutorial.step.look.hint': 'Phone: drag for di right side of di screen. Mouse: click and drag.',
+    'tutorial.step.approach.prompt': 'Enter di gate go inside di polling unit.',
+    'tutorial.step.approach.hint': 'Follow di road go di open gate for di wall wey dey front.',
+    'tutorial.step.interact.prompt': 'Check di notice board wey dey inside di gate.',
+    'tutorial.step.interact.hint': 'Waka go di white board for left, then tap Interact or press E.',
+    'tutorial.step.joinQueue.prompt': 'Join di voters line.',
+    'tutorial.step.joinQueue.hint': 'Waka go back of di line, then tap Join di line or press E.',
+    'tutorial.complete': 'You don join di line. Wait for your turn.',
+
+    // Interaction points
+    'interaction.infoBoard': 'Check di notice board',
+    'interaction.infoBoard.text': 'Polling Unit 001 · Community Primary School. Na only accredited voters go vote. Join di line and wait your turn.',
+    'interaction.joinQueue': 'Join di line',
 
     // Election & Voting flow
     'voting.voteCast': 'Your vote don enter.',

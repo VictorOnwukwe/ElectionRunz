@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   getMarker,
+  getMarkerRadius,
+  isWithinMarker,
   getMarkersByType,
   getQueueSlots,
   PU01_MARKERS,
@@ -96,5 +98,35 @@ describe('Gameplay Markers data architecture', () => {
 
     const fleePoints = getMarkersByType('flee_point');
     expect(fleePoints.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('defines the tutorial arrival zone and notice board, inside the gate', () => {
+    const zone = getMarker('arrival_zone');
+    expect(zone?.type).toBe('arrival_zone');
+    expect(getMarkerRadius(zone!)).toBeGreaterThan(0);
+    // The front wall and gate are at z = 15; the zone must be on the compound side.
+    expect(zone!.position.z).toBeLessThan(15);
+
+    const board = getMarker('info_board_point');
+    expect(board?.type).toBe('information');
+    expect(board!.position.z).toBeLessThan(15);
+  });
+
+  it('isWithinMarker and getMarkerRadius behave at the edges', () => {
+    const zone = getMarker('arrival_zone')!;
+    const r = getMarkerRadius(zone)!;
+    expect(isWithinMarker(zone, zone.position.x, zone.position.z, r)).toBe(true);
+    expect(isWithinMarker(zone, zone.position.x + r + 0.01, zone.position.z, r)).toBe(false);
+    expect(getMarkerRadius(getMarker('player_spawn')!)).toBeUndefined();
+  });
+
+  it('the player can reach the arrival zone and board from spawn (not inside a collider)', async () => {
+    const { PollingUnitBlockout } = await import('./PollingUnitBlockout');
+    const { CollisionWorld } = await import('./collision');
+    const world = new CollisionWorld(new PollingUnitBlockout().colliders);
+    for (const id of ['arrival_zone', 'info_board_point', 'queue_start']) {
+      const m = getMarker(id)!;
+      expect(world.isBlocked(m.position.x, m.position.z)).toBe(false);
+    }
   });
 });
