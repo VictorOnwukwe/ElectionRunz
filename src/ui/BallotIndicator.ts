@@ -45,6 +45,7 @@ export class BallotIndicator {
 
     this.unsubscribe.push(
       this.officials.events.on('ballotCollected', () => this.render()),
+      this.officials.events.on('ballotMarked', () => this.render()),
       this.officials.events.on('voteCast', () => this.render()),
       this.officials.events.on('reset', () => this.render()),
       this.officials.events.on('changed', () => this.render()),
@@ -65,7 +66,8 @@ export class BallotIndicator {
     }
 
     const serial = this.officials.ballot?.serialNumber ? ` (${this.officials.ballot.serialNumber})` : '';
-    this.labelEl.textContent = `${this.i18n.t('voting.ballotInHand')}${serial}`;
+    const labelKey = this.officials.hasSelectedVote ? 'voting.ballotMarkedInHand' : 'voting.ballotInHand';
+    this.labelEl.textContent = `${this.i18n.t(labelKey)}${serial}`;
     this.rootEl.style.display = 'flex';
   }
 

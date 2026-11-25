@@ -245,6 +245,18 @@ export class Game {
       });
     }
 
+    const depositPoint = getMarker('ballot_deposit_point');
+    if (depositPoint) {
+      this.interactions.register({
+        id: 'ballot_deposit',
+        x: depositPoint.position.x,
+        z: depositPoint.position.z,
+        radius: 1.8,
+        labelKey: 'interaction.ballotBox',
+        enabled: () => this.canInteract() && this.officials.canDepositBallot(),
+      });
+    }
+
     // World-side reactions to act changes. Registered before the tutorial so the
     // world is already prepared (counters zeroed, camera following) when the
     // tutorial takes its starting measurements.
@@ -302,8 +314,22 @@ export class Game {
     this.accreditation.events.on('closed', ({ outcome }) => {
       if (outcome === 'success') this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
     });
-    // Generic note only: it never says which option was chosen.
-    this.ballotSelection.events.on('confirmed', () => this.interactionPrompt.showMessage(this.i18n.t('ballot.locked')));
+    // Camera transitions into privacy-focused framing at voting booth, returning smoothly on close
+    this.ballotSelection.events.on('opened', () => {
+      const booth = getMarker('voting_booth_point')?.position ?? { x: 6.8, y: 0, z: -2.8 };
+      this.cameraRig.setPrivacyFraming({
+        position: { x: booth.x, y: 1.65, z: booth.z + 0.9 },
+        lookAt: { x: booth.x, y: 0.95, z: booth.z - 0.8 },
+      });
+      this.interactionPrompt.clearMessage();
+    });
+    this.ballotSelection.events.on('confirmed', () => {
+      this.cameraRig.setPrivacyFraming(null);
+      this.interactionPrompt.showMessage(this.i18n.t('voting.completed'));
+    });
+    this.ballotSelection.events.on('cancelled', () => {
+      this.cameraRig.setPrivacyFraming(null);
+    });
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -325,8 +351,9 @@ export class Game {
         // Opens the ballot card. Entering the booth is the one moment the ballot may appear.
         if (this.ballotSelection.open().ok) {
           this.interactionPrompt.clearMessage();
-          if (this.progress.is('act1_vote', 'ballot_received')) this.progress.transitionToPhase('voting');
         }
+      } else if (point.id === 'ballot_deposit') {
+        this.interactionPrompt.showMessage(this.i18n.t('voting.depositObjective'));
       }
     });
 
@@ -567,7 +594,9 @@ export class Game {
   private resetWorldState(): void {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
+    this.cameraRig.setPrivacyFraming(null);
     this.world.player.setHasBallot(false);
+    this.ballotSelection.reset();
     this.queue.reset();
     this.accreditation.reset();
     this.officials.reset();

@@ -12,6 +12,10 @@ export interface BallotRecord {
   readonly issuedAt: number;
   /** Official candidate / party options printed on this ballot. */
   readonly parties: readonly FictionalParty[];
+  /** Marked party identifier, or null if unvoted. Kept strictly private from HUD and NPCs. */
+  readonly selectedPartyId: string | null;
+  /** Unix timestamp when the mark was confirmed in the voting booth. */
+  readonly markedAt?: number;
   /** Mark indicating whether this ballot has been deposited into the ballot box. */
   readonly isCast: boolean;
 }

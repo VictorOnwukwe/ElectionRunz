@@ -74,7 +74,7 @@ export class BallotSelection {
 
   /** Whether the voting booth can open the ballot right now. */
   get canOpen(): boolean {
-    return this.currentStatus === 'idle' && this.officials.canVote();
+    return this.currentStatus === 'idle' && this.officials.canVote() && !this.officials.hasSelectedVote;
   }
 
   /** The options printed on the player's ballot, in printed order. Empty without a ballot. */
@@ -100,7 +100,9 @@ export class BallotSelection {
 
   open(): OpenResult {
     if (this.currentStatus === 'open') return { ok: false, reason: 'already_open' };
-    if (this.currentStatus === 'confirmed') return { ok: false, reason: 'already_confirmed' };
+    if (this.currentStatus === 'confirmed' || this.officials.hasSelectedVote) {
+      return { ok: false, reason: 'already_confirmed' };
+    }
     if (!this.officials.canVote()) return { ok: false, reason: 'not_eligible' };
     this.pendingId = null; // always starts with nothing marked: no default, no pre-selection
     this.currentStatus = 'open';
@@ -122,6 +124,7 @@ export class BallotSelection {
   confirm(): boolean {
     if (this.currentStatus !== 'open' || this.pendingId === null) return false;
     this.lockedId = this.pendingId;
+    this.officials.markBallot(this.lockedId);
     this.pendingId = null;
     this.currentStatus = 'confirmed';
     this.events.emit('confirmed', {});

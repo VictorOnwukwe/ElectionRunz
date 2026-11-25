@@ -228,4 +228,59 @@ describe('OfficialService: eligibility', () => {
     expect(service.canVote()).toBe(false);
     expect(service.isBallotEligible()).toBe(false);
   });
+
+  it('maintains strict state separation between hasBallot, hasSelectedVote, and hasVoted', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    // 1. Initial: none are true
+    expect(service.hasBallot).toBe(false);
+    expect(service.hasSelectedVote).toBe(false);
+    expect(service.hasVoted).toBe(false);
+    expect(service.canEnterBooth()).toBe(false);
+    expect(service.canDepositBallot()).toBe(false);
+
+    // 2. Accredited and ballot collected
+    service.accreditPlayer();
+    service.collectBallot();
+    expect(service.hasBallot).toBe(true);
+    expect(service.hasSelectedVote).toBe(false);
+    expect(service.hasVoted).toBe(false);
+    expect(service.canEnterBooth()).toBe(true);
+    expect(service.canDepositBallot()).toBe(false);
+
+    // 3. Marked in voting booth
+    const partyId = service.ballot!.parties[0]!.id;
+    const marked = service.markBallot(partyId);
+    expect(marked).toBe(true);
+    expect(service.hasBallot).toBe(true);
+    expect(service.hasSelectedVote).toBe(true);
+    expect(service.hasVoted).toBe(false);
+    expect(service.ballot?.selectedPartyId).toBe(partyId);
+    expect(progress.phase).toBe('voting');
+    expect(service.canEnterBooth()).toBe(false);
+    expect(service.canDepositBallot()).toBe(true);
+
+    // 4. Deposited in ballot box
+    service.recordVoteCast();
+    expect(service.hasBallot).toBe(false);
+    expect(service.hasSelectedVote).toBe(true);
+    expect(service.hasVoted).toBe(true);
+    expect(service.canEnterBooth()).toBe(false);
+    expect(service.canDepositBallot()).toBe(false);
+
+    // 5. Reset clears all three states independently
+    service.reset();
+    expect(service.hasBallot).toBe(false);
+    expect(service.hasSelectedVote).toBe(false);
+    expect(service.hasVoted).toBe(false);
+    expect(service.ballot).toBeNull();
+  });
 });

@@ -84,4 +84,33 @@ describe('CameraRig', () => {
     rig.startFollow();
     expect(rig.lookTravel).toBe(0);
   });
+
+  it('setPrivacyFraming eases to booth pose and ignores orbit look drag while active', () => {
+    const rig = new CameraRig(settings);
+    rig.startFollow();
+    rig.setFollowTarget(6.8, 1.5, -2.8);
+    for (let i = 0; i < 20; i++) rig.update(0.1);
+
+    expect(rig.isPrivacyFraming).toBe(false);
+
+    rig.setPrivacyFraming({ position: { x: 6.8, y: 1.65, z: -1.9 }, lookAt: { x: 6.8, y: 0.95, z: -3.6 } }, 0.5);
+    expect(rig.isPrivacyFraming).toBe(true);
+
+    // Look drag is ignored while in privacy framing
+    rig.applyLook(1.0, 0.5);
+    expect(rig.yaw).toBe(0);
+
+    for (let i = 0; i < 10; i++) rig.update(0.1);
+
+    expect(rig.camera.position.x).toBeCloseTo(6.8, 2);
+    expect(rig.camera.position.y).toBeCloseTo(1.65, 2);
+    expect(rig.camera.position.z).toBeCloseTo(-1.9, 2);
+
+    // Clearing privacy framing restores follow mode smoothly
+    rig.setPrivacyFraming(null, 0.5);
+    expect(rig.isPrivacyFraming).toBe(false);
+
+    for (let i = 0; i < 10; i++) rig.update(0.1);
+    expect(rig.isFollowing).toBe(true);
+  });
 });

@@ -7,6 +7,7 @@ import type { QueueSystem } from '../queue/QueueSystem';
 export interface OfficialServiceEvents {
   accredited: { readonly at: number };
   ballotCollected: { readonly at: number; readonly ballot: BallotRecord };
+  ballotMarked: { readonly at: number; readonly partyId: string };
   voteCast: { readonly at: number };
   reset: Record<string, never>;
   changed: Record<string, never>;
@@ -25,6 +26,7 @@ export class OfficialService {
 
   private isPlayerAccredited = false;
   private hasPlayerBallot = false;
+  private hasPlayerSelectedVote = false;
   private hasPlayerVoted = false;
   private currentBallot: BallotRecord | null = null;
   private serialCounter = 1;
@@ -40,6 +42,10 @@ export class OfficialService {
 
   get hasBallot(): boolean {
     return this.hasPlayerBallot;
+  }
+
+  get hasSelectedVote(): boolean {
+    return this.hasPlayerSelectedVote;
   }
 
   get hasVoted(): boolean {
@@ -77,12 +83,29 @@ export class OfficialService {
     return phase === 'accreditation' || phase === 'ballot_received';
   }
 
-  /** True if the player is eligible to vote in the voting booth (must hold ballot and not have voted). */
-  canVote(): boolean {
-    if (!this.hasPlayerBallot || this.hasPlayerVoted) return false;
+  /**
+   * Voting Booth Eligibility:
+   * Requires possessing a ballot, not having already marked/selected a vote,
+   * and being in a valid voting phase.
+   */
+  canEnterBooth(): boolean {
+    if (!this.hasPlayerBallot || this.hasPlayerSelectedVote || this.hasPlayerVoted) return false;
     const { act, phase } = this.progress.state;
     if (act !== 'act1_vote') return false;
     return phase === 'ballot_received' || phase === 'voting';
+  }
+
+  /** True if the player is eligible to vote in the voting booth (must hold ballot and not have voted). */
+  canVote(): boolean {
+    return this.canEnterBooth();
+  }
+
+  /** True if player holds a completed ballot ready for deposit into the ballot box. */
+  canDepositBallot(): boolean {
+    if (!this.hasPlayerBallot || !this.hasPlayerSelectedVote || this.hasPlayerVoted) return false;
+    const { act, phase } = this.progress.state;
+    if (act !== 'act1_vote') return false;
+    return phase === 'voting';
   }
 
   /**
@@ -121,6 +144,7 @@ export class OfficialService {
       serialNumber,
       issuedAt: Date.now(),
       parties: config.ballot.parties,
+      selectedPartyId: null,
       isCast: false,
     };
 
@@ -133,6 +157,34 @@ export class OfficialService {
     }
 
     this.events.emit('ballotCollected', { at: ballot.issuedAt, ballot });
+    this.events.emit('changed', {});
+    return true;
+  }
+
+  /**
+   * Marks candidate selection on the official ballot paper in the private voting booth.
+   * The chosen party is saved on the authoritative record but not revealed publicly.
+   * Advances Act phase to 'voting'.
+   */
+  markBallot(partyId: string): boolean {
+    if (!this.canEnterBooth()) return false;
+    if (!this.currentBallot) return false;
+
+    const partyExists = this.currentBallot.parties.some((p) => p.id === partyId);
+    if (!partyExists) return false;
+
+    this.hasPlayerSelectedVote = true;
+    this.currentBallot = {
+      ...this.currentBallot,
+      selectedPartyId: partyId,
+      markedAt: Date.now(),
+    };
+
+    if (this.progress.is('act1_vote', 'ballot_received')) {
+      this.progress.transitionToPhase('voting');
+    }
+
+    this.events.emit('ballotMarked', { at: Date.now(), partyId });
     this.events.emit('changed', {});
     return true;
   }
@@ -159,6 +211,7 @@ export class OfficialService {
   reset(): void {
     this.isPlayerAccredited = false;
     this.hasPlayerBallot = false;
+    this.hasPlayerSelectedVote = false;
     this.hasPlayerVoted = false;
     this.currentBallot = null;
     this.events.emit('reset', {});
