@@ -1,0 +1,325 @@
+/* Character customization screen overlay and card */
+
+.customization-screen-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(13, 17, 23, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 100;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.customization-card {
+  width: 100%;
+  max-width: 440px;
+  background: #1b1f24;
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  padding: 24px 20px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+}
+
+.customization-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.customization-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #f0f6fc;
+  letter-spacing: -0.02em;
+}
+
+.customization-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #8b949e;
+  line-height: 1.4;
+}
+
+.customization-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.customization-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #c9d1d9;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Two-column grid for body preset */
+.customization-body-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.customization-chip-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #21262d;
+  border: 2px solid #30363d;
+  color: #c9d1d9;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.customization-chip-btn:hover {
+  background: #292e36;
+  border-color: #58a6ff;
+  color: #ffffff;
+}
+
+.customization-chip-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.customization-chip-btn.selected {
+  background: rgba(56, 139, 253, 0.15);
+  border-color: #388bfd;
+  color: #ffffff;
+}
+
+/* 4 Swatches for Skin Tone */
+.customization-swatches-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.customization-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #21262d;
+  border: 2px solid #30363d;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.customization-swatch-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-sizing: border-box;
+  transition: transform 0.15s ease;
+}
+
+.customization-swatch-btn:hover {
+  background: #292e36;
+  border-color: #58a6ff;
+}
+
+.customization-swatch-btn:hover .customization-swatch-circle {
+  transform: scale(1.1);
+}
+
+.customization-swatch-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.customization-swatch-btn.selected {
+  border-color: #2ea043;
+  background: rgba(46, 160, 67, 0.15);
+}
+
+.customization-swatch-btn.selected .customization-swatch-circle {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #2ea043;
+}
+
+/* Cycle option selector row (Hairstyle and Clothing) */
+.customization-cycle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.cycle-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  background: #292e36;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #c9d1d9;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cycle-nav-btn:hover {
+  background: #30363d;
+  color: #ffffff;
+}
+
+.cycle-nav-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.cycle-value-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f0f6fc;
+  text-align: center;
+  padding: 4px;
+  user-select: none;
+}
+
+.clothing-preview-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Footer action buttons */
+.customization-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.customization-back-btn {
+  min-height: 48px;
+  padding: 12px 18px;
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  color: #c9d1d9;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.customization-back-btn:hover {
+  background: #292e36;
+  color: #ffffff;
+}
+
+.customization-back-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.customization-confirm-btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 12px 20px;
+  background: #238636;
+  border: 1px solid rgba(240, 246, 252, 0.1);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.customization-confirm-btn:hover {
+  background: #2ea043;
+}
+
+.customization-confirm-btn:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+/* Very narrow mobile viewport adjustments (< 360px) */
+@media (max-width: 360px) {
+  .customization-card {
+    padding: 16px 12px;
+    gap: 14px;
+  }
+
+  .customization-title {
+    font-size: 18px;
+  }
+
+  .customization-chip-btn {
+    min-height: 44px;
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+
+  .customization-swatch-btn {
+    min-height: 46px;
+  }
+
+  .customization-swatch-circle {
+    width: 22px;
+    height: 22px;
+  }
+
+  .cycle-value-display {
+    font-size: 13px;
+  }
+}

@@ -1,27 +1,75 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryStorage, SafeLocalStorage, SettingsStore } from './SettingsStore';
+import { DEFAULT_APPEARANCE } from '../../player/appearance';
 
 describe('SettingsStore persistence and safety', () => {
-  it('defaults safely to English on first launch with empty storage', () => {
+  it('defaults safely to English and default appearance on first launch with empty storage', () => {
     const storage = new MemoryStorage();
     const settings = new SettingsStore({ storage });
 
     expect(settings.getLanguage()).toBe('en');
-    expect(settings.getSettings()).toEqual({ language: 'en' });
+    expect(settings.getAppearance()).toEqual(DEFAULT_APPEARANCE);
+    expect(settings.getSettings()).toEqual({
+      language: 'en',
+      appearance: DEFAULT_APPEARANCE,
+    });
   });
 
-  it('persists language selection across reloads', () => {
+  it('persists language and character appearance across reloads', () => {
     const storage = new MemoryStorage();
 
     // First session
     const session1 = new SettingsStore({ storage });
-    expect(session1.getLanguage()).toBe('en');
     session1.setLanguage('pcm');
-    expect(session1.getLanguage()).toBe('pcm');
+    session1.setAppearance({
+      body: 'female',
+      skinTone: 'tone_4',
+      hair: 'afro',
+      clothing: 'warm_terracotta',
+    });
 
     // Simulated page reload / new session with same storage
     const session2 = new SettingsStore({ storage });
     expect(session2.getLanguage()).toBe('pcm');
+    expect(session2.getAppearance()).toEqual({
+      body: 'female',
+      skinTone: 'tone_4',
+      hair: 'afro',
+      clothing: 'warm_terracotta',
+    });
+  });
+
+  it('emits appearanceChanged event on valid appearance update', () => {
+    const storage = new MemoryStorage();
+    const settings = new SettingsStore({ storage });
+    const events: unknown[] = [];
+    settings.events.on('appearanceChanged', (e) => events.push(e.appearance));
+
+    const updated = {
+      body: 'female' as const,
+      skinTone: 'tone_1' as const,
+      hair: 'braids' as const,
+      clothing: 'indigo_casual' as const,
+    };
+    settings.setAppearance(updated);
+    expect(events).toEqual([updated]);
+  });
+
+  it('handles corrupted appearance in storage safely by sanitizing to safe defaults', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      'election_day_settings_v1',
+      JSON.stringify({
+        language: 'en',
+        appearance: { body: 'alien', skinTone: 'neon_green' },
+      }),
+    );
+
+    const settings = new SettingsStore({ storage });
+    expect(settings.getAppearance().body).toBe(DEFAULT_APPEARANCE.body);
+    expect(settings.getAppearance().skinTone).toBe(DEFAULT_APPEARANCE.skinTone);
+    expect(settings.getAppearance().hair).toBe(DEFAULT_APPEARANCE.hair);
+    expect(settings.getAppearance().clothing).toBe(DEFAULT_APPEARANCE.clothing);
   });
 
   it('emits languageChanged event on valid update', () => {

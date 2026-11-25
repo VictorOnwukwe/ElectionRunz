@@ -5,9 +5,11 @@ import { KeyboardInputSource } from '../input/KeyboardInputSource';
 import { AssetLoader } from '../assets/AssetLoader';
 import { ActStateMachine } from '../election/ActStateMachine';
 import { DevScene } from '../world/DevScene';
+import { PlayerCharacter } from '../player/PlayerCharacter';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
 import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
+import { CharacterCustomizationScreen } from '../ui/CharacterCustomizationScreen';
 import { config, type GameConfig } from './config';
 import { GameLoop, type FrameInfo } from './GameLoop';
 import { Renderer } from './Renderer';
@@ -42,6 +44,7 @@ export class Game {
   private readonly loop: GameLoop;
   private readonly debug: DebugOverlay | null;
   private readonly languageScreen: LanguageSelectionScreen | null;
+  private readonly customizationScreen: CharacterCustomizationScreen | null;
   private readonly resizeObserver: ResizeObserver;
   private disposed = false;
   /** True between start() and stop(); visibility pauses don't change it. */
@@ -66,6 +69,12 @@ export class Game {
 
     this.world = new DevScene(this.config);
 
+    // Initialize character appearance from stored settings
+    this.world.player.setAppearance(this.settings.getAppearance());
+    this.settings.events.on('appearanceChanged', ({ appearance }) => {
+      this.world.player.setAppearance(appearance);
+    });
+
     this.debug =
       this.config.debug.enabled && this.config.debug.showFps
         ? new DebugOverlay(options.hud, this.input, () => this.debugInfo())
@@ -79,25 +88,50 @@ export class Game {
       onConfirm: (_lang) => {
         this.languageScreen?.hide();
         if (this.progress.is('act1_vote', 'setup')) {
-          this.progress.transitionToPhase('arrival');
+          this.customizationScreen?.show();
         }
       },
     });
 
+    // Character customization overlay for Act 1 setup phase
+    this.customizationScreen = new CharacterCustomizationScreen({
+      parent: options.hud,
+      settings: this.settings,
+      i18n: this.i18n,
+      onAppearanceChanged: (appearance) => {
+        this.world.player.setAppearance(appearance);
+      },
+      onBack: () => {
+        this.customizationScreen?.hide();
+        this.languageScreen?.show();
+      },
+      onConfirm: (_appearance) => {
+        this.customizationScreen?.hide();
+        if (this.progress.is('act1_vote', 'setup')) {
+          this.progress.transitionToPhase('arrival');
+        }
+      },
+    });
+    this.customizationScreen.hide();
+
     // React to phase changes and reset
     this.progress.events.on('phaseChanged', ({ to }) => {
       if (to === 'setup') {
+        this.customizationScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
+        this.customizationScreen?.hide();
       }
     });
 
     this.progress.events.on('reset', ({ to }) => {
       if (to.act === 'act1_vote' && to.phase === 'setup') {
+        this.customizationScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
+        this.customizationScreen?.hide();
       }
     });
 
@@ -119,6 +153,10 @@ export class Game {
     return this.loop.running;
   }
 
+  get player(): PlayerCharacter {
+    return this.world.player;
+  }
+
   start(): void {
     if (this.disposed) return;
     this.wantsRunning = true;
@@ -138,6 +176,7 @@ export class Game {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.customizationScreen?.dispose();
     this.languageScreen?.dispose();
     this.settings.dispose();
     this.i18n.dispose();

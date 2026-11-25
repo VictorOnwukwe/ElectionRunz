@@ -1,13 +1,23 @@
 import { TypedEmitter } from '../TypedEmitter';
 import { DEFAULT_LANGUAGE, isValidLanguage, type LanguageId } from '../i18n/types';
+import {
+  DEFAULT_APPEARANCE,
+  isValidAppearanceConfig,
+  sanitizeAppearanceConfig,
+  type PlayerAppearanceConfig,
+} from '../../player/appearance';
 
 export interface GameSettings {
   readonly language: LanguageId;
+  readonly appearance: PlayerAppearanceConfig;
 }
 
 export interface SettingsEvents {
   languageChanged: {
     readonly language: LanguageId;
+  };
+  appearanceChanged: {
+    readonly appearance: PlayerAppearanceConfig;
   };
   reset: void;
 }
@@ -118,6 +128,22 @@ export class SettingsStore {
     return true;
   }
 
+  getAppearance(): PlayerAppearanceConfig {
+    return { ...this.current.appearance };
+  }
+
+  /**
+   * Updates player appearance configuration, persists it, and notifies subscribers.
+   */
+  setAppearance(appearance: PlayerAppearanceConfig): boolean {
+    if (!isValidAppearanceConfig(appearance)) return false;
+
+    this.current = { ...this.current, appearance: { ...appearance } };
+    this.save();
+    this.events.emit('appearanceChanged', { appearance: this.current.appearance });
+    return true;
+  }
+
   getSettings(): Readonly<GameSettings> {
     return this.current;
   }
@@ -126,7 +152,10 @@ export class SettingsStore {
    * Resets settings back to defaults and clears storage.
    */
   reset(): void {
-    this.current = { language: DEFAULT_LANGUAGE };
+    this.current = {
+      language: DEFAULT_LANGUAGE,
+      appearance: { ...DEFAULT_APPEARANCE },
+    };
     try {
       this.storage.removeItem(this.storageKey);
     } catch {
@@ -142,22 +171,27 @@ export class SettingsStore {
   private load(): GameSettings {
     const raw = this.storage.getItem(this.storageKey);
     if (!raw) {
-      return { language: DEFAULT_LANGUAGE };
+      return {
+        language: DEFAULT_LANGUAGE,
+        appearance: { ...DEFAULT_APPEARANCE },
+      };
     }
 
     try {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        const lang = parsed.language;
-        if (isValidLanguage(lang)) {
-          return { language: lang };
-        }
+        const lang = isValidLanguage(parsed.language) ? parsed.language : DEFAULT_LANGUAGE;
+        const appearance = sanitizeAppearanceConfig(parsed.appearance);
+        return { language: lang, appearance };
       }
     } catch {
       // JSON parse error or corrupt structure: fallback to safe defaults
     }
 
-    return { language: DEFAULT_LANGUAGE };
+    return {
+      language: DEFAULT_LANGUAGE,
+      appearance: { ...DEFAULT_APPEARANCE },
+    };
   }
 
   private save(): void {

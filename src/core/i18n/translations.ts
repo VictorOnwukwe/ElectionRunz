@@ -20,6 +20,17 @@ export const TRANSLATIONS = {
     'language.pcm': 'Nigerian Pidgin',
     'language.current': 'Current language: {lang}',
 
+    // Character customization
+    'customization.title': 'Character Appearance',
+    'customization.subtitle': 'Choose your appearance for Election Day.',
+    'customization.body': 'Body',
+    'customization.male': 'Male',
+    'customization.female': 'Female',
+    'customization.skinTone': 'Skin Tone',
+    'customization.hair': 'Hairstyle',
+    'customization.clothing': 'Clothing',
+    'customization.confirm': 'Confirm & Continue',
+
     // Tutorial & Actions (Test strings)
     'tutorial.move': 'Move',
     'tutorial.look': 'Look',
@@ -45,6 +56,17 @@ export const TRANSLATIONS = {
     'language.en': 'English',
     'language.pcm': 'Nigerian Pidgin',
     'language.current': 'Language wey dey: {lang}',
+
+    // Character customization
+    'customization.title': 'How You Wan Look',
+    'customization.subtitle': 'Pick how you wan appear for Election Day.',
+    'customization.body': 'Bodi',
+    'customization.male': 'Man',
+    'customization.female': 'Woman',
+    'customization.skinTone': 'Skin Color',
+    'customization.hair': 'Hair Style',
+    'customization.clothing': 'Cloth',
+    'customization.confirm': 'Konfam & Kontinue',
 
     // Tutorial & Actions (Test strings)
     'tutorial.move': 'Waka',

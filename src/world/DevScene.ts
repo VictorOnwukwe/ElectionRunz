@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { GameConfig } from '../core/config';
+import { PlayerCharacter } from '../player/PlayerCharacter';
 
 /**
- * Technical verification scene: lights, ground, two primitives.
- * Not the polling unit. Replace once PU-01 blockout exists.
+ * Technical verification scene: lights, ground, two primitives, and player character.
+ * Not the final polling unit. Replace once PU-01 blockout exists.
  */
 export class DevScene {
   readonly scene = new THREE.Scene();
+  readonly player: PlayerCharacter;
 
   private readonly box: THREE.Mesh;
   private readonly disposables: { dispose(): void }[] = [];
@@ -15,6 +17,11 @@ export class DevScene {
     const { scene } = this;
     scene.background = new THREE.Color(settings.renderer.clearColor);
     scene.fog = new THREE.Fog(settings.renderer.clearColor, 30, 90);
+
+    // Player character instance
+    this.player = new PlayerCharacter();
+    this.player.root.position.set(0, 0, 0);
+    scene.add(this.player.root);
 
     // Lighting: sky/ground fill + one shadow-casting sun.
     const hemi = new THREE.HemisphereLight(0xdfefff, 0x8a7a5a, 1.2);
@@ -73,6 +80,7 @@ export class DevScene {
   }
 
   dispose(): void {
+    this.player.dispose();
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
     this.scene.clear();
