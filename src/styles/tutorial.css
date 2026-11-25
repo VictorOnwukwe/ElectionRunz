@@ -22,7 +22,7 @@
 
 /* In development the debug overlay sits top-left; keep the card clear of it on narrow screens. */
 .hud-root:has(.debug-overlay) .tutorial-card {
-  top: calc(env(safe-area-inset-top) + 148px);
+  top: calc(env(safe-area-inset-top) + 172px);
 }
 
 @media (min-width: 720px) {

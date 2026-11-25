@@ -23,7 +23,7 @@ These planning documents are the project's source of truth.
 
 ## Current milestone
 
-**Act 1: Arrive and Vote.** In place so far: the technical shell, act/phase state, language preference, character customization, the polling-unit blockout, the opening sequence, and the tutorial progression (walk, look, approach, interact, join queue). Next is the real voter queue. Follow the prompts in `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md` in order.
+**Act 1: Arrive and Vote.** In place so far: the technical shell, act/phase state, language preference, character customization, the polling-unit blockout, the opening sequence, the tutorial progression (walk, look, approach, interact, join queue), and the voter queue. Next is accreditation. Follow the prompts in `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md` in order.
 
 ## Prerequisites
 
@@ -61,11 +61,24 @@ Move and look work at the same time with two fingers.
 - Steps 1-3 run in the `arrival` phase; reaching the arrival zone moves Act 1 to `tutorial`.
 - Steps 4-5 run in `tutorial`; the queue confirming the player is a member moves Act 1 to `queue`.
 - The tutorial follows the act state machine: if something else moves or resets the act, it re-syncs rather than getting stuck.
-- `PlayerQueueMembership` is a placeholder for the real queue. The tutorial only depends on the `QueueMembership` interface.
+- The tutorial only asks the queue one question (`isPlayerQueued`), through the `QueueMembership` interface.
+
+## Voter queue
+
+`src/election/queue/` holds the queue as pure, deterministic TypeScript (`VoterQueue` is the ordered slots; `QueueSystem` adds time, rules and events). `src/npc/` holds the civilians (`Civilian` is simulation state, `QueueView` draws them). Slot positions come from the `queue_slot_N` markers, never from scene hierarchy. Slot 1 is the front.
+
+- The line holds still until the player joins. Then, every 5 s (once everyone has finished shuffling), the front civilian is served and walks off, and the line moves up one slot.
+- The player joins at the back and gets the next slot. Their place is that assignment, not where they stand, so they can walk around but never get ahead of anyone. A green ring on the ground marks their slot.
+- **Walk-away rule:** more than 8 m from your slot for 5 s in a row and you lose your place (a warning shows first). Rejoin at the back; nothing else is lost. Tunable in `config.queue`.
+- Reaching the front needs all of: first in order, standing within 1 m of the front slot, the line settled and no served civilian still in the way. It raises `playerReachedFront` and sets `queue.canAccredit`; it does **not** change the act phase or auto-serve the player. `queue.releaseFront()` is how the accreditation step will hand the player on.
+- `queue.reset()` (called on an Act 1 reset) restores civilians to their original slots and order, even mid-walk, and removes the player.
+- Civilians do not physically block the player; order is logical.
 
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.
+
+In dev, floating labels over each queue slot show its number and occupant id (`civ_01`, `player`, or `-` when empty), and the overlay shows the queue state, your slot and the time to the next release. From the console: `game.queue.snapshot()`, `game.queue.joinPlayer()`, `game.queue.releaseFront()`, `game.queue.reset()`.
 
 Tutorial dev controls (shown only when debug is on): a panel with the current step, **Skip step** and **Reset tutorial**. From the console: `game.tutorial.skipCurrentStep()`, `game.tutorial.restart()`.
 
@@ -88,7 +101,8 @@ src/
 ├── player/       character appearance, PlayerController (walking)
 ├── input/        InputManager, semantic actions, keyboard + pointer/touch sources
 ├── interaction/  InteractionSystem (nearest usable point, one press fires it)
-├── election/     act + phase state machine, tutorial progression, queue seam
+├── election/     act + phase state machine, tutorial progression, voter queue
+├── npc/          Civilian simulation state and the queue's 3D view
 ├── ui/           HUD screens and prompts
 ├── assets/       AssetLoader (cached GLTF/GLB)
 ├── debug/        dev overlay
@@ -96,7 +110,7 @@ src/
 └── styles/       global CSS
 ```
 
-Later systems (`npc/`, `phone/`, `results/`, `audio/`) get their own folders when they are built. See `AGENTS.md`.
+Later systems (`phone/`, `results/`, `audio/`) get their own folders when they are built. See `AGENTS.md`.
 
 Key rules:
 

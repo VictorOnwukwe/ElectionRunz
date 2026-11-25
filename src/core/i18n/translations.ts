@@ -62,6 +62,12 @@ export const TRANSLATIONS = {
     'interaction.infoBoard': 'Check notice board',
     'interaction.infoBoard.text': 'Polling Unit 001 · Community Primary School. Accredited voters only. Join the queue and wait your turn.',
     'interaction.joinQueue': 'Join queue',
+    'queue.rejoined': 'You are back in the line, at the back. Stand on the green ring.',
+    'queue.joined': 'You joined at the back. Move up to the green ring as the line moves.',
+    'queue.full': 'The line is full right now. Try again in a moment.',
+    'queue.drift': 'Stay close to the line or you will lose your place.',
+    'queue.lost': 'You left the line and lost your place. Join again at the back.',
+    'queue.atFront': 'You are at the front. Accreditation is next.',
 
     // Election & Voting flow
     'voting.voteCast': 'Your vote has been cast.',
@@ -125,6 +131,12 @@ export const TRANSLATIONS = {
     'interaction.infoBoard': 'Check di notice board',
     'interaction.infoBoard.text': 'Polling Unit 001 · Community Primary School. Na only accredited voters go vote. Join di line and wait your turn.',
     'interaction.joinQueue': 'Join di line',
+    'queue.rejoined': 'You don come back for di line, for di back. Stand for di green ring.',
+    'queue.joined': 'You don join for di back. Waka go di green ring as di line dey move.',
+    'queue.full': 'Di line don full for now. Try again small time.',
+    'queue.drift': 'Stay near di line or you go lose your place.',
+    'queue.lost': 'You comot from di line and lose your place. Join again for di back.',
+    'queue.atFront': 'You don reach di front. Accreditation na next.',
 
     // Election & Voting flow
     'voting.voteCast': 'Your vote don enter.',

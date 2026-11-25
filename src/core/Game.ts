@@ -8,11 +8,20 @@ import { DevScene } from '../world/DevScene';
 import { PlayerCharacter } from '../player/PlayerCharacter';
 import { PlayerController } from '../player/PlayerController';
 import { PointerControlsSource } from '../input/PointerControlsSource';
-import { PlayerQueueMembership } from '../election/PlayerQueueMembership';
+import { QueueSystem } from '../election/queue/QueueSystem';
+import { QueueView } from '../npc/QueueView';
+import { QueueDebugView } from '../debug/QueueDebugView';
 import { TutorialProgression } from '../election/tutorial/TutorialProgression';
 import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
 import { InteractionSystem } from '../interaction/InteractionSystem';
-import { getMarker, getMarkerRadius, isWithinMarker, type GameplayMarker } from '../world/markers';
+import {
+  getMarker,
+  getMarkerRadius,
+  getQueueDepartureRoute,
+  getQueueSlotPoses,
+  isWithinMarker,
+  type GameplayMarker,
+} from '../world/markers';
 import { TutorialPrompt } from '../ui/TutorialPrompt';
 import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
@@ -53,8 +62,8 @@ export class Game {
   readonly i18n: LocalizationService;
   readonly playerController: PlayerController;
   readonly interactions: InteractionSystem;
-  /** Placeholder until the real voter queue (Act 1 Prompt 8) replaces it. */
-  readonly queueMembership: PlayerQueueMembership;
+  /** The voter queue: ordered slots, civilians, and the player's place in the line. */
+  readonly queue: QueueSystem;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -63,6 +72,8 @@ export class Game {
   private readonly languageScreen: LanguageSelectionScreen | null;
   private readonly customizationScreen: CharacterCustomizationScreen | null;
   private readonly openingScreen: OpeningMotivationScreen | null;
+  private readonly queueView: QueueView;
+  private readonly queueDebugView: QueueDebugView | null;
   private readonly tutorialPrompt: TutorialPrompt;
   private readonly interactionPrompt: InteractionPrompt;
   private readonly tutorialDebugPanel: TutorialDebugPanel | null;
@@ -124,7 +135,15 @@ export class Game {
       settings: this.config.player,
       spawn: { ...spawn, yaw: Math.PI },
     });
-    this.queueMembership = new PlayerQueueMembership();
+    this.queue = new QueueSystem({
+      slots: getQueueSlotPoses(),
+      departureRoute: getQueueDepartureRoute(),
+      settings: this.config.queue,
+    });
+    this.queueView = new QueueView(this.queue);
+    this.world.scene.add(this.queueView.root);
+    this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
+    if (this.queueDebugView) this.world.scene.add(this.queueDebugView.root);
     this.interactions = new InteractionSystem();
 
     const zone = getMarker('arrival_zone');
@@ -150,9 +169,12 @@ export class Game {
       z: queueStart.position.z,
       radius: this.config.tutorial.interactionRadius,
       labelKey: 'interaction.joinQueue',
-      // Not offered until the tutorial has reached this step, so the player
-      // cannot join ahead of it. The real queue (Prompt 8) takes over later.
-      enabled: () => this.tutorial.activeStepId === 'joinQueue' && !this.queueMembership.isPlayerQueued,
+      // Offered at the tutorial's join step, so the player cannot join ahead of
+      // it, and again afterwards (phase 'queue') if they lose their place.
+      enabled: () =>
+        this.controlsActive() &&
+        !this.queue.isPlayerQueued &&
+        (this.tutorial.activeStepId === 'joinQueue' || this.progress.is('act1_vote', 'queue')),
     });
 
     // World-side reactions to act changes. Registered before the tutorial so the
@@ -172,7 +194,7 @@ export class Game {
         hintDelaySeconds: this.config.tutorial.hintDelaySeconds,
       },
       onSkipJoinQueue: () => {
-        this.queueMembership.join();
+        this.queue.joinPlayer();
       },
     });
 
@@ -193,14 +215,26 @@ export class Game {
         this.interactionPrompt.showMessage(this.i18n.t('interaction.infoBoard.text'));
         this.tutorial.notifyInteraction(point.id);
       } else if (point.id === 'queue_join') {
-        this.queueMembership.join();
+        const result = this.queue.joinPlayer();
+        if (!result.ok && result.reason === 'full') this.interactionPrompt.showMessage(this.i18n.t('queue.full'));
       }
     });
     this.tutorial.events.on('completed', () => {
-      if (this.queueMembership.isPlayerQueued) {
+      if (this.queue.isPlayerQueued) {
         this.interactionPrompt.showMessage(this.i18n.t('tutorial.complete'));
       }
     });
+
+    // Queue feedback. Joining during the tutorial is covered by the tutorial's own
+    // completion message; these cover everything after that.
+    this.queue.events.on('playerJoined', () => {
+      if (this.tutorial.isCompleted) this.interactionPrompt.showMessage(this.i18n.t('queue.rejoined'));
+    });
+    this.queue.events.on('driftWarning', () => this.interactionPrompt.showMessage(this.i18n.t('queue.drift')));
+    this.queue.events.on('playerLeft', ({ reason }) => {
+      if (reason === 'walked_away') this.interactionPrompt.showMessage(this.i18n.t('queue.lost'));
+    });
+    this.queue.events.on('playerReachedFront', () => this.interactionPrompt.showMessage(this.i18n.t('queue.atFront')));
 
     this.debug =
       this.config.debug.enabled && this.config.debug.showFps
@@ -325,6 +359,9 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.tutorialDebugPanel?.dispose();
+    this.queueDebugView?.dispose();
+    this.queueView.dispose();
+    this.queue.dispose();
     this.interactionPrompt.dispose();
     this.tutorialPrompt.dispose();
     this.tutorial.dispose();
@@ -358,9 +395,12 @@ export class Game {
     const pos = this.world.player.root.position;
     this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
     this.interactions.update(pos.x, pos.z, active && this.input.wasPressed('interact'));
+    if (active) this.queue.update(dt, pos.x, pos.z);
     this.tutorial.update(dt);
 
     this.world.update(dt);
+    this.queueView.update(dt);
+    this.queueDebugView?.update();
     this.cameraRig.update(dt);
     this.debug?.update(frame);
     this.input.endFrame();
@@ -381,7 +421,7 @@ export class Game {
       this.playerController.z,
       this.arrivalRadius,
     );
-    s.queued = this.queueMembership.isPlayerQueued;
+    s.queued = this.queue.isPlayerQueued;
     return s;
   }
 
@@ -389,7 +429,7 @@ export class Game {
   private resetWorldState(): void {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
-    this.queueMembership.reset();
+    this.queue.reset();
     this.interactions.reset();
     this.interactionPrompt.clearMessage();
     this.input.releaseAll();
@@ -424,7 +464,16 @@ export class Game {
       `${act} / ${phase ?? '-'} [${this.i18n.language}]\n` +
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
+      `${this.queueDebugLine()}\n` +
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
     );
+  }
+
+  private queueDebugLine(): string {
+    const q = this.queue.snapshot();
+    const you = q.playerSlot > 0 ? `you #${q.playerSlot}` : 'you -';
+    const next = q.nextReleaseIn === null ? '' : ` next ${q.nextReleaseIn.toFixed(1)}s`;
+    const drift = q.driftSeconds > 0 ? ` drift ${q.driftSeconds.toFixed(1)}s` : '';
+    return `queue ${q.flow} ${you}${next}${drift}`;
   }
 }

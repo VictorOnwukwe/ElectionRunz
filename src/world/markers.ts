@@ -312,3 +312,18 @@ export function getQueueSlots(): readonly GameplayMarker[] {
     return idxA - idxB;
   });
 }
+
+/** Slot poses for the voter queue, slot 1 (front) first. */
+export function getQueueSlotPoses(): readonly { x: number; z: number; yaw: number }[] {
+  return getQueueSlots().map((m) => ({ x: m.position.x, z: m.position.z, yaw: m.rotation?.yaw ?? 0 }));
+}
+
+/** Where a served civilian walks before leaving the scene: the BVAS desk, then the voting booth. */
+export function getQueueDepartureRoute(): readonly { x: number; z: number }[] {
+  const route: { x: number; z: number }[] = [];
+  for (const id of ['accreditation_point', 'voting_booth_point']) {
+    const m = getMarker(id);
+    if (m) route.push({ x: m.position.x, z: m.position.z });
+  }
+  return route;
+}

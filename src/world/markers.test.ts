@@ -4,6 +4,8 @@ import {
   getMarkerRadius,
   isWithinMarker,
   getMarkersByType,
+  getQueueDepartureRoute,
+  getQueueSlotPoses,
   getQueueSlots,
   PU01_MARKERS,
   type MarkerType,
@@ -128,5 +130,22 @@ describe('Gameplay Markers data architecture', () => {
       const m = getMarker(id)!;
       expect(world.isBlocked(m.position.x, m.position.z)).toBe(false);
     }
+  });
+});
+
+describe('queue marker helpers', () => {
+  it('slot poses are front first, evenly stepped and match the slot markers', () => {
+    const poses = getQueueSlotPoses();
+    expect(poses.length).toBe(getQueueSlots().length);
+    expect(poses[0]).toMatchObject({ x: 3.5, z: -1.8 });
+    for (let i = 1; i < poses.length; i++) expect(poses[i]!.z).toBeGreaterThan(poses[i - 1]!.z);
+  });
+
+  it('the departure route runs from the accreditation point to the voting booth', () => {
+    const route = getQueueDepartureRoute();
+    expect(route).toEqual([
+      { x: getMarker('accreditation_point')!.position.x, z: getMarker('accreditation_point')!.position.z },
+      { x: getMarker('voting_booth_point')!.position.x, z: getMarker('voting_booth_point')!.position.z },
+    ]);
   });
 });

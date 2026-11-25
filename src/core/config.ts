@@ -77,6 +77,20 @@ export const config = {
     stickZoneFraction: 0.45,
   },
 
+  queue: {
+    /** Civilians already standing in line when the player arrives (slots 1..N). */
+    civilianCount: 4,
+    /** Seconds between the front civilian being served, once the player has joined. */
+    releaseIntervalSeconds: 5,
+    civilianSpeed: 1.6,
+    /** Metres from the front slot within which the player counts as at the front. */
+    arriveRadius: 1.0,
+    /** Walk-away rule: further than this from your slot... */
+    driftDistance: 8,
+    /** ...for this many seconds in a row, and you lose your place. */
+    driftGraceSeconds: 5,
+  },
+
   tutorial: {
     /** Metres actually walked (collisions don't count) to finish the movement step. */
     moveDistance: 4,
