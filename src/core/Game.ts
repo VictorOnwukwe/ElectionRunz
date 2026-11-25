@@ -11,6 +11,8 @@ import { PointerControlsSource } from '../input/PointerControlsSource';
 import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { QueueDebugView } from '../debug/QueueDebugView';
+import { OfficialService } from '../election/officials/OfficialService';
+import { OfficialView } from '../npc/officials/OfficialView';
 import { TutorialProgression } from '../election/tutorial/TutorialProgression';
 import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
 import { InteractionSystem } from '../interaction/InteractionSystem';
@@ -67,6 +69,8 @@ export class Game {
   readonly interactions: InteractionSystem;
   /** The voter queue: ordered slots, civilians, and the player's place in the line. */
   readonly queue: QueueSystem;
+  readonly officials: OfficialService;
+  readonly officialView: OfficialView;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -148,6 +152,9 @@ export class Game {
     });
     this.queueView = new QueueView(this.queue);
     this.world.scene.add(this.queueView.root);
+    this.officials = new OfficialService(this.queue, this.progress);
+    this.officialView = new OfficialView(this.officials);
+    this.world.scene.add(this.officialView.root);
     this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
     if (this.queueDebugView) this.world.scene.add(this.queueDebugView.root);
     this.interactions = new InteractionSystem();
@@ -182,6 +189,30 @@ export class Game {
         !this.queue.isPlayerQueued &&
         (this.tutorial.activeStepId === 'joinQueue' || this.progress.is('act1_vote', 'queue')),
     });
+
+    const accreditationPoint = getMarker('accreditation_point');
+    if (accreditationPoint) {
+      this.interactions.register({
+        id: 'official_accreditation',
+        x: accreditationPoint.position.x,
+        z: accreditationPoint.position.z,
+        radius: 1.8,
+        labelKey: 'interaction.accreditation',
+        enabled: () => this.controlsActive() && this.officials.isAccreditationEligible(),
+      });
+    }
+
+    const ballotPoint = getMarker('ballot_collection_point');
+    if (ballotPoint) {
+      this.interactions.register({
+        id: 'official_ballot',
+        x: ballotPoint.position.x,
+        z: ballotPoint.position.z,
+        radius: 1.8,
+        labelKey: 'interaction.collect_ballot',
+        enabled: () => this.controlsActive() && this.officials.isBallotEligible(),
+      });
+    }
 
     // World-side reactions to act changes. Registered before the tutorial so the
     // world is already prepared (counters zeroed, camera following) when the
@@ -223,6 +254,12 @@ export class Game {
       } else if (point.id === 'queue_join') {
         const result = this.queue.joinPlayer();
         if (!result.ok && result.reason === 'full') this.interactionPrompt.showMessage(this.i18n.t('queue.full'));
+      } else if (point.id === 'official_accreditation') {
+        const ok = this.officials.accreditPlayer();
+        if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
+      } else if (point.id === 'official_ballot') {
+        const ok = this.officials.collectBallot();
+        if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.ballot.issued'));
       }
     });
     this.tutorial.events.on('completed', () => {
@@ -365,6 +402,8 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.tutorialDebugPanel?.dispose();
+    this.officialView.dispose();
+    this.officials.dispose();
     this.queueDebugView?.dispose();
     this.queueView.dispose();
     this.queue.dispose();
@@ -406,6 +445,7 @@ export class Game {
 
     this.world.update(dt);
     this.queueView.update(dt);
+    this.officialView.update(dt, pos.x, pos.z);
     this.queueDebugView?.update();
     this.cameraRig.update(dt);
     this.debug?.update(frame);
@@ -436,6 +476,7 @@ export class Game {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
     this.queue.reset();
+    this.officials.reset();
     this.interactions.reset();
     this.interactionPrompt.clearMessage();
     this.input.releaseAll();

@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { ActStateMachine } from '../ActStateMachine';
+import { QueueSystem } from '../queue/QueueSystem';
+import { getQueueDepartureRoute, getQueueSlotPoses } from '../../world/markers';
+import { OfficialService } from './OfficialService';
+
+function setup(civilianCount = 2): {
+  service: OfficialService;
+  queue: QueueSystem;
+  progress: ActStateMachine;
+} {
+  const progress = new ActStateMachine({ strict: true });
+  const queue = new QueueSystem({
+    slots: getQueueSlotPoses(),
+    departureRoute: getQueueDepartureRoute(),
+    settings: {
+      civilianCount,
+      releaseIntervalSeconds: 5,
+      civilianSpeed: 1.6,
+      arriveRadius: 1.0,
+      driftDistance: 8,
+      driftGraceSeconds: 5,
+    },
+  });
+  const service = new OfficialService(queue, progress);
+  return { service, queue, progress };
+}
+
+describe('OfficialService: eligibility', () => {
+  it('accreditation official is inactive before player reaches the front of the queue', () => {
+    const { service, queue, progress } = setup();
+
+    // Advance to queue phase
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    // Not queued yet
+    expect(service.isAccreditationEligible()).toBe(false);
+    expect(service.isBallotEligible()).toBe(false);
+
+    // Join at back (slot 3)
+    queue.joinPlayer();
+    expect(service.isAccreditationEligible()).toBe(false);
+    expect(service.isBallotEligible()).toBe(false);
+  });
+
+  it('accreditation official is inactive if act phase does not allow it', () => {
+    const { service, queue, progress } = setup(0);
+    // Even if player is at front of queue in setup/arrival/tutorial phase:
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    expect(progress.phase).toBe('setup');
+    expect(queue.canAccredit).toBe(true);
+    expect(service.isAccreditationEligible()).toBe(false);
+  });
+
+  it('accreditation official becomes active when player is at front and phase allows', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    expect(queue.canAccredit).toBe(true);
+    expect(service.isAccreditationEligible()).toBe(true);
+    expect(service.isBallotEligible()).toBe(false);
+  });
+
+  it('accreditation official becomes inactive after accreditation, and ballot official becomes active', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    expect(service.isAccreditationEligible()).toBe(true);
+
+    // Accredit player
+    const accredited = service.accreditPlayer();
+    expect(accredited).toBe(true);
+    expect(service.isAccredited).toBe(true);
+
+    // Accreditation official is now inactive
+    expect(service.isAccreditationEligible()).toBe(false);
+
+    // Ballot official is now active
+    expect(service.isBallotEligible()).toBe(true);
+    expect(progress.phase).toBe('accreditation');
+  });
+
+  it('ballot official is inactive after ballot is received', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    service.accreditPlayer();
+    expect(service.isBallotEligible()).toBe(true);
+
+    // Collect ballot
+    const collected = service.collectBallot();
+    expect(collected).toBe(true);
+    expect(service.hasBallot).toBe(true);
+    expect(progress.phase).toBe('ballot_received');
+
+    // Both officials are now inactive
+    expect(service.isAccreditationEligible()).toBe(false);
+    expect(service.isBallotEligible()).toBe(false);
+  });
+
+  it('prevents duplicate accreditation and duplicate ballot collection', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    expect(service.accreditPlayer()).toBe(true);
+    expect(service.accreditPlayer()).toBe(false);
+
+    expect(service.collectBallot()).toBe(true);
+    expect(service.collectBallot()).toBe(false);
+  });
+
+  it('reset restores eligibility states and clears flags cleanly', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    service.accreditPlayer();
+    service.collectBallot();
+    expect(service.isAccredited).toBe(true);
+    expect(service.hasBallot).toBe(true);
+
+    service.reset();
+    expect(service.isAccredited).toBe(false);
+    expect(service.hasBallot).toBe(false);
+    expect(service.isBallotEligible()).toBe(false);
+  });
+});
