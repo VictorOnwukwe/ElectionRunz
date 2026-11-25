@@ -23,7 +23,7 @@ These planning documents are the project's source of truth.
 
 ## Current milestone
 
-**Act 1: Arrive and Vote.** In place so far: the technical shell, act/phase state, language preference, character customization, the polling-unit blockout, the opening sequence, the tutorial progression (walk, look, approach, interact, join queue), and the voter queue. Next is accreditation. Follow the prompts in `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md` in order.
+**Act 1: Arrive and Vote.** In place so far: the technical shell, act/phase state, language preference, character customization, the polling-unit blockout, the opening sequence, the tutorial progression (walk, look, approach, interact, join queue), the voter queue, the polling officials, and the simplified accreditation sequence. Next is the ballot receipt and voting. Follow the prompts in `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md` in order.
 
 ## Prerequisites
 
@@ -74,11 +74,23 @@ Move and look work at the same time with two fingers.
 - `queue.reset()` (called on an Act 1 reset) restores civilians to their original slots and order, even mid-walk, and removes the player.
 - Civilians do not physically block the player; order is logical.
 
+## Accreditation
+
+`src/election/accreditation/AccreditationService.ts` is a short, fictional verification that must happen before a ballot can be received. It imitates no real device and holds no voter data. `src/ui/AccreditationPanel.ts` is the card.
+
+- **State:** `not_started` → `in_progress` → `success`. `failed` exists only for the debug controls; the normal flow always succeeds.
+- **Preconditions** (all from `OfficialService.isAccreditationEligible()`): the player is in the queue, has reached the front, is not already accredited, and the act is at `queue` or `accreditation`. They must keep holding for the whole run; if one is lost (the player leaves the line, the act is reset) the run is abandoned and nothing is stored.
+- **Flow:** at the front, "Proceed for accreditation" appears. Activating it starts a ~2.6 s verification with a card (three checklist steps and a progress bar). On success the card shows the result for ~1 s, then closes and control returns. Walking and other interactions are paused while the card is up (looking around still works). Values are in `config.accreditation`.
+- **Stored once:** at the moment of success the service calls `OfficialService.accreditPlayer()`, which records it, moves the act to `accreditation` and releases the player from the line. The ballot official becomes eligible only after that, and its prompt appears once control is back.
+- Repeated presses while running, or after success, do nothing. Resetting during a run (`officials.reset()` or an Act 1 reset) cancels it and closes the card.
+
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.
 
 In dev, floating labels over each queue slot show its number and occupant id (`civ_01`, `player`, or `-` when empty), and the overlay shows the queue state, your slot and the time to the next release. From the console: `game.queue.snapshot()`, `game.queue.joinPlayer()`, `game.queue.releaseFront()`, `game.queue.reset()`.
+
+Accreditation dev controls (debug only, under the tutorial panel): the current state plus **Force success**, **Force failure** (fails the run in progress, or arms the next one) and **Reset accreditation** (clears accreditation and the ballot so it can be run again; only while the act is at `queue` or `accreditation`, after which you queue up again). From the console: `game.accreditation.debugForceSuccess()`, `.debugForceFailure()`, `.begin()`.
 
 Tutorial dev controls (shown only when debug is on): a panel with the current step, **Skip step** and **Reset tutorial**. From the console: `game.tutorial.skipCurrentStep()`, `game.tutorial.restart()`.
 
@@ -101,7 +113,7 @@ src/
 ├── player/       character appearance, PlayerController (walking)
 ├── input/        InputManager, semantic actions, keyboard + pointer/touch sources
 ├── interaction/  InteractionSystem (nearest usable point, one press fires it)
-├── election/     act + phase state machine, tutorial progression, voter queue
+├── election/     act + phase state machine, tutorial, voter queue, officials, accreditation
 ├── npc/          Civilian simulation state and the queue's 3D view
 ├── ui/           HUD screens and prompts
 ├── assets/       AssetLoader (cached GLTF/GLB)

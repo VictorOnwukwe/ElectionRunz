@@ -12,6 +12,7 @@ import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { QueueDebugView } from '../debug/QueueDebugView';
 import { OfficialService } from '../election/officials/OfficialService';
+import { AccreditationService } from '../election/accreditation/AccreditationService';
 import { OfficialView } from '../npc/officials/OfficialView';
 import { TutorialProgression } from '../election/tutorial/TutorialProgression';
 import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
@@ -30,6 +31,8 @@ import {
 import { TutorialPrompt } from '../ui/TutorialPrompt';
 import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
+import { AccreditationPanel } from '../ui/AccreditationPanel';
+import { AccreditationDebugPanel } from '../ui/AccreditationDebugPanel';
 import { TouchStickVisual } from '../ui/TouchStickVisual';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
@@ -71,6 +74,8 @@ export class Game {
   readonly queue: QueueSystem;
   readonly officials: OfficialService;
   readonly officialView: OfficialView;
+  /** The timed accreditation sequence at the official's desk. */
+  readonly accreditation: AccreditationService;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -81,6 +86,8 @@ export class Game {
   private readonly openingScreen: OpeningMotivationScreen | null;
   private readonly queueView: QueueView;
   private readonly queueDebugView: QueueDebugView | null;
+  private readonly accreditationPanel: AccreditationPanel;
+  private readonly accreditationDebugPanel: AccreditationDebugPanel | null;
   private readonly tutorialPrompt: TutorialPrompt;
   private readonly interactionPrompt: InteractionPrompt;
   private readonly tutorialDebugPanel: TutorialDebugPanel | null;
@@ -153,6 +160,7 @@ export class Game {
     this.queueView = new QueueView(this.queue);
     this.world.scene.add(this.queueView.root);
     this.officials = new OfficialService(this.queue, this.progress);
+    this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
     this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
@@ -174,7 +182,7 @@ export class Game {
       z: board.position.z,
       radius: this.config.tutorial.interactionRadius,
       labelKey: 'interaction.infoBoard',
-      enabled: () => this.controlsActive(),
+      enabled: () => this.canInteract(),
     });
     this.interactions.register({
       id: 'queue_join',
@@ -185,9 +193,12 @@ export class Game {
       // Offered at the tutorial's join step, so the player cannot join ahead of
       // it, and again afterwards (phase 'queue') if they lose their place.
       enabled: () =>
-        this.controlsActive() &&
+        this.canInteract() &&
         !this.queue.isPlayerQueued &&
-        (this.tutorial.activeStepId === 'joinQueue' || this.progress.is('act1_vote', 'queue')),
+        (this.tutorial.activeStepId === 'joinQueue' ||
+          this.progress.is('act1_vote', 'queue') ||
+          // After a debug "reset accreditation" the player queues up again.
+          (this.progress.is('act1_vote', 'accreditation') && !this.officials.isAccredited)),
     });
 
     const accreditationPoint = getMarker('accreditation_point');
@@ -198,7 +209,7 @@ export class Game {
         z: accreditationPoint.position.z,
         radius: 1.8,
         labelKey: 'interaction.accreditation',
-        enabled: () => this.controlsActive() && this.officials.isAccreditationEligible(),
+        enabled: () => this.canInteract() && this.accreditation.canBegin,
       });
     }
 
@@ -210,7 +221,7 @@ export class Game {
         z: ballotPoint.position.z,
         radius: 1.8,
         labelKey: 'interaction.collect_ballot',
-        enabled: () => this.controlsActive() && this.officials.isBallotEligible(),
+        enabled: () => this.canInteract() && this.officials.isBallotEligible(),
       });
     }
 
@@ -243,6 +254,24 @@ export class Game {
       // The on-screen button is just another way to produce the `interact` action.
       onActivate: () => this.input.tap('interact', 'ui'),
     });
+    this.accreditationPanel = new AccreditationPanel({
+      parent: options.hud,
+      i18n: this.i18n,
+      accreditation: this.accreditation,
+    });
+    this.accreditationDebugPanel = this.config.debug.enabled
+      ? new AccreditationDebugPanel({
+          parent: options.hud,
+          accreditation: this.accreditation,
+          canRewind: () => this.progress.is('act1_vote', 'queue') || this.progress.is('act1_vote', 'accreditation'),
+        })
+      : null;
+    // Clear the earlier "you are at the front" note so it does not sit behind the card.
+    this.accreditation.events.on('started', () => this.interactionPrompt.clearMessage());
+    // Once the card closes and control is back, point the player at the ballot desk.
+    this.accreditation.events.on('closed', ({ outcome }) => {
+      if (outcome === 'success') this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
+    });
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -255,8 +284,8 @@ export class Game {
         const result = this.queue.joinPlayer();
         if (!result.ok && result.reason === 'full') this.interactionPrompt.showMessage(this.i18n.t('queue.full'));
       } else if (point.id === 'official_accreditation') {
-        const ok = this.officials.accreditPlayer();
-        if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
+        // Starts the timed sequence; repeated presses and wrong states are refused inside.
+        this.accreditation.begin();
       } else if (point.id === 'official_ballot') {
         const ok = this.officials.collectBallot();
         if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.ballot.issued'));
@@ -402,6 +431,9 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.tutorialDebugPanel?.dispose();
+    this.accreditationDebugPanel?.dispose();
+    this.accreditationPanel.dispose();
+    this.accreditation.dispose();
     this.officialView.dispose();
     this.officials.dispose();
     this.queueDebugView?.dispose();
@@ -432,15 +464,19 @@ export class Game {
     // Order: read input -> simulate -> interactions -> tutorial -> camera.
     // Look is always drained so nothing queued before control begins can jump the camera later.
     this.input.consumeLook(this.lookDelta);
+    // While the accreditation card is up the player stands still; looking around stays free.
+    const locked = this.accreditation.isControlLocked;
     if (active) {
       this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
-      this.playerController.update(dt, this.cameraRig.yaw);
+      if (!locked) this.playerController.update(dt, this.cameraRig.yaw);
     }
 
     const pos = this.world.player.root.position;
     this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
-    this.interactions.update(pos.x, pos.z, active && this.input.wasPressed('interact'));
+    this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     if (active) this.queue.update(dt, pos.x, pos.z);
+    this.accreditation.update(dt);
+    this.accreditationPanel.update();
     this.tutorial.update(dt);
 
     this.world.update(dt);
@@ -455,6 +491,11 @@ export class Game {
   /** The player has control once Act 1 is past setup (language, appearance, opening). */
   private controlsActive(): boolean {
     return !this.progress.is('act1_vote', 'setup');
+  }
+
+  /** Interactions are offered once the player has control and no card is covering the screen. */
+  private canInteract(): boolean {
+    return this.controlsActive() && !this.accreditation.isControlLocked;
   }
 
   private readTutorialSignals(): Readonly<TutorialSignals> {
@@ -476,6 +517,7 @@ export class Game {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
     this.queue.reset();
+    this.accreditation.reset();
     this.officials.reset();
     this.interactions.reset();
     this.interactionPrompt.clearMessage();
@@ -512,6 +554,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
     );
   }

@@ -5,3 +5,5 @@ export * from './TutorialPrompt';
 export * from './InteractionPrompt';
 export * from './TutorialDebugPanel';
 export * from './TouchStickVisual';
+export * from './AccreditationPanel';
+export * from './AccreditationDebugPanel';

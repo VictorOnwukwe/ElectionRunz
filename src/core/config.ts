@@ -77,6 +77,13 @@ export const config = {
     stickZoneFraction: 0.45,
   },
 
+  accreditation: {
+    /** Seconds the verification runs. Short on purpose: this is a teaching beat, not a minigame. */
+    verifySeconds: 2.6,
+    /** Seconds the success result stays up before the panel closes and control returns. */
+    successHoldSeconds: 1.1,
+  },
+
   queue: {
     /** Civilians already standing in line when the player arrives (slots 1..N). */
     civilianCount: 4,
