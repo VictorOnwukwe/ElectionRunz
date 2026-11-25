@@ -269,18 +269,62 @@ describe('OfficialService: eligibility', () => {
     expect(service.canDepositBallot()).toBe(true);
 
     // 4. Deposited in ballot box
-    service.recordVoteCast();
+    const deposited = service.depositBallot();
+    expect(deposited).toBe(true);
     expect(service.hasBallot).toBe(false);
     expect(service.hasSelectedVote).toBe(true);
     expect(service.hasVoted).toBe(true);
+    expect(progress.phase).toBe('ballot_cast');
     expect(service.canEnterBooth()).toBe(false);
     expect(service.canDepositBallot()).toBe(false);
 
-    // 5. Reset clears all three states independently
+    // 5. Duplicate deposit is prevented
+    expect(service.depositBallot()).toBe(false);
+
+    // 6. Reset clears all three states independently
     service.reset();
     expect(service.hasBallot).toBe(false);
     expect(service.hasSelectedVote).toBe(false);
     expect(service.hasVoted).toBe(false);
     expect(service.ballot).toBeNull();
+  });
+
+  it('depositBallot enforces preconditions: prevents early, no-ballot, and duplicate deposits', () => {
+    const { service, queue, progress } = setup(0);
+
+    progress.transitionToPhase('arrival');
+    progress.transitionToPhase('tutorial');
+    progress.transitionToPhase('queue');
+
+    queue.joinPlayer();
+    const front = queue.slotPose(0);
+    queue.update(0.1, front.x, front.z);
+
+    // 1. Without ballot: deposit fails
+    expect(service.canDepositBallot()).toBe(false);
+    expect(service.depositBallot()).toBe(false);
+
+    // 2. With ballot collected but not marked: early deposit fails
+    service.accreditPlayer();
+    service.collectBallot();
+    expect(service.canDepositBallot()).toBe(false);
+    expect(service.depositBallot()).toBe(false);
+
+    // 3. Marked in voting booth: deposit succeeds
+    service.markBallot(service.ballot!.parties[0]!.id);
+    expect(service.canDepositBallot()).toBe(true);
+
+    let voteCastEmitted = false;
+    service.events.on('voteCast', () => {
+      voteCastEmitted = true;
+    });
+
+    expect(service.depositBallot()).toBe(true);
+    expect(voteCastEmitted).toBe(true);
+    expect(progress.phase).toBe('ballot_cast');
+
+    // 4. Duplicate deposit fails
+    expect(service.canDepositBallot()).toBe(false);
+    expect(service.depositBallot()).toBe(false);
   });
 });

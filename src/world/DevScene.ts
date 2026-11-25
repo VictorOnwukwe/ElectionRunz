@@ -62,8 +62,8 @@ export class DevScene {
     scene.add(sun);
   }
 
-  update(_delta: number): void {
-    // Loop tick for world simulation
+  update(delta: number): void {
+    this.pollingUnit.update(delta);
   }
 
   dispose(): void {

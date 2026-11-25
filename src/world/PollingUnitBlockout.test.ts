@@ -43,6 +43,24 @@ describe('PollingUnitBlockout and MarkerVisualizer', () => {
     visualizer.dispose();
     expect(visualizer.root.children.length).toBe(0);
   });
+
+  it('places, animates, and clears deposited paper in the ballot box', () => {
+    const blockout = new PollingUnitBlockout();
+
+    expect(blockout.hasDepositedPaper).toBe(false);
+
+    blockout.depositPaper(true);
+    expect(blockout.hasDepositedPaper).toBe(true);
+
+    // Animates downward across dt
+    blockout.update(0.2);
+    blockout.update(0.2);
+
+    blockout.clearDepositedPaper();
+    expect(blockout.hasDepositedPaper).toBe(false);
+
+    blockout.dispose();
+  });
 });
 
 describe('queue layout against the blockout', () => {

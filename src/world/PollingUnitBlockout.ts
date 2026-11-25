@@ -16,6 +16,11 @@ export class PollingUnitBlockout {
   readonly colliders: BoxCollider[] = [];
 
   private readonly disposables: { dispose(): void }[] = [];
+  private depositedPaper: THREE.Mesh | null = null;
+  private paperAnimElapsed = 0;
+  private readonly paperAnimDuration = 0.35;
+  private readonly paperStartY = 1.18;
+  private readonly paperTargetY = 0.74;
 
   constructor() {
     this.root.name = 'PollingUnitBlockout';
@@ -27,12 +32,65 @@ export class PollingUnitBlockout {
   }
 
   dispose(): void {
+    this.clearDepositedPaper();
     for (const d of this.disposables) {
       d.dispose();
     }
     this.disposables.length = 0;
     this.root.clear();
     this.colliders.length = 0;
+  }
+
+  /**
+   * Places a folded paper ballot inside the transparent ballot box.
+   * If animate is true, it slides down from the lid slot over a short duration.
+   */
+  depositPaper(animate = true): void {
+    if (this.depositedPaper) {
+      this.clearDepositedPaper();
+    }
+
+    const paperGeo = new THREE.BoxGeometry(0.18, 0.003, 0.12);
+    const paperMat = new THREE.MeshStandardMaterial({
+      color: 0xf5f0eb,
+      roughness: 0.9,
+    });
+    const paper = new THREE.Mesh(paperGeo, paperMat);
+    paper.rotation.set(0.1, 0.4, -0.05);
+
+    if (animate) {
+      paper.position.set(5.2, this.paperStartY, -1.0);
+      this.paperAnimElapsed = 0;
+    } else {
+      paper.position.set(5.2, this.paperTargetY, -1.0);
+      this.paperAnimElapsed = this.paperAnimDuration;
+    }
+
+    this.root.add(paper);
+    this.depositedPaper = paper;
+  }
+
+  /** Removes any deposited paper from the ballot box (used on reset). */
+  clearDepositedPaper(): void {
+    if (this.depositedPaper) {
+      this.root.remove(this.depositedPaper);
+      this.depositedPaper.geometry.dispose();
+      (this.depositedPaper.material as THREE.Material).dispose();
+      this.depositedPaper = null;
+    }
+  }
+
+  get hasDepositedPaper(): boolean {
+    return this.depositedPaper !== null;
+  }
+
+  update(dt: number): void {
+    if (this.depositedPaper && this.paperAnimElapsed < this.paperAnimDuration) {
+      this.paperAnimElapsed = Math.min(this.paperAnimDuration, this.paperAnimElapsed + dt);
+      const t = this.paperAnimElapsed / this.paperAnimDuration;
+      const easeT = t * t;
+      this.depositedPaper.position.y = this.paperStartY + (this.paperTargetY - this.paperStartY) * easeT;
+    }
   }
 
   private buildGround(): void {

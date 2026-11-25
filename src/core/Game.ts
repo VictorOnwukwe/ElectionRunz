@@ -1,3 +1,4 @@
+import { SoundEffects } from '../audio/SoundEffects';
 import { CameraRig } from '../camera/CameraRig';
 import { DebugOverlay } from '../debug/DebugOverlay';
 import { InputManager } from '../input/InputManager';
@@ -99,6 +100,7 @@ export class Game {
   private readonly tutorialDebugPanel: TutorialDebugPanel | null;
   private readonly stickVisual: TouchStickVisual;
   private readonly ballotIndicator: BallotIndicator;
+  private readonly soundEffects = new SoundEffects();
   private readonly arrivalZone: GameplayMarker;
   private readonly arrivalRadius: number;
   private readonly tutorialSignals: TutorialSignals = {
@@ -353,7 +355,16 @@ export class Game {
           this.interactionPrompt.clearMessage();
         }
       } else if (point.id === 'ballot_deposit') {
-        this.interactionPrompt.showMessage(this.i18n.t('voting.depositObjective'));
+        if (!this.officials.canDepositBallot()) return;
+
+        this.soundEffects.playDeposit();
+        this.world.pollingUnit.depositPaper(true);
+        this.world.player.setHasBallot(false);
+
+        const ok = this.officials.depositBallot();
+        if (ok) {
+          this.interactionPrompt.showMessage(this.i18n.t('voting.voteCast'));
+        }
       }
     });
 
@@ -506,6 +517,7 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.tutorialDebugPanel?.dispose();
+    this.soundEffects.dispose();
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
     this.ballotSelectionPanel.dispose();
@@ -596,6 +608,7 @@ export class Game {
     this.cameraRig.stopFollow();
     this.cameraRig.setPrivacyFraming(null);
     this.world.player.setHasBallot(false);
+    this.world.pollingUnit.clearDepositedPaper();
     this.ballotSelection.reset();
     this.queue.reset();
     this.accreditation.reset();

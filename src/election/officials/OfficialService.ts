@@ -189,6 +189,15 @@ export class OfficialService {
     return true;
   }
 
+  /**
+   * Deposits the marked official ballot into the ballot box.
+   * Enforces all preconditions (possession, completed selection, not already cast, phase).
+   */
+  depositBallot(): boolean {
+    if (!this.canDepositBallot()) return false;
+    return this.recordVoteCast();
+  }
+
   /** Records vote casting at the ballot box. */
   recordVoteCast(): boolean {
     if (!this.hasPlayerBallot || this.hasPlayerVoted) return false;
