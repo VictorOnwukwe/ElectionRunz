@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getQueueDepartureRoute, getQueueSlotPoses } from '../../world/markers';
+import { Civilian } from '../../npc/Civilian';
 import { QueueSystem, type QueueSettings } from './QueueSystem';
 
 const SETTINGS: QueueSettings = {
@@ -571,5 +572,30 @@ describe('QueueSystem: civilian voter lifecycle integration', () => {
         expect(civ.hasVoted).toBe(false);
       }
     }
+  });
+});
+
+describe('QueueSystem: dynamic civilian additions and autonomous advance', () => {
+  it('advances autonomously when autoAdvance is enabled, even without player in line', () => {
+    const q = make({ autoAdvance: true });
+    expect(q.flow).toBe('advancing');
+    expect(q.snapshot().nextReleaseIn).not.toBeNull();
+
+    // Run for interval duration (5s)
+    run(q, 6, atBack());
+    // Front civilian should have been served!
+    expect(q.order[0]).not.toBe('civ_01');
+  });
+
+  it('allows adding dynamic civilians to the back of the queue', () => {
+    const q = make({ maxQueueCapacity: 8 });
+    expect(q.canJoinCivilian()).toBe(true);
+
+    const newCiv = new Civilian('civ_dynamic_1', { x: 0, z: 10, yaw: 0 });
+
+    const result = q.joinCivilian(newCiv);
+    expect(result.ok).toBe(true);
+    expect(q.order).toContain('civ_dynamic_1');
+    expect(q.civilians).toContain(newCiv);
   });
 });

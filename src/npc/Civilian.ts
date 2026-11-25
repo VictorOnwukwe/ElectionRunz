@@ -19,6 +19,9 @@ export interface Pose extends Point2 {
  * leaving_polling_area (then departed) OR staying_to_observe.
  */
 export type CivilianState =
+  | 'arriving'
+  | 'loitering'
+  | 'socializing'
   | 'queued'
   | 'moving_forward'
   | 'at_accreditation'
@@ -36,6 +39,7 @@ export type CivilianState =
   | 'leaving';
 
 export type StationName = 'accreditation' | 'ballot_collection' | 'voting_booth' | 'ballot_deposit';
+export type PostVoteChoice = 'leave' | 'observe' | 'socialize' | 'stand_alone';
 
 export interface CivilianVoterTimings {
   readonly accreditationDuration: number;
@@ -52,12 +56,14 @@ export interface VoterJourneyContext {
   readonly isStationAvailable?: (station: StationName, civilianId: string) => boolean;
   readonly claimStation?: (station: StationName, civilianId: string) => void;
   readonly releaseStation?: (station: StationName, civilianId: string) => void;
+  readonly onPostVote?: (civilian: Civilian) => void;
 }
 
 export interface CivilianOptions {
   readonly timings?: Partial<CivilianVoterTimings>;
-  readonly postVoteChoice?: 'leave' | 'observe';
+  readonly postVoteChoice?: PostVoteChoice;
   readonly leaveProbability?: number;
+  readonly initialState?: CivilianState;
 }
 
 function civilianHash(id: string, salt: number): number {
@@ -84,10 +90,11 @@ export class Civilian {
   hasBallot = false;
   hasVoted = false;
   isAccredited = false;
-  postVoteChoice: 'leave' | 'observe' = 'leave';
+  postVoteChoice: PostVoteChoice = 'leave';
   stateTimer = 0;
 
   readonly timings: CivilianVoterTimings;
+  private readonly initialState: CivilianState;
 
   private moving = false;
   private target: Pose;
@@ -105,6 +112,8 @@ export class Civilian {
     this.z = home.z;
     this.yaw = home.yaw;
     this.target = home;
+    this.initialState = options?.initialState ?? 'queued';
+    this.state = this.initialState;
 
     const hAcc = civilianHash(id, 2);
     const hBal = civilianHash(id, 3);
@@ -144,6 +153,16 @@ export class Civilian {
       return this.route[this.routeIndex]!;
     }
     return this.target;
+  }
+
+  /** Walk to an arbitrary target pose and optionally change state. */
+  walkTo(target: Pose, nextState?: CivilianState, route?: readonly Point2[]): void {
+    this.target = target;
+    this.route = route ? [...route] : [];
+    this.routeIndex = 0;
+    this.moving = this.x !== target.x || this.z !== target.z || (this.route.length > 0);
+    if (nextState) this.state = nextState;
+    if (!this.moving) this.yaw = target.yaw;
   }
 
   /** Walk to a queue slot. Ignored once released from the line. */
@@ -191,6 +210,46 @@ export class Civilian {
 
     const effectiveSpeed = speed * this.timings.speedMultiplier;
     let budget = effectiveSpeed * dt;
+
+    // 0. Arriving / Loitering / Socializing
+    if (this.state === 'arriving') {
+      if (this.route.length > 0) {
+        while (budget > 0) {
+          const point = this.route[this.routeIndex];
+          if (!point) break;
+          const left = this.stepToward(point, budget);
+          if (left !== null) return;
+          budget -= this.lastStepUsed;
+          this.routeIndex += 1;
+          if (this.routeIndex >= this.route.length) {
+            this.moving = false;
+            this.yaw = this.target.yaw;
+            return;
+          }
+        }
+        return;
+      }
+      if (this.moving) {
+        const left = this.stepToward(this.target, budget);
+        if (left !== null) return;
+        this.moving = false;
+        this.yaw = this.target.yaw;
+      }
+      return;
+    }
+
+    if (this.state === 'loitering' || this.state === 'socializing') {
+      if (this.moving) {
+        const left = this.stepToward(this.target, budget);
+        if (left !== null) return;
+        this.moving = false;
+        this.yaw = this.target.yaw;
+      }
+      if (this.stateTimer > 0) {
+        this.stateTimer = Math.max(0, this.stateTimer - dt);
+      }
+      return;
+    }
 
     // 1. In queue / shuffling
     if (this.state === 'queued' || this.state === 'moving_forward') {
@@ -379,7 +438,7 @@ export class Civilian {
     }
   }
 
-  /** Full reset back to initial line formation. */
+  /** Full reset back to initial line formation or initial state. */
   reset(): void {
     if (this.journeyContext) {
       this.journeyContext.releaseStation?.('accreditation', this.id);
@@ -388,7 +447,7 @@ export class Civilian {
       this.journeyContext.releaseStation?.('ballot_deposit', this.id);
     }
     this.journeyContext = null;
-    this.state = 'queued';
+    this.state = this.initialState;
     this.moving = false;
     this.hasBallot = false;
     this.hasVoted = false;
@@ -433,6 +492,10 @@ export class Civilian {
   }
 
   private setupPostVote(): void {
+    if (this.journeyContext?.onPostVote) {
+      this.journeyContext.onPostVote(this);
+      return;
+    }
     if (!this.journeyContext) return;
     if (this.postVoteChoice === 'leave') {
       this.state = 'leaving_polling_area';
@@ -440,12 +503,26 @@ export class Civilian {
       this.routeIndex = 0;
       this.moving = this.route.length > 0;
       if (!this.moving) this.state = 'departed';
-    } else {
+    } else if (this.postVoteChoice === 'observe') {
       this.state = 'staying_to_observe';
       this.target = this.journeyContext.observationPose;
       this.route = [];
       this.routeIndex = 0;
       this.moving = this.x !== this.target.x || this.z !== this.target.z;
+    } else if (this.postVoteChoice === 'socialize') {
+      this.state = 'socializing';
+      this.target = this.journeyContext.observationPose;
+      this.route = [];
+      this.routeIndex = 0;
+      this.moving = this.x !== this.target.x || this.z !== this.target.z;
+      this.stateTimer = 30;
+    } else {
+      this.state = 'loitering';
+      this.target = this.journeyContext.observationPose;
+      this.route = [];
+      this.routeIndex = 0;
+      this.moving = this.x !== this.target.x || this.z !== this.target.z;
+      this.stateTimer = 40;
     }
   }
 

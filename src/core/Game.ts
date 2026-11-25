@@ -11,6 +11,7 @@ import { PlayerController } from '../player/PlayerController';
 import { PointerControlsSource } from '../input/PointerControlsSource';
 import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
+import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
 import { QueueDebugView } from '../debug/QueueDebugView';
 import { OfficialService } from '../election/officials/OfficialService';
 import { AccreditationService } from '../election/accreditation/AccreditationService';
@@ -78,6 +79,8 @@ export class Game {
   readonly interactions: InteractionSystem;
   /** The voter queue: ordered slots, civilians, and the player's place in the line. */
   readonly queue: QueueSystem;
+  /** Autonomous population coordinator for the polling unit. */
+  readonly population: PollingPopulationDirector;
   readonly officials: OfficialService;
   readonly officialView: OfficialView;
   /** The timed accreditation sequence at the official's desk. */
@@ -171,7 +174,14 @@ export class Game {
       observationPoses: getObservationPoses(),
       settings: this.config.queue,
     });
-    this.queueView = new QueueView(this.queue);
+    this.population = new PollingPopulationDirector({
+      queue: this.queue,
+      config: this.config.population,
+      stations: getPollingStationPoses(),
+      exitRoute: getVoterExitRoute(),
+      observationPoses: getObservationPoses(),
+    });
+    this.queueView = new QueueView(this.queue, this.population);
     this.world.scene.add(this.queueView.root);
     this.officials = new OfficialService(this.queue, this.progress);
     this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
@@ -541,6 +551,7 @@ export class Game {
     this.accreditation.dispose();
     this.officialView.dispose();
     this.officials.dispose();
+    this.population.dispose();
     this.queueDebugView?.dispose();
     this.queueView.dispose();
     this.queue.dispose();
@@ -579,7 +590,8 @@ export class Game {
     const pos = this.world.player.root.position;
     this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
-    if (active) this.queue.update(dt, pos.x, pos.z);
+    this.queue.update(dt, pos.x, pos.z);
+    this.population.update(dt);
     this.accreditation.update(dt);
     this.completion.update(dt);
     this.accreditationPanel.update();
@@ -627,6 +639,7 @@ export class Game {
     this.world.pollingUnit.clearDepositedPaper();
     this.ballotSelection.reset();
     this.queue.reset();
+    this.population.reset();
     this.accreditation.reset();
     this.officials.reset();
     this.interactions.reset();
@@ -672,14 +685,16 @@ export class Game {
 
   private queueDebugLine(): string {
     const q = this.queue.snapshot();
+    const pop = this.population.getSnapshot();
     const you = q.playerSlot > 0 ? `you #${q.playerSlot}` : 'you -';
     const next = q.nextReleaseIn === null ? '' : ` next ${q.nextReleaseIn.toFixed(1)}s`;
     const drift = q.driftSeconds > 0 ? ` drift ${q.driftSeconds.toFixed(1)}s` : '';
-    const active = this.queue.civilians
+    const active = this.population.civilians
       .filter((c) => c.state !== 'queued' && c.state !== 'departed')
       .map((c) => `${c.id}:${c.state}`)
       .join(' ');
     const voters = active.length > 0 ? `\nvoters ${active}` : '';
-    return `queue ${q.flow} ${you}${next}${drift}${voters}`;
+    const popLine = `\npop ${pop.totalCivilians}/${pop.maxTotalCivilians} (queue:${pop.queuedVoters} active:${pop.activeVoters} obs:${pop.observers} soc:${pop.socialCivilians} loiter:${pop.loiteringCivilians})`;
+    return `queue ${q.flow} ${you}${next}${drift}${popLine}${voters}`;
   }
 }

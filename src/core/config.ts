@@ -112,8 +112,8 @@ export const config = {
 
   queue: {
     /** Civilians already standing in line when the player arrives (slots 1..N). */
-    civilianCount: 4,
-    /** Seconds between the front civilian being served, once the player has joined. */
+    civilianCount: 3,
+    /** Seconds between the front civilian being served. */
     releaseIntervalSeconds: 5,
     civilianSpeed: 1.6,
     /** Metres from the front slot within which the player counts as at the front. */
@@ -122,6 +122,24 @@ export const config = {
     driftDistance: 8,
     /** ...for this many seconds in a row, and you lose your place. */
     driftGraceSeconds: 5,
+    /** Whether the queue advances autonomously even when player has not joined. */
+    autoAdvance: true,
+    maxQueueCapacity: 8,
+  },
+
+  population: {
+    initialVoters: 8,
+    minActiveVoters: 5,
+    maxActiveVoters: 16,
+    arrivalIntervalSeconds: [4, 8] as const,
+    arrivalBurstProbability: 0.15,
+    maxQueueSize: 8,
+    maxTotalCivilians: 20,
+    leaveProbability: 0.55,
+    observeProbability: 0.20,
+    socializeProbability: 0.15,
+    standAloneProbability: 0.10,
+    preVotePauseProbability: 0.15,
   },
 
   tutorial: {

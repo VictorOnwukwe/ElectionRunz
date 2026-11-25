@@ -334,4 +334,22 @@ describe('Civilian: complete voter lifecycle', () => {
     expect(c.z).toBe(-1.8);
     expect(occupants.has('accreditation')).toBe(false);
   });
+
+  it('supports walkTo and ambient loitering / socializing countdown', () => {
+    const c = new Civilian('ambient_1', { x: 0, z: 0, yaw: 0 }, {
+      initialState: 'arriving',
+    });
+    expect(c.state).toBe('arriving');
+
+    c.walkTo({ x: 5, z: 0, yaw: Math.PI / 2 }, 'loitering');
+    expect(c.state).toBe('loitering');
+    expect(c.isMoving).toBe(true);
+
+    c.stateTimer = 10;
+    c.update(2.5, 2.0); // moves 5m (arrives)
+    expect(c.x).toBe(5);
+    expect(c.isMoving).toBe(false);
+    expect(c.yaw).toBe(Math.PI / 2);
+    expect(c.stateTimer).toBe(7.5);
+  });
 });

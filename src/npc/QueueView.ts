@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Civilian } from './Civilian';
 import type { QueueSystem } from '../election/queue/QueueSystem';
+import type { PollingPopulationDirector } from './PollingPopulationDirector';
 
 const SHIRTS = [0xc9a227, 0x7a5c99, 0xb5533c, 0x3f7d7a, 0xd9d4c5, 0x6b8e4e];
 const SKINS = [0x5a3a28, 0x7a4e35, 0x3f2a1e, 0x8a5a40];
@@ -24,65 +25,59 @@ interface Figure {
 }
 
 /**
- * Draws the queue: a blockout figure per civilian, and a ground ring showing
- * the player where their slot is. It only reads `QueueSystem`; it never decides
- * anything. Idle variation (sway, weight shift, a small bob while walking) is
- * visual only and derived from a per-civilian hash, so it is the same every run.
+ * Draws the queue and ambient civilians: a blockout figure per civilian, and a ground ring showing
+ * the player where their slot is. It only reads `QueueSystem` and `PollingPopulationDirector`;
+ * it never decides gameplay logic. Geometries and materials are shared.
  */
 export class QueueView {
   readonly root = new THREE.Group();
 
   private readonly figures: Figure[] = [];
+  private readonly figuresByCivilianId = new Map<string, Figure>();
   private readonly ring: THREE.Mesh;
   private readonly disposables: { dispose(): void }[] = [];
+  private readonly torsoGeo: THREE.BoxGeometry;
+  private readonly legGeo: THREE.BoxGeometry;
+  private readonly headGeo: THREE.SphereGeometry;
+  private readonly ballotGeo: THREE.BoxGeometry;
+  private readonly ballotMat: THREE.MeshStandardMaterial;
+  private readonly shirtMats: THREE.MeshStandardMaterial[] = [];
+  private readonly pantsMats: THREE.MeshStandardMaterial[] = [];
+  private readonly skinMats: THREE.MeshStandardMaterial[] = [];
   private elapsed = 0;
 
-  constructor(private readonly queue: QueueSystem) {
+  constructor(
+    private readonly queue: QueueSystem,
+    private readonly director?: PollingPopulationDirector,
+  ) {
     this.root.name = 'QueueView';
 
-    const torsoGeo = new THREE.BoxGeometry(0.5, 0.6, 0.28);
-    const legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22);
-    const headGeo = new THREE.SphereGeometry(0.16, 12, 10);
-    const ballotGeo = new THREE.BoxGeometry(0.12, 0.16, 0.005);
-    const ballotMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.4 });
-    this.disposables.push(torsoGeo, legGeo, headGeo, ballotGeo, ballotMat);
+    this.torsoGeo = new THREE.BoxGeometry(0.5, 0.6, 0.28);
+    this.legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22);
+    this.headGeo = new THREE.SphereGeometry(0.16, 12, 10);
+    this.ballotGeo = new THREE.BoxGeometry(0.12, 0.16, 0.005);
+    this.ballotMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.4 });
+    this.disposables.push(this.torsoGeo, this.legGeo, this.headGeo, this.ballotGeo, this.ballotMat);
 
-    queue.civilians.forEach((civilian, index) => {
-      const shirt = new THREE.MeshStandardMaterial({ color: SHIRTS[index % SHIRTS.length], roughness: 0.7 });
-      const pants = new THREE.MeshStandardMaterial({ color: PANTS[index % PANTS.length], roughness: 0.8 });
-      const skin = new THREE.MeshStandardMaterial({ color: SKINS[index % SKINS.length], roughness: 0.7 });
-      this.disposables.push(shirt, pants, skin);
+    for (const color of SHIRTS) {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
+      this.shirtMats.push(mat);
+      this.disposables.push(mat);
+    }
+    for (const color of PANTS) {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+      this.pantsMats.push(mat);
+      this.disposables.push(mat);
+    }
+    for (const color of SKINS) {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
+      this.skinMats.push(mat);
+      this.disposables.push(mat);
+    }
 
-      const body = new THREE.Group();
-      const torso = new THREE.Mesh(torsoGeo, shirt);
-      torso.position.y = 1.2;
-      const legs = new THREE.Mesh(legGeo, pants);
-      legs.position.y = 0.4;
-      const head = new THREE.Mesh(headGeo, skin);
-      head.position.y = 1.72;
-
-      const ballot = new THREE.Mesh(ballotGeo, ballotMat);
-      ballot.position.set(0.18, 1.05, 0.18);
-      ballot.rotation.set(0.2, 0, -0.15);
-      ballot.visible = false;
-
-      for (const m of [torso, legs, head, ballot]) m.castShadow = true;
-      body.add(torso, legs, head, ballot);
-
-      const root = new THREE.Group();
-      root.name = `Civilian_${civilian.id}`;
-      root.add(body);
-      this.root.add(root);
-
-      this.figures.push({
-        civilian,
-        root,
-        body,
-        ballotMesh: ballot,
-        phase: hash01(index + 1) * Math.PI * 2,
-        lateral: (hash01(index + 11) - 0.5) * 0.16,
-        swayAmount: 0.025 + hash01(index + 21) * 0.03,
-      });
+    const initialCivilians = this.director ? this.director.civilians : this.queue.civilians;
+    initialCivilians.forEach((civilian, index) => {
+      this.ensureFigure(civilian, index);
     });
 
     const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32);
@@ -112,14 +107,67 @@ export class QueueView {
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
     this.figures.length = 0;
+    this.figuresByCivilianId.clear();
     this.root.clear();
+  }
+
+  private ensureFigure(civilian: Civilian, index: number): Figure {
+    const existing = this.figuresByCivilianId.get(civilian.id);
+    if (existing) return existing;
+
+    const shirt = this.shirtMats[index % this.shirtMats.length]!;
+    const pants = this.pantsMats[index % this.pantsMats.length]!;
+    const skin = this.skinMats[index % this.skinMats.length]!;
+
+    const body = new THREE.Group();
+    const torso = new THREE.Mesh(this.torsoGeo, shirt);
+    torso.position.y = 1.2;
+    const legs = new THREE.Mesh(this.legGeo, pants);
+    legs.position.y = 0.4;
+    const head = new THREE.Mesh(this.headGeo, skin);
+    head.position.y = 1.72;
+
+    const ballot = new THREE.Mesh(this.ballotGeo, this.ballotMat);
+    ballot.position.set(0.18, 1.05, 0.18);
+    ballot.rotation.set(0.2, 0, -0.15);
+    ballot.visible = false;
+
+    for (const m of [torso, legs, head, ballot]) m.castShadow = true;
+    body.add(torso, legs, head, ballot);
+
+    const root = new THREE.Group();
+    root.name = `Civilian_${civilian.id}`;
+    root.add(body);
+    this.root.add(root);
+
+    const figure: Figure = {
+      civilian,
+      root,
+      body,
+      ballotMesh: ballot,
+      phase: hash01(index + 1) * Math.PI * 2,
+      lateral: (hash01(index + 11) - 0.5) * 0.16,
+      swayAmount: 0.025 + hash01(index + 21) * 0.03,
+    };
+
+    this.figures.push(figure);
+    this.figuresByCivilianId.set(civilian.id, figure);
+    return figure;
   }
 
   private sync(): void {
     const t = this.elapsed;
+    const civilians = this.director ? this.director.civilians : this.queue.civilians;
+
+    for (let i = 0; i < civilians.length; i++) {
+      this.ensureFigure(civilians[i]!, i);
+    }
+
     for (const f of this.figures) {
       const c = f.civilian;
       f.root.visible = c.state !== 'departed';
+      if (!f.root.visible) continue;
+
       f.ballotMesh.visible = c.hasBallot;
       f.root.position.set(c.x + (c.state === 'queued' ? f.lateral : 0), 0, c.z);
       if (c.isMoving) {

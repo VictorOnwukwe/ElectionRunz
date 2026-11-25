@@ -30,6 +30,10 @@ export interface QueueSettings {
   readonly driftGraceSeconds: number;
   /** Probability (0..1) that a voter departs instead of staying to observe (default: 0.65). */
   readonly leaveProbability?: number;
+  /** Whether the queue advances autonomously when the player is not queued (default: true). */
+  readonly autoAdvance?: boolean;
+  /** Maximum queue capacity (allows extending queue beyond base markers). */
+  readonly maxQueueCapacity?: number;
 }
 
 /** Whether the line is moving: it holds until the player joins, and holds again while the player is served. */
@@ -99,9 +103,10 @@ const FRONT_CLEARANCE = 1.0;
  */
 export class QueueSystem implements QueueMembership {
   readonly events = new TypedEmitter<QueueEvents>();
-  readonly civilians: readonly Civilian[];
   readonly capacity: number;
 
+  private readonly _civilians: Civilian[] = [];
+  private readonly initialCivilianIds: readonly string[];
   private readonly queue: VoterQueue;
   private readonly slots: readonly Pose[];
   private readonly stationPoses: PollingStationPoses;
@@ -131,21 +136,24 @@ export class QueueSystem implements QueueMembership {
     this.exitRoute = options.exitRoute ?? getVoterExitRoute();
     this.observationPoses = options.observationPoses ?? getObservationPoses();
     this.settings = settings;
-    this.capacity = slots.length;
-    this.queue = new VoterQueue(slots.length);
+    this.capacity = settings.maxQueueCapacity ?? Math.max(slots.length, 8);
+    this.queue = new VoterQueue(this.capacity);
 
-    const civilians: Civilian[] = [];
     for (let i = 0; i < settings.civilianCount; i++) {
       // Deterministically split post-vote choices: civ_02 stays to observe, civ_01 & civ_03 leave
       const choice = i === 1 ? 'observe' : (i % 3 === 0 ? 'leave' : (settings.leaveProbability !== undefined && i / settings.civilianCount < settings.leaveProbability ? 'leave' : 'observe'));
       const civilian = new Civilian(`civ_${String(i + 1).padStart(2, '0')}`, slots[i]!, {
         postVoteChoice: choice,
       });
-      civilians.push(civilian);
+      this._civilians.push(civilian);
       this.civilianById.set(civilian.id, civilian);
     }
-    this.civilians = civilians;
-    this.queue.seed(civilians.map((c) => c.id));
+    this.initialCivilianIds = this._civilians.map((c) => c.id);
+    this.queue.seed(this.initialCivilianIds);
+  }
+
+  get civilians(): readonly Civilian[] {
+    return this._civilians;
   }
 
   // ---- state -------------------------------------------------------------
@@ -170,8 +178,10 @@ export class QueueSystem implements QueueMembership {
   }
 
   get flow(): QueueFlow {
-    if (!this.isPlayerQueued) return 'holding';
-    return this.atFront ? 'player_at_front' : 'advancing';
+    if (this.atFront) return 'player_at_front';
+    if (this.queue.isEmpty) return 'holding';
+    if (!this.settings.autoAdvance && !this.isPlayerQueued) return 'holding';
+    return 'advancing';
   }
 
   /** The order, front first (occupant ids; the player is "player"). */
@@ -179,10 +189,16 @@ export class QueueSystem implements QueueMembership {
     return this.queue.snapshot();
   }
 
-  /** World pose of a 0-based slot. */
+  /** World pose of a 0-based slot. Extends along +Z if beyond defined slot markers. */
   slotPose(slotIndex: number): Pose {
-    const i = Math.max(0, Math.min(this.slots.length - 1, slotIndex));
-    return this.slots[i]!;
+    if (slotIndex < this.slots.length) return this.slots[slotIndex]!;
+    const last = this.slots[this.slots.length - 1]!;
+    const step = 1.2;
+    return {
+      x: last.x,
+      z: last.z + (slotIndex - (this.slots.length - 1)) * step,
+      yaw: last.yaw,
+    };
   }
 
   /** Where the player should stand right now, or null when not queued. */
@@ -225,6 +241,49 @@ export class QueueSystem implements QueueMembership {
   }
 
   // ---- commands ----------------------------------------------------------
+
+  /** Whether the queue has capacity for another occupant (player or civilian). */
+  canJoinCivilian(): boolean {
+    return !this.queue.isFull;
+  }
+
+  /** A civilian joins at the back of the queue. */
+  joinCivilian(civilian: Civilian): JoinResult {
+    const result = this.queue.enqueue(civilian.id);
+    if (!result.ok) return result;
+    if (!this.civilianById.has(civilian.id)) {
+      this.civilianById.set(civilian.id, civilian);
+      this._civilians.push(civilian);
+    }
+    this.retarget();
+    this.events.emit('changed', {});
+    return result;
+  }
+
+  /** Removes a civilian from the queue if present. */
+  removeCivilian(civilianId: string): boolean {
+    const idx = this.queue.remove(civilianId);
+    if (idx < 0) return false;
+    this.retarget();
+    this.events.emit('changed', {});
+    return true;
+  }
+
+  /** Registers a civilian with the queue system without putting them into the queue line. */
+  registerCivilian(civilian: Civilian): void {
+    if (!this.civilianById.has(civilian.id)) {
+      this.civilianById.set(civilian.id, civilian);
+      this._civilians.push(civilian);
+    }
+  }
+
+  /** Unregisters a civilian entirely. */
+  unregisterCivilian(civilianId: string): void {
+    this.removeCivilian(civilianId);
+    this.civilianById.delete(civilianId);
+    const idx = this._civilians.findIndex((c) => c.id === civilianId);
+    if (idx >= 0) this._civilians.splice(idx, 1);
+  }
 
   /** The player joins at the back. Joining twice, or into a full line, changes nothing. */
   joinPlayer(): JoinResult {
@@ -308,7 +367,7 @@ export class QueueSystem implements QueueMembership {
   reset(): void {
     this.stationOccupants.clear();
     for (const civilian of this.civilians) civilian.reset();
-    this.queue.seed(this.civilians.map((c) => c.id));
+    this.queue.seed(this.initialCivilianIds);
     this.releaseTimer = 0;
     this.clearDrift();
     this.atFront = false;
@@ -354,11 +413,12 @@ export class QueueSystem implements QueueMembership {
     }
   }
 
-  /** The line flows only while the player is queued and a civilian (not the player) is at the front. */
+  /** The line flows autonomously, pausing only when the player is at the front. */
   private canAutoRelease(): boolean {
-    if (!this.isPlayerQueued) return false;
     const front = this.queue.frontId;
-    return front !== null && front !== PLAYER_OCCUPANT_ID;
+    if (front === null || front === PLAYER_OCCUPANT_ID) return false;
+    if (!this.settings.autoAdvance && !this.isPlayerQueued) return false;
+    return true;
   }
 
   /**
