@@ -39,6 +39,8 @@ npm run dev       # start dev server (also exposed on your LAN for phone testing
 npm run build     # type-check, then produce a production build in dist/
 npm run preview   # serve the production build locally
 npm run typecheck # type-check only
+npm test          # run unit tests once (Vitest)
+npm run test:watch # re-run tests on change
 ```
 
 ## Debug flags
@@ -49,6 +51,9 @@ URL flags override the defaults in either mode:
 
 - `?debug=1` or `?debug=0`: enable or disable debug features
 - `?fps=1` or `?fps=0`: show or hide the FPS overlay
+- `?strict=1` or `?strict=0`: make invalid act/phase transitions throw (default in dev) or be ignored with a console warning (default in production)
+
+In dev, the console can drive the act/phase state: `game.progress.advancePhase()`, `game.progress.transitionToPhase('queue')`, `game.progress.reset()`. The overlay shows the current `act / phase`.
 
 ## Source layout
 
@@ -59,17 +64,18 @@ src/
 ├── camera/       CameraRig
 ├── world/        scenes (currently a dev verification scene)
 ├── input/        InputManager, semantic actions, keyboard source
+├── election/     act + phase state machine (pure TypeScript, unit-tested)
 ├── assets/       AssetLoader (cached GLTF/GLB)
 ├── debug/        dev overlay
 └── styles/       global CSS
 ```
 
-Later systems (`player/`, `npc/`, `interaction/`, `election/`, `phone/`, `results/`, `ui/`, `audio/`) get their own folders when they are built. See `AGENTS.md`.
+Later systems (`player/`, `npc/`, `interaction/`, `phone/`, `results/`, `ui/`, `audio/`) get their own folders when they are built. See `AGENTS.md`.
 
 Key rules:
 
 - `Game` coordinates systems; it doesn't contain gameplay logic.
 - Gameplay reads semantic actions (`input.wasPressed('interact')`), never raw keys.
 - Only `GameLoop` calls `requestAnimationFrame`.
-- Game state is kept separate from Three.js objects.
+- Game state is kept separate from Three.js objects. `game.progress` (an `ActStateMachine`) holds the current act and phase; other systems read it and subscribe to `progress.events` rather than keeping their own copy.
 - Every system that adds listeners or GPU resources has a `dispose()`.

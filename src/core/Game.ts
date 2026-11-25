@@ -3,6 +3,7 @@ import { DebugOverlay } from '../debug/DebugOverlay';
 import { InputManager } from '../input/InputManager';
 import { KeyboardInputSource } from '../input/KeyboardInputSource';
 import { AssetLoader } from '../assets/AssetLoader';
+import { ActStateMachine } from '../election/ActStateMachine';
 import { DevScene } from '../world/DevScene';
 import { config, type GameConfig } from './config';
 import { GameLoop, type FrameInfo } from './GameLoop';
@@ -27,6 +28,8 @@ export class Game {
   readonly cameraRig: CameraRig;
   readonly input: InputManager;
   readonly assets: AssetLoader;
+  /** Where the player is in the election (act + phase). State only; no rendering. */
+  readonly progress: ActStateMachine;
 
   private world: DevScene;
   private readonly loop: GameLoop;
@@ -44,6 +47,7 @@ export class Game {
     this.input = new InputManager();
     this.input.addSource(new KeyboardInputSource());
     this.assets = new AssetLoader();
+    this.progress = new ActStateMachine({ strict: this.config.debug.strictState });
     this.world = new DevScene(this.config);
 
     this.debug =
@@ -90,6 +94,7 @@ export class Game {
     document.removeEventListener('visibilitychange', this.handleVisibility);
     this.debug?.dispose();
     this.input.dispose();
+    this.progress.dispose();
     this.assets.clear();
     this.world.dispose();
     this.renderer.dispose();
@@ -125,6 +130,7 @@ export class Game {
   private debugInfo(): string {
     const r = this.renderer.three.info.render;
     const c = this.renderer.canvas;
-    return `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`;
+    const { act, phase } = this.progress.state;
+    return `${act} / ${phase ?? '-'}\ndraws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`;
   }
 }

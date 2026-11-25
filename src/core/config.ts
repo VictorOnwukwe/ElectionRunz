@@ -17,6 +17,8 @@ export const config = {
   debug: {
     enabled: flag('debug', isDev),
     showFps: flag('fps', isDev),
+    /** Invalid act/phase transitions throw instead of being ignored. On in dev. */
+    strictState: flag('strict', isDev),
   },
 
   renderer: {
