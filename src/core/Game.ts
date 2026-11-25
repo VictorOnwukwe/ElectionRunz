@@ -32,6 +32,8 @@ import { TutorialPrompt } from '../ui/TutorialPrompt';
 import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
 import { AccreditationPanel } from '../ui/AccreditationPanel';
+import { BallotSelection } from '../election/ballot/BallotSelection';
+import { BallotSelectionPanel } from '../ui/BallotSelectionPanel';
 import { AccreditationDebugPanel } from '../ui/AccreditationDebugPanel';
 import { BallotIndicator } from '../ui/BallotIndicator';
 import { TouchStickVisual } from '../ui/TouchStickVisual';
@@ -77,6 +79,8 @@ export class Game {
   readonly officialView: OfficialView;
   /** The timed accreditation sequence at the official's desk. */
   readonly accreditation: AccreditationService;
+  /** The private ballot marking step at the voting booth. Its choice is never shown elsewhere. */
+  readonly ballotSelection: BallotSelection;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -88,6 +92,7 @@ export class Game {
   private readonly queueView: QueueView;
   private readonly queueDebugView: QueueDebugView | null;
   private readonly accreditationPanel: AccreditationPanel;
+  private readonly ballotSelectionPanel: BallotSelectionPanel;
   private readonly accreditationDebugPanel: AccreditationDebugPanel | null;
   private readonly tutorialPrompt: TutorialPrompt;
   private readonly interactionPrompt: InteractionPrompt;
@@ -163,6 +168,7 @@ export class Game {
     this.world.scene.add(this.queueView.root);
     this.officials = new OfficialService(this.queue, this.progress);
     this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
+    this.ballotSelection = new BallotSelection(this.officials);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
     this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
@@ -235,7 +241,7 @@ export class Game {
         z: votingBoothPoint.position.z,
         radius: 1.8,
         labelKey: 'interaction.votingBooth',
-        enabled: () => this.canInteract() && this.officials.hasBallot && !this.officials.hasVoted,
+        enabled: () => this.canInteract() && this.ballotSelection.canOpen,
       });
     }
 
@@ -273,6 +279,11 @@ export class Game {
       i18n: this.i18n,
       accreditation: this.accreditation,
     });
+    this.ballotSelectionPanel = new BallotSelectionPanel({
+      parent: options.hud,
+      i18n: this.i18n,
+      selection: this.ballotSelection,
+    });
     this.ballotIndicator = new BallotIndicator({
       parent: options.hud,
       i18n: this.i18n,
@@ -291,6 +302,8 @@ export class Game {
     this.accreditation.events.on('closed', ({ outcome }) => {
       if (outcome === 'success') this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
     });
+    // Generic note only: it never says which option was chosen.
+    this.ballotSelection.events.on('confirmed', () => this.interactionPrompt.showMessage(this.i18n.t('ballot.locked')));
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -309,7 +322,11 @@ export class Game {
         const ok = this.officials.collectBallot();
         if (ok) this.interactionPrompt.showMessage(this.i18n.t('official.ballot.issued'));
       } else if (point.id === 'voting_booth') {
-        this.interactionPrompt.showMessage(this.i18n.t('voting.objectiveBooth'));
+        // Opens the ballot card. Entering the booth is the one moment the ballot may appear.
+        if (this.ballotSelection.open().ok) {
+          this.interactionPrompt.clearMessage();
+          if (this.progress.is('act1_vote', 'ballot_received')) this.progress.transitionToPhase('voting');
+        }
       }
     });
 
@@ -464,6 +481,8 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
+    this.ballotSelectionPanel.dispose();
+    this.ballotSelection.dispose();
     this.ballotIndicator.dispose();
     this.accreditation.dispose();
     this.officialView.dispose();
@@ -497,7 +516,7 @@ export class Game {
     // Look is always drained so nothing queued before control begins can jump the camera later.
     this.input.consumeLook(this.lookDelta);
     // While the accreditation card is up the player stands still; looking around stays free.
-    const locked = this.accreditation.isControlLocked;
+    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked;
     if (active) {
       this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
       if (!locked) this.playerController.update(dt, this.cameraRig.yaw);
@@ -527,7 +546,7 @@ export class Game {
 
   /** Interactions are offered once the player has control and no card is covering the screen. */
   private canInteract(): boolean {
-    return this.controlsActive() && !this.accreditation.isControlLocked;
+    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked;
   }
 
   private readTutorialSignals(): Readonly<TutorialSignals> {
@@ -588,6 +607,7 @@ export class Game {
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
+      `ballot ${this.ballotSelection.status}\n` + // status only: never which option
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`
     );
   }

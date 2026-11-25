@@ -88,39 +88,18 @@ export const config = {
     electionTitle: 'National Civic Assembly Election',
     paperTitle: 'Official Ballot Paper',
     serialPrefix: 'PU01-2026',
+    /**
+     * Neutrality rules for this list (see ballotNeutrality.test.ts):
+     * - Entirely invented names, acronyms and symbols. None may match a real Nigerian party.
+     * - Listed alphabetically by name, so position carries no meaning. Do not reorder.
+     * - Every entry has the same fields and no slogan or other campaign text.
+     * - Colours are light tints of similar brightness; colour is never the only cue (name + mark are shown).
+     */
     parties: [
-      {
-        id: 'app',
-        name: 'Alliance for Progressive People',
-        acronym: 'APP',
-        slogan: 'Forward Together',
-        symbol: 'Handshake',
-        color: '#1e88e5',
-      },
-      {
-        id: 'ndc',
-        name: 'National Democratic Coalition',
-        acronym: 'NDC',
-        slogan: 'Justice & Opportunity',
-        symbol: 'Scale of Justice',
-        color: '#2e7d32',
-      },
-      {
-        id: 'upf',
-        name: 'United People Front',
-        acronym: 'UPF',
-        slogan: 'Unity & Prosperity',
-        symbol: 'Rising Sun',
-        color: '#d32f2f',
-      },
-      {
-        id: 'mfa',
-        name: 'Movement for Future Action',
-        acronym: 'MFA',
-        slogan: 'Innovation & Youth',
-        symbol: 'Sprout',
-        color: '#f57c00',
-      },
+      { id: 'amber_lantern', name: 'Amber Lantern Union', acronym: 'ALU', symbol: 'Lantern', mark: '●', color: '#d9a441' },
+      { id: 'blue_heron', name: 'Blue Heron Alliance', acronym: 'BHA', symbol: 'Heron', mark: '▲', color: '#58a6e8' },
+      { id: 'cedar_compass', name: 'Cedar Compass League', acronym: 'CCL', symbol: 'Compass', mark: '■', color: '#7fc8a0' },
+      { id: 'violet_kite', name: 'Violet Kite Forum', acronym: 'VKF', symbol: 'Kite', mark: '◆', color: '#b794e8' },
     ],
   },
 
@@ -168,8 +147,9 @@ export interface FictionalParty {
   readonly id: string;
   readonly name: string;
   readonly acronym: string;
-  readonly slogan: string;
   readonly symbol: string;
+  /** A plain geometric glyph shown beside the name so options differ by more than colour. */
+  readonly mark: string;
   readonly color: string;
 }
 

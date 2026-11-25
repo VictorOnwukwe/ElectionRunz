@@ -84,6 +84,16 @@ Move and look work at the same time with two fingers.
 - **Stored once:** at the moment of success the service calls `OfficialService.accreditPlayer()`, which records it, moves the act to `accreditation` and releases the player from the line. The ballot official becomes eligible only after that, and its prompt appears once control is back.
 - Repeated presses while running, or after success, do nothing. Resetting during a run (`officials.reset()` or an Act 1 reset) cancels it and closes the card.
 
+## Fictional ballot
+
+At the voting booth (after collecting a ballot) the player marks one fictional party on a private ballot card.
+
+- **Flow:** open at the booth only → pick one option → selected state shows → Confirm → the choice locks for this run and the card closes. Cancel (button or Escape) before confirming closes the card and erases the mark. Nothing is pre-selected and Confirm stays disabled until an option is marked.
+- **Input:** mouse, touch, or keyboard (Tab, Enter/Space to mark, arrow keys to move the mark, Escape to cancel). Options are 56px tall, have a visible focus ring, and show "Selected" as text plus a thick outline, so the state is not colour-only.
+- **Neutrality:** parties live in `config.ballot.parties`. They are invented (no real Nigerian name, acronym or logo), listed alphabetically, have identical fields, no slogans, and similar-brightness colours. `ballotNeutrality.test.ts` enforces this. Do not reorder, add slogans, or add per-party rewards or messaging.
+- **Privacy:** `BallotSelection` keeps the mark in memory only. Its events carry no party data, the HUD/debug overlay show status only (`ballot idle|open|confirmed`), NPCs never see it, nothing is stored or logged, and it is cleared on reset. Having a ballot, having marked it, and having deposited it are separate facts (`OfficialService.hasBallot`/`hasVoted`, `BallotSelection.isLocked`).
+- **Not built yet:** depositing the ballot in the box and the booth camera framing (next prompt).
+
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.

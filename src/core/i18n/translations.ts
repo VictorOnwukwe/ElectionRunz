@@ -91,6 +91,14 @@ export const TRANSLATIONS = {
     'voting.objectiveBooth': 'Proceed to the private voting booth to cast your vote.',
     'voting.needBallot': 'You need an official ballot paper before entering the voting booth.',
     'voting.accreditationComplete': 'Accreditation complete.',
+    'ballot.title': 'Official Ballot Paper',
+    'ballot.intro': 'This is private. Mark one option, then confirm. You can cancel before you confirm.',
+    'ballot.groupLabel': 'Ballot options',
+    'ballot.symbol': 'Symbol',
+    'ballot.confirm': 'Confirm choice',
+    'ballot.cancel': 'Cancel',
+    'ballot.locked': 'Your choice is locked in. Keep your ballot private.',
+    'ballot.alreadyLocked': 'You have already marked your ballot.',
   },
   pcm: {
     // Common / UI
@@ -178,6 +186,14 @@ export const TRANSLATIONS = {
     'voting.objectiveBooth': 'Waka go di secret voting booth make you vote.',
     'voting.needBallot': 'You need official ballot paper before you enter voting booth.',
     'voting.accreditationComplete': 'Accreditation don finish.',
+    'ballot.title': 'Official Ballot Paper',
+    'ballot.intro': 'Dis one na private. Mark one option, then konfam. You fit cancel before you konfam.',
+    'ballot.groupLabel': 'Ballot options',
+    'ballot.symbol': 'Symbol',
+    'ballot.confirm': 'Konfam choice',
+    'ballot.cancel': 'Cancel',
+    'ballot.locked': 'Your choice don lock. Keep your ballot private.',
+    'ballot.alreadyLocked': 'You don mark your ballot already.',
   },
 } as const;
 
