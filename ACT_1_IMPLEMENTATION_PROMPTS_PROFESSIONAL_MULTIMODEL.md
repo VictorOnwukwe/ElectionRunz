@@ -2010,7 +2010,448 @@ List manual flows, tests, and build performed.
 State what is deliberately deferred to later prompts.
 ```
 
-# Prompt 18 — Add Basic Civic Atmosphere and NPC Chatter
+# Prompt 18 — Fix NPC Collision, Queue Ordering, and Arrival Timing
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Commit message:**  
+`fix: improve npc collision queue order and arrival pacing`
+
+```text
+Read:
+
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+- the current Act 1 prompt file
+
+Then inspect the current implementation of:
+
+- NPC movement,
+- queue logic,
+- polling-unit markers,
+- autonomous population spawning,
+- player collision,
+- wall/building collision.
+
+Do not assume the current files match an earlier prompt.
+
+## Problem to solve
+
+The autonomous polling-unit population is now conceptually active, but movement and queue discipline are incorrect.
+
+Observed issues:
+
+- NPCs pass through the player.
+- NPCs pass through walls.
+- NPCs ignore proper entrances and cut through geometry.
+- NPCs joining the queue pass through the player instead of respecting their position.
+- Incoming NPCs do not reliably stand behind the player when the player is already queued.
+- NPC arrivals occur too quickly, making the polling unit feel artificially rushed.
+
+These issues break immersion and undermine the queue simulation.
+
+Your task is to fix these behaviors without introducing a large navigation or physics rewrite.
+
+## Primary goals
+
+Implement:
+
+1. reliable NPC-vs-world collision,
+2. reliable NPC-vs-player spacing,
+3. reliable NPC-vs-NPC spacing where needed,
+4. correct queue ordering,
+5. entrance-aware routing,
+6. slower, more natural arrival timing,
+7. safe movement transitions through the voting lifecycle.
+
+## 1. NPC collision with world geometry
+
+NPCs must no longer pass through:
+
+- walls,
+- school building masses,
+- boundary structures,
+- desks,
+- large fixed obstacles.
+
+Use the simplest reliable method compatible with the current architecture.
+
+Prefer:
+
+- existing collider volumes,
+- simple AABB/capsule collision,
+- existing collision helpers,
+- lightweight obstacle checks,
+- explicit waypoint routing.
+
+Do NOT add a heavy navigation framework unless it is genuinely required.
+
+### Required behavior
+
+If an NPC's intended movement intersects blocked world geometry:
+
+- prevent penetration,
+- stop, slide, or reroute using valid waypoints,
+- maintain deterministic behavior that can be debugged.
+
+## 2. Entrance-aware routing
+
+NPCs should use actual entrances and gates.
+
+They must not cut directly through:
+
+- perimeter walls,
+- building walls,
+- closed geometry.
+
+Use explicit routing markers.
+
+Add or reuse markers such as:
+
+- arrivalOutside,
+- gateEntry,
+- pollingAreaEntry,
+- queueApproach,
+- queueBack.
+
+A typical incoming route should be:
+
+spawn
+→ gate
+→ polling-area entry
+→ queue approach
+→ queue back
+
+If multiple valid entrances exist, selecting among them is acceptable.
+
+Do not use direct straight-line movement if a wall blocks the route.
+
+## 3. NPC spacing with player
+
+NPCs should not pass through the player.
+
+Implement lightweight personal-space handling.
+
+Requirements:
+
+- maintain a minimum separation radius,
+- slow or stop when the player blocks the path,
+- avoid jittering through the player,
+- resume movement when space opens.
+
+The player should behave like a physical queue occupant.
+
+Do not allow NPCs to push the player using physics impulses.
+
+If advanced avoidance is unnecessary, a stop-and-wait rule is acceptable.
+
+## 4. NPC spacing with other NPCs
+
+NPCs should avoid obvious overlap.
+
+Use simple local separation.
+
+Requirements:
+
+- avoid identical positions,
+- avoid passing through each other at queue entry,
+- maintain believable walking spacing,
+- avoid several NPCs stacking at the same waypoint.
+
+Do not build advanced crowd steering.
+
+## 5. Queue ordering must be authoritative
+
+The queue must behave like a true ordered line.
+
+If the player is already queued, newly arriving NPCs must join behind the current last occupant.
+
+Example:
+
+front
+NPC A
+NPC B
+Player
+NPC C
+NPC D
+back
+
+NPC C and NPC D must not:
+
+- walk through the player,
+- insert ahead of the player,
+- skip occupied slots,
+- occupy the same slot.
+
+### Queue rules
+
+Each queue slot should have at most one occupant.
+
+Track:
+
+- occupant identity,
+- ordered index,
+- target slot,
+- current slot,
+- slot reservation status.
+
+When a new NPC joins:
+
+1. determine the current queue tail,
+2. reserve the next valid slot,
+3. move toward that slot,
+4. stop behind the previous occupant,
+5. advance only when the next slot becomes free.
+
+The player must count as a normal queue occupant.
+
+## 6. Queue slot reservation
+
+If reservation logic does not already exist, add a lightweight mechanism.
+
+Each queue slot should be:
+
+- free,
+- reserved,
+- occupied.
+
+Do not allow two NPCs to target the same slot.
+
+When a voter leaves the front:
+
+- release their slot,
+- shift queue occupants forward,
+- update reservations cleanly.
+
+Avoid race conditions where several new arrivals choose the same back slot.
+
+## 7. Player movement inside the queue
+
+If the player is queued:
+
+- their queue position remains reserved,
+- incoming NPCs must respect that position,
+- NPCs behind should wait if the player delays moving forward.
+
+If the player's current queue rules remove membership after walking far away:
+
+- release the player's slot,
+- allow following NPCs to advance.
+
+Do not allow NPCs to pass through the player simply because the player is slow.
+
+## 8. Route transitions across voting stages
+
+Apply the same route/collision rules to:
+
+- queue → accreditation,
+- accreditation → ballot official,
+- ballot official → voting area,
+- voting area → ballot box,
+- ballot box → observation area,
+- ballot box → departure route.
+
+NPCs must use valid paths and entrances.
+
+Do not allow stage-to-stage straight lines through walls or obstacles.
+
+Use waypoint chains where needed.
+
+## 9. Arrival timing is too fast
+
+Slow the autonomous population flow.
+
+The polling unit should feel active but not flooded.
+
+Use configurable timing.
+
+Recommended starting values:
+
+arrival interval:
+- minimum: 12 seconds
+- maximum: 28 seconds
+
+Allow occasional longer pauses such as:
+- 25–45 seconds
+
+Do not spawn a new voter every few seconds continuously.
+
+## 10. Queue-aware arrival throttling
+
+The population director should consider:
+
+- current queue length,
+- total civilians,
+- active voters,
+- population cap.
+
+If the queue is already long:
+
+- increase the next arrival delay.
+
+If queue capacity is reached:
+
+- pause new voter arrivals until space becomes available,
+- unless a deliberate outer waiting behavior already exists.
+
+Do not continuously spawn blocked voters at the edge of the scene.
+
+## 11. Natural arrival patterns
+
+Avoid perfectly regular timing.
+
+Desired behavior:
+
+- one voter arrives,
+- short pause,
+- another arrives,
+- longer pause,
+- occasionally two arrive relatively close together,
+- another longer gap.
+
+Do not make arrivals feel clockwork.
+
+## 12. Initial population
+
+Keep the initial scene active without overcrowding it.
+
+A reasonable starting distribution:
+
+- several voters already queued,
+- one at accreditation,
+- one farther through the voting lifecycle,
+- a few observers/ambient civilians,
+- then a slower incoming flow.
+
+Do not compensate for slow arrivals with an excessive initial crowd.
+
+## 13. Collision performance
+
+Keep this suitable for mobile browser targets.
+
+Prefer:
+
+- simple collider shapes,
+- local distance checks,
+- low-frequency route correction,
+- shared obstacle data,
+- queue-specific logic.
+
+Avoid:
+
+- full navmesh generation,
+- per-NPC full-scene raycasts every frame,
+- continuous dynamic physics impulses.
+
+## 14. Debug tooling
+
+Add development-only visibility for:
+
+- NPC collider radius,
+- player collider radius,
+- queue slot positions,
+- slot reservation state,
+- NPC current route waypoint,
+- queue index,
+- arrival timer.
+
+If practical, support toggles for:
+
+- show colliders,
+- show queue slots,
+- show waypoint routes.
+
+Keep debug rendering development-only.
+
+## 15. Edge cases to test
+
+Explicitly verify:
+
+1. player stands in queue and a new NPC joins behind,
+2. two NPCs arrive close together,
+3. NPC reaches an occupied queue slot and waits,
+4. player delays advancing,
+5. NPCs do not walk through player,
+6. NPCs do not stack on each other,
+7. NPCs use gate instead of wall,
+8. NPCs move from accreditation to voting area without geometry clipping,
+9. NPCs leave through a valid exit,
+10. arrival slows when queue becomes long,
+11. arrival resumes when queue shrinks,
+12. reset clears reservations,
+13. repeated resets do not duplicate colliders or timers,
+14. mobile performance remains acceptable.
+
+## Acceptance criteria
+
+This task is complete only when:
+
+- NPCs no longer visibly walk through the player,
+- NPCs no longer visibly walk through walls,
+- incoming NPCs use configured entrances/routes,
+- queue ordering is preserved,
+- new NPCs join behind the player when appropriate,
+- queue slots are not shared,
+- NPCs wait instead of clipping through blocked queue positions,
+- arrival flow is noticeably slower and more natural,
+- arrival timing varies,
+- long queues reduce arrival rate,
+- voter lifecycle still works,
+- reset works,
+- production build succeeds,
+- no obvious console errors are introduced.
+
+## Do not implement
+
+Do not add:
+
+- full navmesh,
+- advanced crowd simulation,
+- combat collision,
+- ragdolls,
+- pushing physics,
+- city-wide pedestrian AI,
+- complex traffic simulation.
+
+This task is specifically about polling-unit pedestrian movement, queue discipline, and arrival pacing.
+
+## Verification procedure
+
+Before finishing:
+
+1. start the game,
+2. let the polling unit run without joining the queue,
+3. verify arrivals use entrances,
+4. join the queue,
+5. wait until at least two NPCs arrive behind the player,
+6. deliberately block the queue path,
+7. verify NPCs stop/wait instead of clipping through,
+8. observe at least five NPCs complete queue-to-vote flow,
+9. verify no wall clipping,
+10. observe arrival pacing for several minutes,
+11. perform at least three resets,
+12. run relevant tests,
+13. run production build,
+14. fix regressions introduced by the change.
+
+Do not stop at a recoverable file/import mismatch.
+
+Inspect the current code and adapt.
+
+## Final response format
+
+### Changed
+### Collision
+### Queue Ordering
+### Routing
+### Arrival Timing
+### Verification
+### Remaining
+```
+
+# Prompt 19 — Add Basic Civic Atmosphere and NPC Chatter
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -2054,7 +2495,7 @@ Test safe audio initialization, no autoplay errors, language switching, reset/re
 
 ---
 
-# Prompt 19 — Add Simple Voter Assistance Interactions
+# Prompt 20 — Add Simple Voter Assistance Interactions
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2096,7 +2537,7 @@ Test optional skip, completion, repeat prevention, reset, language. Run build.
 ```
 
 ---
-# Prompt 20 — Add Act 1 Public Trust / Civic Courage Hooks
+# Prompt 21 — Add Act 1 Public Trust / Civic Courage Hooks
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -2129,7 +2570,7 @@ Test positive change, negative change, clamp, reset. Run build/tests.
 
 ---
 
-# Prompt 21 — Add Act 1 Checkpoint and Resume Support
+# Prompt 22 — Add Act 1 Checkpoint and Resume Support
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2176,7 +2617,7 @@ Run build/tests and manually test reload paths.
 
 ---
 
-# Prompt 22 — Mobile UX Review for Act 1
+# Prompt 23 — Mobile UX Review for Act 1
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2221,7 +2662,7 @@ Document tested/simulated viewports, issues found/fixed, and remaining limitatio
 ```
 
 ---
-# Prompt 23 — Performance Pass for Act 1
+# Prompt 24 — Performance Pass for Act 1
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2284,7 +2725,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 24 — Harden Act 1 Reset and Replay
+# Prompt 25 — Harden Act 1 Reset and Replay
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2332,7 +2773,7 @@ Run build/tests and report remaining reset limitation.
 ```
 
 ---
-# Prompt 25 — Act 1 Acceptance Audit
+# Prompt 26 — Act 1 Acceptance Audit
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2404,7 +2845,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 26 — Act 1 Polish Pass
+# Prompt 27 — Act 1 Polish Pass
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2458,7 +2899,7 @@ Run full Act 1 after polishing and report what changed, why, and remaining rough
 
 ---
 
-# Prompt 27 — Prepare Act 1 Systems for Act 2 Handoff
+# Prompt 28 — Prepare Act 1 Systems for Act 2 Handoff
 
 **Model:** Claude Sonnet via Claude Code
 
