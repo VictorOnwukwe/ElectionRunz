@@ -318,7 +318,75 @@ export function getQueueSlotPoses(): readonly { x: number; z: number; yaw: numbe
   return getQueueSlots().map((m) => ({ x: m.position.x, z: m.position.z, yaw: m.rotation?.yaw ?? 0 }));
 }
 
-/** Where a served civilian walks before leaving the scene: the BVAS desk, then the voting booth. */
+/** Poses of the four sequential polling stations and local waiting points. */
+export interface PollingStationPoses {
+  readonly accreditation: { readonly x: number; readonly z: number; readonly yaw: number };
+  readonly ballotCollection: { readonly x: number; readonly z: number; readonly yaw: number };
+  readonly votingBooth: { readonly x: number; readonly z: number; readonly yaw: number };
+  readonly ballotDeposit: { readonly x: number; readonly z: number; readonly yaw: number };
+  readonly boothWaitingPoint: { readonly x: number; readonly z: number };
+  readonly ballotBoxWaitingPoint: { readonly x: number; readonly z: number };
+}
+
+export function getPollingStationPoses(): PollingStationPoses {
+  const acc = getMarker('accreditation_point');
+  const bal = getMarker('ballot_collection_point');
+  const booth = getMarker('voting_booth_point');
+  const dep = getMarker('ballot_deposit_point');
+
+  return {
+    accreditation: {
+      x: acc?.position.x ?? 3.5,
+      z: acc?.position.z ?? -3.0,
+      yaw: acc?.rotation?.yaw ?? Math.PI,
+    },
+    ballotCollection: {
+      x: bal?.position.x ?? 4.5,
+      z: bal?.position.z ?? -3.0,
+      yaw: bal?.rotation?.yaw ?? Math.PI,
+    },
+    votingBooth: {
+      x: booth?.position.x ?? 6.8,
+      z: booth?.position.z ?? -2.8,
+      yaw: booth?.rotation?.yaw ?? Math.PI,
+    },
+    ballotDeposit: {
+      x: dep?.position.x ?? 5.2,
+      z: dep?.position.z ?? -0.2,
+      yaw: dep?.rotation?.yaw ?? Math.PI,
+    },
+    boothWaitingPoint: { x: 5.6, z: -3.0 },
+    ballotBoxWaitingPoint: { x: 6.2, z: -1.4 },
+  };
+}
+
+/**
+ * Poses where post-vote observers stand in the school compound.
+ * Dispersed across tree shade, courtyard, and school veranda.
+ */
+export function getObservationPoses(): readonly { x: number; z: number; yaw: number }[] {
+  return [
+    { x: -6.5, z: 2.5, yaw: Math.PI * 0.25 },
+    { x: -6.8, z: 0.8, yaw: Math.PI * 0.3 },
+    { x: -3.5, z: 7.0, yaw: Math.PI * 0.1 },
+    { x: -5.0, z: -11.0, yaw: -Math.PI * 0.1 },
+  ];
+}
+
+/**
+ * Waypoints for departing voters to safely walk out of the polling area
+ * through the front gate and toward the off-screen roadside despawn point.
+ */
+export function getVoterExitRoute(): readonly { x: number; z: number }[] {
+  return [
+    { x: 4.8, z: 2.5 },
+    { x: 2.0, z: 8.0 },
+    { x: 0.0, z: 14.0 },
+    { x: 0.0, z: 26.0 },
+  ];
+}
+
+/** Where a served civilian walks before leaving the scene (retained for backward compatibility). */
 export function getQueueDepartureRoute(): readonly { x: number; z: number }[] {
   const route: { x: number; z: number }[] = [];
   for (const id of ['accreditation_point', 'voting_booth_point']) {

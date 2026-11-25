@@ -139,7 +139,7 @@ describe('QueueSystem: advancing', () => {
     expect(q.order).toEqual(['civ_02', 'civ_03', 'civ_04', 'player']);
     expect(log).toContain('released:civ_01');
     expect(log).toContain('advanced:3');
-    expect(q.civilians[0]!.state).toBe('leaving');
+    expect(['at_accreditation', 'being_accredited']).toContain(q.civilians[0]!.state);
   });
 
   it('civilians glide into their new slots and end exactly on them', () => {
@@ -184,11 +184,20 @@ describe('QueueSystem: advancing', () => {
     expect(log.filter((e) => e.startsWith('released'))).toHaveLength(2);
   });
 
-  it('departing civilians walk the route and are gone', () => {
+  it('departing civilians complete the voter journey and exit off-screen', () => {
     const q = make();
     const player = atBack();
     q.joinPlayer();
+    // At ~13s, civ_01 has accredited, collected ballot, and is voting privately
     run(q, 5.2 + 8, player, true);
+    expect(q.civilians[0]!.state).toBe('voting_privately');
+    expect(q.civilians[0]!.isAccredited).toBe(true);
+    expect(q.civilians[0]!.hasBallot).toBe(true);
+
+    // After full exit route to off-screen destination (0, 26), civ_01 departs
+    run(q, 25, player, true);
+    expect(q.civilians[0]!.hasVoted).toBe(true);
+    expect(q.civilians[0]!.hasBallot).toBe(false);
     expect(q.civilians[0]!.state).toBe('departed');
   });
 
@@ -492,5 +501,75 @@ describe('QueueSystem: snapshot', () => {
     expect(s.playerSlot).toBe(5);
     expect(s.frontId).toBe('civ_01');
     expect(s.nextReleaseIn).toBeCloseTo(5, 6);
+  });
+});
+
+describe('QueueSystem: civilian voter lifecycle integration', () => {
+  it('supports multiple civilians occupying different stages concurrently', () => {
+    const q = make();
+    const player = atBack();
+    q.joinPlayer();
+
+    // Advance 16 seconds: civ_01, civ_02, civ_03 have been released
+    run(q, 16, player, true);
+
+    const states = q.civilians.map((c) => c.state);
+    // At least 3 different non-queued states exist simultaneously
+    const activeStates = states.filter((s) => s !== 'queued');
+    expect(activeStates.length).toBeGreaterThanOrEqual(3);
+    const distinctActive = new Set(activeStates);
+    expect(distinctActive.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('preserves observing voters in-world while leaving voters depart', () => {
+    const q = make();
+    const player = atBack();
+    q.joinPlayer();
+
+    // Run until all civilians have completed their journeys
+    run(q, 55, player, true);
+
+    // civ_01 departed, civ_02 stays to observe
+    expect(q.civilians[0]!.state).toBe('departed');
+    expect(q.civilians[1]!.state).toBe('staying_to_observe');
+    expect(q.civilians[1]!.hasVoted).toBe(true);
+    expect(q.civilians[1]!.hasBallot).toBe(false);
+  });
+
+  it('reset restores all civilians from whatever stage they were in', () => {
+    const q = make();
+    const player = atBack();
+    q.joinPlayer();
+
+    // Advance into middle of several voter journeys
+    run(q, 18, player, true);
+    expect(q.civilians.some((c) => c.hasBallot || c.isAccredited || c.state !== 'queued')).toBe(true);
+
+    // Reset everything
+    q.reset();
+
+    expect(q.order).toEqual(['civ_01', 'civ_02', 'civ_03', 'civ_04']);
+    expect(q.isPlayerQueued).toBe(false);
+    expect(q.civilians.every((c) => c.state === 'queued')).toBe(true);
+    expect(q.civilians.every((c) => !c.hasBallot && !c.hasVoted && !c.isAccredited && !c.isMoving)).toBe(true);
+  });
+
+  it('no civilian votes twice across repeated simulation runs', () => {
+    const q = make();
+    const player = atBack();
+
+    for (let round = 0; round < 3; round++) {
+      q.joinPlayer();
+      run(q, 50, player, true);
+      // In a single round, each civilian votes at most once
+      for (const civ of q.civilians) {
+        expect(civ.hasVoted).toBe(true);
+        expect(civ.hasBallot).toBe(false);
+      }
+      q.reset();
+      for (const civ of q.civilians) {
+        expect(civ.hasVoted).toBe(false);
+      }
+    }
   });
 });

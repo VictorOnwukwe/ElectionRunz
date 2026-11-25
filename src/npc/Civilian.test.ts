@@ -1,7 +1,57 @@
 import { describe, expect, it } from 'vitest';
-import { Civilian } from './Civilian';
+import { Civilian, type StationName, type VoterJourneyContext } from './Civilian';
+import type { PollingStationPoses } from '../world/markers';
 
 const home = { x: 0, z: 0, yaw: Math.PI };
+
+const testStations: PollingStationPoses = {
+  accreditation: { x: 3.5, z: -3.0, yaw: Math.PI },
+  ballotCollection: { x: 4.5, z: -3.0, yaw: Math.PI },
+  votingBooth: { x: 6.8, z: -2.8, yaw: Math.PI },
+  ballotDeposit: { x: 5.2, z: -0.2, yaw: Math.PI },
+  boothWaitingPoint: { x: 5.6, z: -3.0 },
+  ballotBoxWaitingPoint: { x: 6.2, z: -1.4 },
+};
+
+const testExitRoute = [
+  { x: 4.8, z: 2.5 },
+  { x: 2.0, z: 8.0 },
+  { x: 0.0, z: 26.0 },
+];
+
+const testObservationPose = { x: -6.5, z: 2.5, yaw: Math.PI * 0.25 };
+
+function createTestContext(overrides?: Partial<VoterJourneyContext>): {
+  context: VoterJourneyContext;
+  claims: { station: StationName; id: string }[];
+  releases: { station: StationName; id: string }[];
+  occupants: Map<StationName, string>;
+} {
+  const claims: { station: StationName; id: string }[] = [];
+  const releases: { station: StationName; id: string }[] = [];
+  const occupants = new Map<StationName, string>();
+
+  const context: VoterJourneyContext = {
+    stations: testStations,
+    exitRoute: testExitRoute,
+    observationPose: testObservationPose,
+    isStationAvailable: (st, id) => {
+      const occ = occupants.get(st);
+      return occ === undefined || occ === id;
+    },
+    claimStation: (st, id) => {
+      occupants.set(st, id);
+      claims.push({ station: st, id });
+    },
+    releaseStation: (st, id) => {
+      if (occupants.get(st) === id) occupants.delete(st);
+      releases.push({ station: st, id });
+    },
+    ...overrides,
+  };
+
+  return { context, claims, releases, occupants };
+}
 
 describe('Civilian', () => {
   it('stays put until told to move', () => {
@@ -90,5 +140,198 @@ describe('Civilian', () => {
     c.update(-1, 1);
     c.update(Number.NaN, 1);
     expect(c.x).toBe(0);
+  });
+});
+
+describe('Civilian: complete voter lifecycle', () => {
+  it('progresses through the full 10-step voting journey and departs for leaving voters', () => {
+    const { context, claims, releases } = createTestContext();
+    const c = new Civilian('voter_01', { x: 3.5, z: -1.8, yaw: Math.PI }, {
+      timings: {
+        speedMultiplier: 1.0,
+        accreditationDuration: 1.0,
+        ballotCollectionDuration: 1.0,
+        votingDuration: 2.0,
+        castingDuration: 1.0,
+      },
+      postVoteChoice: 'leave',
+    });
+
+    expect(c.state).toBe('queued');
+    expect(c.hasBallot).toBe(false);
+    expect(c.hasVoted).toBe(false);
+    expect(c.isAccredited).toBe(false);
+
+    // 1. Queue release -> at_accreditation
+    c.startVoterJourney(context);
+    expect(c.state).toBe('at_accreditation');
+    expect(c.isMoving).toBe(true);
+    expect(claims).toContainEqual({ station: 'accreditation', id: 'voter_01' });
+
+    // Walk to accreditation point (from z=-1.8 to z=-3.0 is 1.2m; at 1.6m/s takes ~0.75s)
+    c.update(0.8, 1.6);
+    expect(c.x).toBe(3.5);
+    expect(c.z).toBe(-3.0);
+    expect(c.state).toBe('being_accredited');
+    expect(c.isMoving).toBe(false);
+
+    // Complete accreditation pause (1.0s)
+    c.update(1.0, 1.6);
+    expect(c.isAccredited).toBe(true);
+    expect(c.state).toBe('accredited');
+    expect(releases).toContainEqual({ station: 'accreditation', id: 'voter_01' });
+    expect(claims).toContainEqual({ station: 'ballot_collection', id: 'voter_01' });
+
+    // Walk to ballot collection (from x=3.5 to x=4.5 is 1.0m; at 1.6m/s takes ~0.63s)
+    c.update(0.7, 1.6);
+    expect(c.x).toBe(4.5);
+    expect(c.z).toBe(-3.0);
+    expect(c.state).toBe('collecting_ballot');
+
+    // Complete ballot collection pause (1.0s)
+    c.update(1.0, 1.6);
+    expect(c.hasBallot).toBe(true);
+    expect(c.state).toBe('walking_to_voting_area');
+    expect(releases).toContainEqual({ station: 'ballot_collection', id: 'voter_01' });
+    expect(claims).toContainEqual({ station: 'voting_booth', id: 'voter_01' });
+
+    // Walk to voting booth (from (4.5, -3.0) to (6.8, -2.8); distance ~2.31m; at 1.6m/s takes ~1.45s)
+    c.update(1.5, 1.6);
+    expect(c.x).toBe(6.8);
+    expect(c.z).toBe(-2.8);
+    expect(c.state).toBe('voting_privately');
+
+    // Complete private voting pause (2.0s)
+    c.update(2.0, 1.6);
+    expect(c.state).toBe('walking_to_ballot_box');
+    expect(releases).toContainEqual({ station: 'voting_booth', id: 'voter_01' });
+    expect(claims).toContainEqual({ station: 'ballot_deposit', id: 'voter_01' });
+
+    // Walk to ballot box (from (6.8, -2.8) to (5.2, -0.2); distance ~3.05m; at 1.6m/s takes ~1.9s)
+    c.update(2.0, 1.6);
+    expect(c.x).toBe(5.2);
+    expect(c.z).toBe(-0.2);
+    expect(c.state).toBe('casting_ballot');
+
+    // Complete ballot casting pause (1.0s)
+    c.update(1.0, 1.6);
+    expect(c.hasBallot).toBe(false);
+    expect(c.hasVoted).toBe(true);
+    expect(c.state).toBe('leaving_polling_area');
+    expect(releases).toContainEqual({ station: 'ballot_deposit', id: 'voter_01' });
+
+    // Follow exit route to off-screen destination (0, 26)
+    c.update(50, 1.6);
+    expect(c.state).toBe('departed');
+    expect(c.x).toBe(0.0);
+    expect(c.z).toBe(26.0);
+    expect(c.isMoving).toBe(false);
+  });
+
+  it('observing voters walk to observation pose and remain active in world', () => {
+    const { context } = createTestContext();
+    const c = new Civilian('voter_obs', { x: 3.5, z: -1.8, yaw: Math.PI }, {
+      timings: {
+        speedMultiplier: 1.0,
+        accreditationDuration: 0.1,
+        ballotCollectionDuration: 0.1,
+        votingDuration: 0.1,
+        castingDuration: 0.1,
+      },
+      postVoteChoice: 'observe',
+    });
+
+    c.startVoterJourney(context);
+    // Step through accreditation, ballot collection, voting, casting
+    for (let i = 0; i < 200; i++) c.update(0.05, 5.0);
+
+    expect(c.hasVoted).toBe(true);
+    expect(c.hasBallot).toBe(false);
+    expect(c.isAccredited).toBe(true);
+    // Step to observation pose (-6.5, 2.5)
+    for (let i = 0; i < 200; i++) c.update(0.05, 2.0);
+
+    expect(c.state).toBe('staying_to_observe');
+    expect(c.x).toBe(-6.5);
+    expect(c.z).toBe(2.5);
+    expect(c.yaw).toBe(testObservationPose.yaw);
+    expect(c.isMoving).toBe(false);
+
+    // Stays at observation pose over time (never departs)
+    for (let i = 0; i < 50; i++) c.update(0.1, 2.0);
+    expect(c.state).toBe('staying_to_observe');
+    expect(c.x).toBe(-6.5);
+    expect(c.z).toBe(2.5);
+  });
+
+  it('holds at waiting point if voting booth is occupied, then advances when freed', () => {
+    const { context, occupants } = createTestContext();
+    // Simulate someone occupying the voting booth
+    occupants.set('voting_booth', 'other_voter');
+
+    const c = new Civilian('voter_wait', { x: 3.5, z: -1.8, yaw: Math.PI }, {
+      timings: {
+        speedMultiplier: 1.0,
+        accreditationDuration: 0.1,
+        ballotCollectionDuration: 0.1,
+        votingDuration: 1.0,
+        castingDuration: 0.1,
+      },
+      postVoteChoice: 'leave',
+    });
+
+    c.startVoterJourney(context);
+    // Advance past accreditation and ballot collection
+    for (let i = 0; i < 50; i++) c.update(0.05, 2.0);
+    expect(c.hasBallot).toBe(true);
+    expect(c.state).toBe('walking_to_voting_area');
+
+    // Steps to holding point (5.6, -3.0) because booth is occupied
+    for (let i = 0; i < 50; i++) c.update(0.05, 2.0);
+    expect(c.x).toBe(5.6);
+    expect(c.z).toBe(-3.0);
+    expect(c.state).toBe('walking_to_voting_area');
+    expect(c.isMoving).toBe(false);
+
+    // Now booth is freed!
+    occupants.delete('voting_booth');
+    c.update(0.1, 2.0);
+    expect(c.isMoving).toBe(true);
+
+    // Walks into booth and enters private voting
+    for (let i = 0; i < 15; i++) c.update(0.05, 2.0);
+    expect(c.x).toBe(testStations.votingBooth.x);
+    expect(c.z).toBe(testStations.votingBooth.z);
+    expect(c.state).toBe('voting_privately');
+
+    // Finishes voting and walks to ballot box
+    for (let i = 0; i < 25; i++) c.update(0.05, 2.0);
+    expect(c.state).toBe('walking_to_ballot_box');
+  });
+
+  it('reset restores everything cleanly mid-journey and releases held stations', () => {
+    const { context, occupants } = createTestContext();
+    const c = new Civilian('voter_reset', { x: 3.5, z: -1.8, yaw: Math.PI }, {
+      timings: {
+        speedMultiplier: 1.0,
+        accreditationDuration: 5.0,
+        ballotCollectionDuration: 5.0,
+        votingDuration: 5.0,
+        castingDuration: 5.0,
+      },
+    });
+
+    c.startVoterJourney(context);
+    c.update(1.0, 2.0);
+    expect(occupants.get('accreditation')).toBe('voter_reset');
+
+    c.reset();
+    expect(c.state).toBe('queued');
+    expect(c.hasBallot).toBe(false);
+    expect(c.hasVoted).toBe(false);
+    expect(c.isAccredited).toBe(false);
+    expect(c.x).toBe(3.5);
+    expect(c.z).toBe(-1.8);
+    expect(occupants.has('accreditation')).toBe(false);
   });
 });

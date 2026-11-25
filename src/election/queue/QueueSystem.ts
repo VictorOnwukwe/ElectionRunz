@@ -1,5 +1,11 @@
 import { TypedEmitter } from '../../core/TypedEmitter';
-import { Civilian, type Point2, type Pose } from '../../npc/Civilian';
+import { Civilian, type Point2, type Pose, type StationName } from '../../npc/Civilian';
+import {
+  type PollingStationPoses,
+  getObservationPoses,
+  getPollingStationPoses,
+  getVoterExitRoute,
+} from '../../world/markers';
 import { PLAYER_OCCUPANT_ID, VoterQueue, type JoinResult } from './VoterQueue';
 
 /** What the rest of the game may ask about the player and the queue. */
@@ -22,6 +28,8 @@ export interface QueueSettings {
    */
   readonly driftDistance: number;
   readonly driftGraceSeconds: number;
+  /** Probability (0..1) that a voter departs instead of staying to observe (default: 0.65). */
+  readonly leaveProbability?: number;
 }
 
 /** Whether the line is moving: it holds until the player joins, and holds again while the player is served. */
@@ -63,8 +71,14 @@ export interface QueueSnapshot {
 export interface QueueSystemOptions {
   /** Slot poses, front (slot 1) first. Positions come from the world markers. */
   readonly slots: readonly Pose[];
-  /** Where a served civilian walks before leaving the scene. */
-  readonly departureRoute: readonly Point2[];
+  /** Where a served civilian walks before leaving the scene (optional fallback). */
+  readonly departureRoute?: readonly Point2[];
+  /** Station marker poses and local holding points. */
+  readonly stations?: PollingStationPoses;
+  /** Waypoints for voters exiting the polling area. */
+  readonly exitRoute?: readonly Point2[];
+  /** Positions for voters who stay to observe. */
+  readonly observationPoses?: readonly Pose[];
   readonly settings: QueueSettings;
 }
 
@@ -74,22 +88,14 @@ const FRONT_CLEARANCE = 1.0;
 /**
  * The voter queue: ordered slots, civilian occupants, the player's membership
  * and the rules that tie them together. It is a small explicit state machine
- * driven only by `update(dt, playerX, playerZ)` and a few commands, with no
- * randomness, so the same inputs always produce the same line.
+ * driven only by `update(dt, playerX, playerZ)` and a few commands.
  *
- * Rules, in one place:
- * - The line holds still until the player joins. Then, every
- *   `releaseIntervalSeconds`, once everyone has finished shuffling, the front
- *   civilian is served and walks off, and the line moves up one slot.
- * - The player joins at the back and is assigned the next slot. Their place in
- *   the order is that assignment, not where they happen to be standing, so they
- *   are free to walk around but can never get ahead of anyone.
- * - The player cannot be served until they are first in the order AND standing
- *   at the front slot AND the line has settled. The auto-release never serves
- *   the player; that is the accreditation step's job (`releaseFront()`).
- * - Walking away: see `QueueSettings.driftDistance`. Leaving costs only the
- *   place, and rejoining puts the player at the back. No other penalty.
- * - Reaching the front only raises `playerReachedFront`; it changes no act phase.
+ * It manages:
+ * 1. Queue membership, advancing, and front release.
+ * 2. Handing released civilians into their autonomous 10-step voter journey.
+ * 3. Station single-occupancy reservations (accreditation, ballot collection,
+ *    voting booth, ballot box) so civilians never crowd the same spot.
+ * 4. Post-vote split (leaving along exit route or staying to observe).
  */
 export class QueueSystem implements QueueMembership {
   readonly events = new TypedEmitter<QueueEvents>();
@@ -98,9 +104,12 @@ export class QueueSystem implements QueueMembership {
 
   private readonly queue: VoterQueue;
   private readonly slots: readonly Pose[];
-  private readonly route: readonly Point2[];
+  private readonly stationPoses: PollingStationPoses;
+  private readonly exitRoute: readonly Point2[];
+  private readonly observationPoses: readonly Pose[];
   private readonly settings: QueueSettings;
   private readonly civilianById = new Map<string, Civilian>();
+  private readonly stationOccupants = new Map<StationName, string>();
 
   private releaseTimer = 0;
   private driftTimer = 0;
@@ -118,14 +127,20 @@ export class QueueSystem implements QueueMembership {
     }
 
     this.slots = slots;
-    this.route = options.departureRoute;
+    this.stationPoses = options.stations ?? getPollingStationPoses();
+    this.exitRoute = options.exitRoute ?? getVoterExitRoute();
+    this.observationPoses = options.observationPoses ?? getObservationPoses();
     this.settings = settings;
     this.capacity = slots.length;
     this.queue = new VoterQueue(slots.length);
 
     const civilians: Civilian[] = [];
     for (let i = 0; i < settings.civilianCount; i++) {
-      const civilian = new Civilian(`civ_${String(i + 1).padStart(2, '0')}`, slots[i]!);
+      // Deterministically split post-vote choices: civ_02 stays to observe, civ_01 & civ_03 leave
+      const choice = i === 1 ? 'observe' : (i % 3 === 0 ? 'leave' : (settings.leaveProbability !== undefined && i / settings.civilianCount < settings.leaveProbability ? 'leave' : 'observe'));
+      const civilian = new Civilian(`civ_${String(i + 1).padStart(2, '0')}`, slots[i]!, {
+        postVoteChoice: choice,
+      });
       civilians.push(civilian);
       this.civilianById.set(civilian.id, civilian);
     }
@@ -176,6 +191,23 @@ export class QueueSystem implements QueueMembership {
     return i < 0 ? null : this.slotPose(i);
   }
 
+  // ---- station occupancy -------------------------------------------------
+
+  isStationAvailable(station: StationName, civilianId: string): boolean {
+    const occupant = this.stationOccupants.get(station);
+    return occupant === undefined || occupant === civilianId;
+  }
+
+  claimStation(station: StationName, civilianId: string): void {
+    this.stationOccupants.set(station, civilianId);
+  }
+
+  releaseStation(station: StationName, civilianId: string): void {
+    if (this.stationOccupants.get(station) === civilianId) {
+      this.stationOccupants.delete(station);
+    }
+  }
+
   snapshot(): QueueSnapshot {
     const slots: { slot: number; occupant: string | null }[] = [];
     for (let i = 0; i < this.capacity; i++) slots.push({ slot: i + 1, occupant: this.queue.idAt(i) });
@@ -220,9 +252,9 @@ export class QueueSystem implements QueueMembership {
   }
 
   /**
-   * Serves whoever is at the front. A civilian walks away; if it is the player
-   * they leave the line (`served`), which is how the accreditation step will
-   * hand the player on. Returns the id served, or null if the line is empty.
+   * Serves whoever is at the front. A civilian transitions into their autonomous
+   * voter journey; if it is the player they leave the line (`served`), which is how
+   * the accreditation step will hand the player on. Returns the id served, or null if empty.
    */
   releaseFront(): string | null {
     const before = this.playerSlotIndex;
@@ -235,7 +267,19 @@ export class QueueSystem implements QueueMembership {
       this.clearDrift();
       this.events.emit('playerLeft', { reason: 'served' });
     } else {
-      this.civilianById.get(id)?.leave(this.route);
+      const civilian = this.civilianById.get(id);
+      if (civilian) {
+        const obsIndex = this.civilians.indexOf(civilian) % this.observationPoses.length;
+        const observationPose = this.observationPoses[obsIndex] ?? { x: -6.5, z: 2.5, yaw: 0 };
+        civilian.startVoterJourney({
+          stations: this.stationPoses,
+          exitRoute: this.exitRoute,
+          observationPose,
+          isStationAvailable: (st, cid) => this.isStationAvailable(st, cid),
+          claimStation: (st, cid) => this.claimStation(st, cid),
+          releaseStation: (st, cid) => this.releaseStation(st, cid),
+        });
+      }
       this.events.emit('civilianReleased', { id });
     }
     this.retarget();
@@ -258,10 +302,11 @@ export class QueueSystem implements QueueMembership {
 
   /**
    * Back to the moment the line first formed: civilians in their original
-   * slots and order (whatever they were doing), the player out of the line,
-   * and every timer and flag cleared.
+   * slots and order (whatever stage they were in), all station occupancies cleared,
+   * the player out of the line, and every timer and flag reset.
    */
   reset(): void {
+    this.stationOccupants.clear();
     for (const civilian of this.civilians) civilian.reset();
     this.queue.seed(this.civilians.map((c) => c.id));
     this.releaseTimer = 0;
@@ -272,6 +317,7 @@ export class QueueSystem implements QueueMembership {
   }
 
   dispose(): void {
+    this.stationOccupants.clear();
     this.events.clear();
   }
 
@@ -299,8 +345,11 @@ export class QueueSystem implements QueueMembership {
       return;
     }
     this.releaseTimer += dt;
-    // Never start a new shuffle while the last one is still under way.
-    if (this.releaseTimer >= this.settings.releaseIntervalSeconds && !this.civilians.some((c) => c.isSettling)) {
+    // Advance only when interval elapsed and nobody is shuffling
+    if (
+      this.releaseTimer >= this.settings.releaseIntervalSeconds &&
+      !this.civilians.some((c) => c.isSettling)
+    ) {
       this.releaseFront();
     }
   }
@@ -313,14 +362,26 @@ export class QueueSystem implements QueueMembership {
   }
 
   /**
-   * The player has "reached the front" only when all of these hold at once, so
-   * reaching it mid-shuffle just waits for the line to settle instead of firing early.
+   * The player has "reached the front" only when all of these hold at once:
+   * 1. Player is in slot 1
+   * 2. Line has settled
+   * 3. Previous civilian has cleared the front slot clearance distance
+   * 4. Player is within arriveRadius
    */
   private updateFrontArrival(px: number, pz: number): void {
     if (this.atFront || this.playerSlotIndex !== 0) return;
     if (this.civilians.some((c) => c.isSettling)) return;
     const front = this.slotPose(0);
-    if (this.civilians.some((c) => c.state === 'leaving' && Math.hypot(c.x - front.x, c.z - front.z) < FRONT_CLEARANCE)) return;
+    if (
+      this.civilians.some(
+        (c) =>
+          c.state !== 'queued' &&
+          c.state !== 'moving_forward' &&
+          Math.hypot(c.x - front.x, c.z - front.z) < FRONT_CLEARANCE,
+      )
+    ) {
+      return;
+    }
     if (Math.hypot(px - front.x, pz - front.z) > this.settings.arriveRadius) return;
 
     this.atFront = true;

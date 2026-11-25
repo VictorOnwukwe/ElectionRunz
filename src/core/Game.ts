@@ -17,8 +17,11 @@ import { InteractionSystem } from '../interaction/InteractionSystem';
 import {
   getMarker,
   getMarkerRadius,
+  getObservationPoses,
+  getPollingStationPoses,
   getQueueDepartureRoute,
   getQueueSlotPoses,
+  getVoterExitRoute,
   isWithinMarker,
   type GameplayMarker,
 } from '../world/markers';
@@ -138,6 +141,9 @@ export class Game {
     this.queue = new QueueSystem({
       slots: getQueueSlotPoses(),
       departureRoute: getQueueDepartureRoute(),
+      stations: getPollingStationPoses(),
+      exitRoute: getVoterExitRoute(),
+      observationPoses: getObservationPoses(),
       settings: this.config.queue,
     });
     this.queueView = new QueueView(this.queue);
@@ -474,6 +480,11 @@ export class Game {
     const you = q.playerSlot > 0 ? `you #${q.playerSlot}` : 'you -';
     const next = q.nextReleaseIn === null ? '' : ` next ${q.nextReleaseIn.toFixed(1)}s`;
     const drift = q.driftSeconds > 0 ? ` drift ${q.driftSeconds.toFixed(1)}s` : '';
-    return `queue ${q.flow} ${you}${next}${drift}`;
+    const active = this.queue.civilians
+      .filter((c) => c.state !== 'queued' && c.state !== 'departed')
+      .map((c) => `${c.id}:${c.state}`)
+      .join(' ');
+    const voters = active.length > 0 ? `\nvoters ${active}` : '';
+    return `queue ${q.flow} ${you}${next}${drift}${voters}`;
   }
 }

@@ -16,6 +16,7 @@ interface Figure {
   readonly civilian: Civilian;
   readonly root: THREE.Group;
   readonly body: THREE.Group;
+  readonly ballotMesh: THREE.Mesh;
   readonly phase: number;
   /** Fixed sideways offset (metres) so the line is not perfectly ruler-straight. */
   readonly lateral: number;
@@ -42,7 +43,9 @@ export class QueueView {
     const torsoGeo = new THREE.BoxGeometry(0.5, 0.6, 0.28);
     const legGeo = new THREE.BoxGeometry(0.2, 0.8, 0.22);
     const headGeo = new THREE.SphereGeometry(0.16, 12, 10);
-    this.disposables.push(torsoGeo, legGeo, headGeo);
+    const ballotGeo = new THREE.BoxGeometry(0.12, 0.16, 0.005);
+    const ballotMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.4 });
+    this.disposables.push(torsoGeo, legGeo, headGeo, ballotGeo, ballotMat);
 
     queue.civilians.forEach((civilian, index) => {
       const shirt = new THREE.MeshStandardMaterial({ color: SHIRTS[index % SHIRTS.length], roughness: 0.7 });
@@ -57,8 +60,14 @@ export class QueueView {
       legs.position.y = 0.4;
       const head = new THREE.Mesh(headGeo, skin);
       head.position.y = 1.72;
-      for (const m of [torso, legs, head]) m.castShadow = true;
-      body.add(torso, legs, head);
+
+      const ballot = new THREE.Mesh(ballotGeo, ballotMat);
+      ballot.position.set(0.18, 1.05, 0.18);
+      ballot.rotation.set(0.2, 0, -0.15);
+      ballot.visible = false;
+
+      for (const m of [torso, legs, head, ballot]) m.castShadow = true;
+      body.add(torso, legs, head, ballot);
 
       const root = new THREE.Group();
       root.name = `Civilian_${civilian.id}`;
@@ -69,6 +78,7 @@ export class QueueView {
         civilian,
         root,
         body,
+        ballotMesh: ballot,
         phase: hash01(index + 1) * Math.PI * 2,
         lateral: (hash01(index + 11) - 0.5) * 0.16,
         swayAmount: 0.025 + hash01(index + 21) * 0.03,
@@ -110,6 +120,7 @@ export class QueueView {
     for (const f of this.figures) {
       const c = f.civilian;
       f.root.visible = c.state !== 'departed';
+      f.ballotMesh.visible = c.hasBallot;
       f.root.position.set(c.x + (c.state === 'queued' ? f.lateral : 0), 0, c.z);
       if (c.isMoving) {
         // Walking: a quick little bob.
