@@ -5,6 +5,9 @@ import { KeyboardInputSource } from '../input/KeyboardInputSource';
 import { AssetLoader } from '../assets/AssetLoader';
 import { ActStateMachine } from '../election/ActStateMachine';
 import { DevScene } from '../world/DevScene';
+import { LocalizationService } from './i18n/LocalizationService';
+import { SettingsStore } from './settings/SettingsStore';
+import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
 import { config, type GameConfig } from './config';
 import { GameLoop, type FrameInfo } from './GameLoop';
 import { Renderer } from './Renderer';
@@ -15,6 +18,8 @@ export interface GameOptions {
   /** Element for HTML HUD/overlays. */
   hud: HTMLElement;
   config?: GameConfig;
+  settings?: SettingsStore;
+  i18n?: LocalizationService;
 }
 
 /**
@@ -30,10 +35,13 @@ export class Game {
   readonly assets: AssetLoader;
   /** Where the player is in the election (act + phase). State only; no rendering. */
   readonly progress: ActStateMachine;
+  readonly settings: SettingsStore;
+  readonly i18n: LocalizationService;
 
   private world: DevScene;
   private readonly loop: GameLoop;
   private readonly debug: DebugOverlay | null;
+  private readonly languageScreen: LanguageSelectionScreen | null;
   private readonly resizeObserver: ResizeObserver;
   private disposed = false;
   /** True between start() and stop(); visibility pauses don't change it. */
@@ -48,12 +56,50 @@ export class Game {
     this.input.addSource(new KeyboardInputSource());
     this.assets = new AssetLoader();
     this.progress = new ActStateMachine({ strict: this.config.debug.strictState });
+    this.settings = options.settings ?? new SettingsStore();
+    this.i18n = options.i18n ?? new LocalizationService(this.settings.getLanguage());
+
+    // Keep i18n synchronized with settings store changes
+    this.settings.events.on('languageChanged', ({ language }) => {
+      this.i18n.setLanguage(language);
+    });
+
     this.world = new DevScene(this.config);
 
     this.debug =
       this.config.debug.enabled && this.config.debug.showFps
         ? new DebugOverlay(options.hud, this.input, () => this.debugInfo())
         : null;
+
+    // Language selection overlay for Act 1 setup phase
+    this.languageScreen = new LanguageSelectionScreen({
+      parent: options.hud,
+      settings: this.settings,
+      i18n: this.i18n,
+      onConfirm: (_lang) => {
+        this.languageScreen?.hide();
+        if (this.progress.is('act1_vote', 'setup')) {
+          this.progress.transitionToPhase('arrival');
+        }
+      },
+    });
+
+    // React to phase changes and reset
+    this.progress.events.on('phaseChanged', ({ to }) => {
+      if (to === 'setup') {
+        this.languageScreen?.show();
+      } else {
+        this.languageScreen?.hide();
+      }
+    });
+
+    this.progress.events.on('reset', ({ to }) => {
+      if (to.act === 'act1_vote' && to.phase === 'setup') {
+        this.languageScreen?.show();
+      } else {
+        this.languageScreen?.hide();
+      }
+    });
 
     this.loop = new GameLoop(
       { update: (f) => this.update(f), render: (f) => this.render(f) },
@@ -92,6 +138,9 @@ export class Game {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.languageScreen?.dispose();
+    this.settings.dispose();
+    this.i18n.dispose();
     this.debug?.dispose();
     this.input.dispose();
     this.progress.dispose();
@@ -131,6 +180,6 @@ export class Game {
     const r = this.renderer.three.info.render;
     const c = this.renderer.canvas;
     const { act, phase } = this.progress.state;
-    return `${act} / ${phase ?? '-'}\ndraws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`;
+    return `${act} / ${phase ?? '-'} [${this.i18n.language}]\ndraws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`;
   }
 }

@@ -1,3 +1,5 @@
+@import './language-screen.css';
+
 /* Baseline layout: one full-viewport game area, canvas behind, HUD on top. */
 
 *,
