@@ -17,6 +17,7 @@ export const config = {
   debug: {
     enabled: flag('debug', isDev),
     showFps: flag('fps', isDev),
+    showMarkers: flag('markers', isDev),
     /** Invalid act/phase transitions throw instead of being ignored. On in dev. */
     strictState: flag('strict', isDev),
   },
@@ -35,9 +36,9 @@ export const config = {
     fov: 60,
     near: 0.1,
     far: 500,
-    /** Initial dev-view position and look-at target (world units ≈ metres). */
-    position: { x: 6, y: 5, z: 9 },
-    lookAt: { x: 0, y: 0.75, z: 0 },
+    /** Approach view looking from the roadside into the school gate. */
+    position: { x: 0, y: 5.2, z: 27.5 },
+    lookAt: { x: 0, y: 1.5, z: 12.0 },
   },
 
   loop: {

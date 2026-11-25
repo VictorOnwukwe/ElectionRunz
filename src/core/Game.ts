@@ -157,6 +157,10 @@ export class Game {
     return this.world.player;
   }
 
+  get worldScene(): DevScene {
+    return this.world;
+  }
+
   start(): void {
     if (this.disposed) return;
     this.wantsRunning = true;

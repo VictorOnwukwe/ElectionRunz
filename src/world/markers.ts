@@ -1,0 +1,278 @@
+/**
+ * Data-driven gameplay markers for Act 1 Polling Unit 01 (PU-01).
+ * Completely decoupled from Three.js scene hierarchy and mesh names.
+ */
+
+export type MarkerType =
+  | 'player_spawn'
+  | 'queue_start'
+  | 'queue_end'
+  | 'queue_slot'
+  | 'accreditation'
+  | 'ballot_collection'
+  | 'voting_booth'
+  | 'ballot_deposit'
+  | 'official'
+  | 'civilian_spawn'
+  | 'security'
+  | 'incident_entry'
+  | 'flee_point';
+
+export interface MarkerPosition {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface MarkerRotation {
+  /** Y-axis rotation in radians (facing direction) */
+  readonly yaw: number;
+}
+
+export interface GameplayMarker {
+  readonly id: string;
+  readonly type: MarkerType;
+  readonly label: string;
+  readonly position: MarkerPosition;
+  readonly rotation?: MarkerRotation;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Authoritative marker definitions for PU-01 (Community Primary School).
+ * Dimensions and coordinates in meters (Three.js world units).
+ * Coordinate system:
+ * - South (+Z): Roadside approach and main gate entrance
+ * - North (-Z): Primary school building mass and shaded polling canopy
+ * - East (+X): Polling canopy, voter queue, booth, and ballot box
+ * - West (-X): Open compound forecourt, shade trees, and bystander area
+ */
+export const PU01_MARKERS: readonly GameplayMarker[] = [
+  // 1. Player Spawn (Roadside approach outside the school gate)
+  {
+    id: 'player_spawn',
+    type: 'player_spawn',
+    label: 'Player Spawn (Roadside)',
+    position: { x: 0, y: 0, z: 21 },
+    rotation: { yaw: Math.PI }, // Facing North towards gate
+  },
+
+  // 2. Queue Markers (Voter line leading towards official accreditation table)
+  {
+    id: 'queue_start',
+    type: 'queue_start',
+    label: 'Queue Start (Line Tail)',
+    position: { x: 3.5, y: 0, z: 5.5 },
+    rotation: { yaw: Math.PI },
+  },
+  {
+    id: 'queue_slot_6',
+    type: 'queue_slot',
+    label: 'Queue Slot 6',
+    position: { x: 3.5, y: 0, z: 4.2 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 6 },
+  },
+  {
+    id: 'queue_slot_5',
+    type: 'queue_slot',
+    label: 'Queue Slot 5',
+    position: { x: 3.5, y: 0, z: 3.0 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 5 },
+  },
+  {
+    id: 'queue_slot_4',
+    type: 'queue_slot',
+    label: 'Queue Slot 4',
+    position: { x: 3.5, y: 0, z: 1.8 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 4 },
+  },
+  {
+    id: 'queue_slot_3',
+    type: 'queue_slot',
+    label: 'Queue Slot 3',
+    position: { x: 3.5, y: 0, z: 0.6 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 3 },
+  },
+  {
+    id: 'queue_slot_2',
+    type: 'queue_slot',
+    label: 'Queue Slot 2',
+    position: { x: 3.5, y: 0, z: -0.6 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 2 },
+  },
+  {
+    id: 'queue_slot_1',
+    type: 'queue_slot',
+    label: 'Queue Slot 1 (Head of Line)',
+    position: { x: 3.5, y: 0, z: -1.8 },
+    rotation: { yaw: Math.PI },
+    metadata: { slotIndex: 1 },
+  },
+  {
+    id: 'queue_end',
+    type: 'queue_end',
+    label: 'Queue End (Next for Accreditation)',
+    position: { x: 3.5, y: 0, z: -1.8 },
+    rotation: { yaw: Math.PI },
+  },
+
+  // 3. Official Stations (Under the Green Polling Canopy)
+  {
+    id: 'official_presiding_officer',
+    type: 'official',
+    label: 'Presiding Officer (PO)',
+    position: { x: 2.5, y: 0, z: -5.0 },
+    rotation: { yaw: 0 }, // Facing South towards voters
+    metadata: { role: 'PO' },
+  },
+  {
+    id: 'official_apo_accreditation',
+    type: 'official',
+    label: 'APO 1 (Accreditation / BVAS)',
+    position: { x: 3.5, y: 0, z: -5.0 },
+    rotation: { yaw: 0 },
+    metadata: { role: 'APO1_BVAS' },
+  },
+  {
+    id: 'official_apo_ballot',
+    type: 'official',
+    label: 'APO 2 (Ballot Paper Issuance)',
+    position: { x: 4.5, y: 0, z: -5.0 },
+    rotation: { yaw: 0 },
+    metadata: { role: 'APO2_BALLOT' },
+  },
+
+  // 4. Interaction Points
+  {
+    id: 'accreditation_point',
+    type: 'accreditation',
+    label: 'Accreditation Point (BVAS Station)',
+    position: { x: 3.5, y: 0, z: -3.0 },
+    rotation: { yaw: Math.PI },
+  },
+  {
+    id: 'ballot_collection_point',
+    type: 'ballot_collection',
+    label: 'Ballot Collection Point',
+    position: { x: 4.5, y: 0, z: -3.0 },
+    rotation: { yaw: Math.PI },
+  },
+  {
+    id: 'voting_booth_point',
+    type: 'voting_booth',
+    label: 'Private Voting Booth',
+    position: { x: 6.8, y: 0, z: -2.8 },
+    rotation: { yaw: Math.PI },
+  },
+  {
+    id: 'ballot_deposit_point',
+    type: 'ballot_deposit',
+    label: 'Ballot Box Deposit Point',
+    position: { x: 5.2, y: 0, z: -0.2 },
+    rotation: { yaw: Math.PI },
+  },
+
+  // 5. Security Personnel Positions
+  {
+    id: 'security_gate_officer',
+    type: 'security',
+    label: 'Police Officer (School Gate)',
+    position: { x: -2.8, y: 0, z: 13.8 },
+    rotation: { yaw: Math.PI * 0.25 },
+    metadata: { agency: 'Police' },
+  },
+  {
+    id: 'security_canopy_officer',
+    type: 'security',
+    label: 'Civil Defence Officer (Canopy Perimeter)',
+    position: { x: 0.8, y: 0, z: -3.5 },
+    rotation: { yaw: -Math.PI * 0.25 },
+    metadata: { agency: 'NSCDC' },
+  },
+
+  // 6. Civilian Spawn & Waiting Positions
+  {
+    id: 'civilian_tree_shade_1',
+    type: 'civilian_spawn',
+    label: 'Civilian Waiting (Under Shade Tree)',
+    position: { x: -6.5, y: 0, z: 2.5 },
+  },
+  {
+    id: 'civilian_tree_shade_2',
+    type: 'civilian_spawn',
+    label: 'Civilian Waiting (Tree Bench)',
+    position: { x: -6.8, y: 0, z: 0.8 },
+  },
+  {
+    id: 'civilian_courtyard_bystander_1',
+    type: 'civilian_spawn',
+    label: 'Courtyard Bystander',
+    position: { x: -3.5, y: 0, z: 7.0 },
+  },
+  {
+    id: 'civilian_veranda_observer',
+    type: 'civilian_spawn',
+    label: 'School Veranda Observer',
+    position: { x: -5.0, y: 0, z: -11.0 },
+  },
+
+  // 7. Future Incident Entry Points
+  {
+    id: 'incident_entry_main_gate',
+    type: 'incident_entry',
+    label: 'Incident Entry (Main Gate Road)',
+    position: { x: 0, y: 0, z: 18.0 },
+    rotation: { yaw: Math.PI },
+  },
+  {
+    id: 'incident_entry_east_wall_breach',
+    type: 'incident_entry',
+    label: 'Incident Entry (East Wall Breach)',
+    position: { x: 19.0, y: 0, z: 1.0 },
+    rotation: { yaw: -Math.PI * 0.5 },
+  },
+
+  // 8. Future Flee / Evacuation Points
+  {
+    id: 'flee_point_main_gate',
+    type: 'flee_point',
+    label: 'Evacuation Exit (Main Gate to Road)',
+    position: { x: 0, y: 0, z: 24.0 },
+  },
+  {
+    id: 'flee_point_school_rear_west',
+    type: 'flee_point',
+    label: 'Evacuation Exit (Behind Classrooms West)',
+    position: { x: -16.0, y: 0, z: -19.0 },
+  },
+  {
+    id: 'flee_point_school_rear_east',
+    type: 'flee_point',
+    label: 'Evacuation Exit (Behind Classrooms East)',
+    position: { x: 14.0, y: 0, z: -19.0 },
+  },
+];
+
+/**
+ * Marker registry lookup helpers.
+ */
+export function getMarker(id: string): GameplayMarker | undefined {
+  return PU01_MARKERS.find((m) => m.id === id);
+}
+
+export function getMarkersByType(type: MarkerType): readonly GameplayMarker[] {
+  return PU01_MARKERS.filter((m) => m.type === type);
+}
+
+export function getQueueSlots(): readonly GameplayMarker[] {
+  return PU01_MARKERS.filter((m) => m.type === 'queue_slot').sort((a, b) => {
+    const idxA = (a.metadata?.slotIndex as number) ?? 0;
+    const idxB = (b.metadata?.slotIndex as number) ?? 0;
+    return idxA - idxB;
+  });
+}
