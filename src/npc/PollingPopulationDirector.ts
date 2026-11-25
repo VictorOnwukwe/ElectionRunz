@@ -8,9 +8,12 @@ import {
 } from './Civilian';
 import {
   type PollingStationPoses,
+  getArrivalOutsidePoints,
+  getEntranceRouteTo,
   getObservationPoses,
   getPollingStationPoses,
   getVoterExitRoute,
+  getVoterObservationRoute,
 } from '../world/markers';
 
 export interface PollingPopulationDirectorConfig {
@@ -18,6 +21,8 @@ export interface PollingPopulationDirectorConfig {
   readonly minActiveVoters: number;
   readonly maxActiveVoters: number;
   readonly arrivalIntervalSeconds: readonly [number, number];
+  readonly longPauseProbability?: number;
+  readonly longPauseSeconds?: readonly [number, number];
   readonly arrivalBurstProbability: number;
   readonly maxQueueSize: number;
   readonly maxTotalCivilians: number;
@@ -47,6 +52,12 @@ export interface PopulationSnapshot {
   readonly socialGroupsCount: number;
   readonly isPaused: boolean;
   readonly maxTotalCivilians: number;
+  /** Voters walking in who have not yet been given a queue slot. */
+  readonly pendingArrivals: number;
+  /** Seconds since the last arrival. */
+  readonly arrivalTimerSeconds: number;
+  /** Seconds between the last arrival and the next one (including any queue-based slowing). */
+  readonly nextArrivalSeconds: number;
 }
 
 export interface PollingPopulationDirectorOptions {
@@ -66,27 +77,28 @@ export interface PopulationDirectorEvents {
   changed: Record<string, never>;
 }
 
-const DEFAULT_ARRIVAL_POINTS: readonly Pose[] = [
-  { x: 0.0, z: 22.0, yaw: Math.PI }, // Roadside gate
-  { x: 8.0, z: 22.0, yaw: Math.PI }, // Roadside east
-  { x: -8.0, z: 22.0, yaw: Math.PI }, // Roadside west
-];
+/** Road-side spawn points: the `arrivalOutside` route markers. */
+const DEFAULT_ARRIVAL_POINTS: readonly Pose[] = getArrivalOutsidePoints();
 
-const SOCIAL_ANCHORS: readonly Point2[] = [
+/** Closest an arrival may spawn to another person. */
+const SPAWN_CLEARANCE = 1.6;
+
+export const SOCIAL_ANCHORS: readonly Point2[] = [
   { x: -6.5, z: 2.2 }, // Under shade tree
   { x: -3.5, z: 7.0 }, // Courtyard bystander area
   { x: 9.0, z: 4.5 }, // East perimeter
   { x: -5.0, z: -10.5 }, // School veranda
 ];
 
-const LOITER_SPOTS: readonly Pose[] = [
+export const LOITER_SPOTS: readonly Pose[] = [
   { x: -6.8, z: 0.8, yaw: Math.PI * 0.3 }, // Tree bench
   { x: -3.5, z: 6.0, yaw: Math.PI * 0.1 }, // Courtyard edge
   { x: 8.5, z: 6.5, yaw: -Math.PI * 0.3 }, // East boundary wall
   { x: -5.0, z: -11.0, yaw: -Math.PI * 0.1 }, // School veranda
 ];
 
-const QUEUE_APPROACH_POINT: Point2 = { x: 3.5, z: 5.5 };
+/** Distance from the queue approach point within which an arriving voter counts as having arrived. */
+const APPROACH_RADIUS = 1.3;
 
 /**
  * Manages autonomous, player-independent population flow at the polling unit.
@@ -107,6 +119,8 @@ export class PollingPopulationDirector {
   private arrivalTimer = 0;
   private nextArrivalInterval = 5;
   private idCounter = 10;
+  /** True when the next arrival was scheduled as the second of a close pair. */
+  private burstScheduled = false;
   private paused = false;
 
   constructor(options: PollingPopulationDirectorOptions) {
@@ -179,6 +193,9 @@ export class PollingPopulationDirector {
       socialGroupsCount: this.socialGroups.length,
       isPaused: this.paused,
       maxTotalCivilians: this.config.maxTotalCivilians,
+      pendingArrivals: this.pendingArrivals,
+      arrivalTimerSeconds: this.arrivalTimer,
+      nextArrivalSeconds: this.nextArrivalInterval,
     };
   }
 
@@ -191,9 +208,13 @@ export class PollingPopulationDirector {
     this.socialGroups.length = 0;
     this._civilians.length = 0;
 
-    // 1. Queue occupants (civ_01, civ_02, civ_03)
-    const queueSlotsCount = Math.min(3, this.config.maxQueueSize - 1);
-    for (let i = 0; i < queueSlotsCount; i++) {
+    // 1. Queue occupants. The queue owns the opening line (civ_01..N): use those very objects, so there is
+    // one civilian per id and the one on screen is the one being simulated. Only if the queue starts
+    // empty does the director create and enqueue its own.
+    const wanted = Math.min(3, this.config.maxQueueSize - 1);
+    const standing = [...this.queue.initialCivilians];
+    for (const civ of standing) this._civilians.push(civ);
+    for (let i = standing.length; i < wanted; i++) {
       const slotPose = this.queue.slotPose(i);
       const civ = new Civilian(`civ_${String(i + 1).padStart(2, '0')}`, slotPose, {
         initialState: 'queued',
@@ -201,6 +222,7 @@ export class PollingPopulationDirector {
       });
       this._civilians.push(civ);
       this.queue.registerCivilian(civ);
+      this.queue.joinCivilian(civ);
     }
 
     // 2. Civilian currently at accreditation station
@@ -209,7 +231,7 @@ export class PollingPopulationDirector {
       postVoteChoice: this.pickPostVoteChoice(),
     });
     accCivilian.stateTimer = 1.5;
-    accCivilian.startVoterJourney(this.createJourneyContext(accCivilian));
+    accCivilian.attachJourney(this.createJourneyContext(accCivilian));
     this.queue.claimStation('accreditation', accCivilian.id);
     this._civilians.push(accCivilian);
     this.queue.registerCivilian(accCivilian);
@@ -222,7 +244,7 @@ export class PollingPopulationDirector {
     boothCivilian.hasBallot = true;
     boothCivilian.isAccredited = true;
     boothCivilian.stateTimer = 2.0;
-    boothCivilian.startVoterJourney(this.createJourneyContext(boothCivilian));
+    boothCivilian.attachJourney(this.createJourneyContext(boothCivilian));
     this.queue.claimStation('voting_booth', boothCivilian.id);
     this._civilians.push(boothCivilian);
     this.queue.registerCivilian(boothCivilian);
@@ -291,7 +313,16 @@ export class PollingPopulationDirector {
 
   /** Full reset back to initial distribution and clear dynamic state. */
   reset(): void {
+    // The line and the opening civilians belong to the queue: put them back first (idempotent), then
+    // drop everyone this director added, so repeated resets never leave ghosts that are registered
+    // but not on screen, or on screen but no longer simulated.
+    this.queue.reset();
+    const opening = new Set(this.queue.initialCivilians.map((c) => c.id));
+    for (const c of this._civilians) {
+      if (!opening.has(c.id)) this.queue.unregisterCivilian(c.id);
+    }
     this.arrivalTimer = 0;
+    this.burstScheduled = false;
     this.nextArrivalInterval = this.randomRange(
       this.config.arrivalIntervalSeconds[0],
       this.config.arrivalIntervalSeconds[1],
@@ -313,32 +344,79 @@ export class PollingPopulationDirector {
     return this._civilians.filter((c) => c.state !== 'departed').length;
   }
 
+  /** Voters walking in (or waiting at the approach) who have not been given a queue slot yet. */
+  private get pendingArrivals(): number {
+    let n = 0;
+    for (const c of this._civilians) {
+      if (c.state === 'arriving' && this.queue.reservedSlotOf(c.id) < 0) n++;
+    }
+    return n;
+  }
+
+  /** The line holds one place back for the player until the player has joined. */
+  private get joinLimit(): number {
+    return this.queue.isPlayerQueued ? this.queue.capacity : this.queue.capacity - 1;
+  }
+
+  /**
+   * Arrival pacing. One voter at a time, with irregular gaps:
+   * - a normal gap is drawn from `arrivalIntervalSeconds`;
+   * - sometimes a long lull (`longPauseSeconds`);
+   * - occasionally a second voter follows a few seconds after the first;
+   * - the longer the line (counting voters already walking in), the longer the gap;
+   * - when the line is full, arrivals stop, and the clock restarts once there is room.
+   */
   private updateArrivals(dt: number): void {
     if (this.activeCount >= this.config.maxTotalCivilians) return;
 
-    this.arrivalTimer += dt;
-    if (this.arrivalTimer >= this.nextArrivalInterval) {
+    const load = this.queue.length + this.pendingArrivals;
+    if (load >= this.joinLimit) {
       this.arrivalTimer = 0;
-      this.nextArrivalInterval = this.randomRange(
-        this.config.arrivalIntervalSeconds[0],
-        this.config.arrivalIntervalSeconds[1],
-      );
-
-      this.spawnArrivingCivilian();
-
-      // Burst arrival chance (e.g. 2 friends arriving together)
-      if (
-        Math.random() < this.config.arrivalBurstProbability &&
-        this.activeCount < this.config.maxTotalCivilians
-      ) {
-        this.spawnArrivingCivilian();
-      }
+      return;
     }
+
+    this.arrivalTimer += dt;
+    if (this.arrivalTimer < this.nextArrivalInterval) return;
+
+    // Don't drop someone on top of another person at the road.
+    if (!this.spawnArrivingCivilian()) return;
+    this.arrivalTimer = 0;
+
+    if (this.burstScheduled) {
+      // That was the second of a pair: back to a normal gap.
+      this.burstScheduled = false;
+    } else if (load < 4 && Math.random() < this.config.arrivalBurstProbability) {
+      this.burstScheduled = true;
+      this.nextArrivalInterval = this.randomRange(3.5, 7);
+      return;
+    }
+
+    let interval = this.randomRange(this.config.arrivalIntervalSeconds[0], this.config.arrivalIntervalSeconds[1]);
+    const longPauseProb = this.config.longPauseProbability ?? 0.25;
+    if (this.config.longPauseSeconds && Math.random() < longPauseProb) {
+      interval = this.randomRange(this.config.longPauseSeconds[0], this.config.longPauseSeconds[1]);
+    }
+    // Slow further as the line builds: nothing extra up to 3 in line, +25% for each one beyond.
+    interval *= 1 + 0.25 * Math.max(0, load + 1 - 3);
+    this.nextArrivalInterval = interval;
   }
 
-  private spawnArrivingCivilian(directToQueue = false): Civilian {
+  /** The road-side spawn point with room around it, preferring the round-robin choice. Null if all are crowded. */
+  private pickSpawnPoint(): Pose | null {
+    for (let k = 0; k < DEFAULT_ARRIVAL_POINTS.length; k++) {
+      const p = DEFAULT_ARRIVAL_POINTS[(this.idCounter + 1 + k) % DEFAULT_ARRIVAL_POINTS.length]!;
+      const crowded = this._civilians.some(
+        (c) => c.state !== 'departed' && Math.hypot(c.x - p.x, c.z - p.z) < SPAWN_CLEARANCE,
+      );
+      if (!crowded && !this.queue.playerNear(p.x, p.z, SPAWN_CLEARANCE)) return p;
+    }
+    return null;
+  }
+
+  private spawnArrivingCivilian(directToQueue = false): Civilian | null {
+    const spawnPoint = this.pickSpawnPoint();
+    if (!spawnPoint) return null;
     const id = `civ_${++this.idCounter}`;
-    const spawnPoint = DEFAULT_ARRIVAL_POINTS[this.idCounter % DEFAULT_ARRIVAL_POINTS.length]!;
 
     const civ = new Civilian(id, spawnPoint, {
       initialState: 'arriving',
@@ -347,15 +425,18 @@ export class PollingPopulationDirector {
 
     const preVotePauseProb = this.config.preVotePauseProbability ?? 0.15;
     const shouldPause = !directToQueue && Math.random() < preVotePauseProb;
+    const approach = this.queue.approachPoint();
 
     if (shouldPause) {
-      // Walks to an outer loiter spot before voting
+      // Walks to an outer loiter spot before voting via gate route
       const loiter = LOITER_SPOTS[this.idCounter % LOITER_SPOTS.length]!;
-      civ.walkTo(loiter, 'loitering');
+      const route = getEntranceRouteTo(spawnPoint, loiter);
+      civ.walkTo(loiter, 'loitering', route);
       civ.stateTimer = this.randomRange(12, 22);
     } else {
-      // Walks towards queue entrance
-      civ.walkTo({ ...QUEUE_APPROACH_POINT, yaw: Math.PI }, 'arriving');
+      // Walks, via the gate, to the queue approach behind the last slot; a slot is given on arrival there.
+      const route = getEntranceRouteTo(spawnPoint, approach);
+      civ.walkTo({ ...approach, yaw: Math.PI }, 'arriving', route);
     }
 
     this._civilians.push(civ);
@@ -366,27 +447,33 @@ export class PollingPopulationDirector {
   }
 
   private updateCiviliansFlow(_dt: number): void {
+    const approach = this.queue.approachPoint();
     for (const civ of this._civilians) {
       if (civ.state === 'arriving') {
-        // Check if arrived near queue entrance
-        const distToQueue = Math.hypot(civ.x - QUEUE_APPROACH_POINT.x, civ.z - QUEUE_APPROACH_POINT.z);
-        if (distToQueue <= 1.4 && !civ.isMoving) {
-          if (this.queue.canJoinCivilian()) {
+        if (this.queue.reservedSlotOf(civ.id) >= 0) continue;
+        // Arrived at the approach: either standing there, or held up by the voter in front of them.
+        const near = Math.hypot(civ.x - approach.x, civ.z - approach.z) <= APPROACH_RADIUS;
+        if (near && (!civ.isMoving || civ.blockedBy !== null)) {
+          // Only the voter nearest the line may enter. Let the previous entrant
+          // clear the approach before the next reservation is made.
+          const tailId = this.queue.order.at(-1);
+          const tail = tailId && this.queue.getCivilian(tailId);
+          if (tail && tail.z > civ.z - tail.radius - civ.radius) continue;
+          if (this._civilians.some(other => other.state === 'arriving' && other.z < civ.z &&
+            Math.hypot(other.x - approach.x, other.z - approach.z) <= APPROACH_RADIUS)) continue;
+          if (this.queue.length < this.joinLimit && this.queue.canJoinCivilian()) {
+            // Given the next free slot behind the current last occupant (the player counts as one).
             this.queue.joinCivilian(civ);
             this.events.emit('civilianQueued', { id: civ.id });
           } else {
-            // Queue full: loiter briefly near entrance
-            civ.walkTo(
-              { x: QUEUE_APPROACH_POINT.x + 1.2, z: QUEUE_APPROACH_POINT.z + 1.0, yaw: Math.PI },
-              'loitering',
-            );
-            civ.stateTimer = 6;
+            // No room yet: wait where they are. Slots are never shared or skipped.
+            civ.stopMoving();
           }
         }
       } else if (civ.state === 'loitering') {
         // If loitering pre-vote civilian's pause timer expired, head to queue
         if (!civ.hasVoted && civ.stateTimer <= 0 && !civ.isMoving) {
-          civ.walkTo({ ...QUEUE_APPROACH_POINT, yaw: Math.PI }, 'arriving');
+          civ.walkTo({ ...approach, yaw: Math.PI }, 'arriving');
         } else if (civ.hasVoted && civ.stateTimer <= 0 && !civ.isMoving) {
           // Post-vote loiterer ready to depart
           civ.walkTo(
@@ -444,7 +531,7 @@ export class PollingPopulationDirector {
     for (const member of group.members) {
       if (!member.hasVoted) {
         // Intending voter heads to the queue
-        member.walkTo({ ...QUEUE_APPROACH_POINT, yaw: Math.PI }, 'arriving');
+        member.walkTo({ ...this.queue.approachPoint(), yaw: Math.PI }, 'arriving');
       } else {
         // Post-vote member departs or observes
         if (Math.random() < 0.65) {
@@ -480,11 +567,13 @@ export class PollingPopulationDirector {
       ? this._civilians.indexOf(civilian) % this.observationPoses.length
       : 0;
     const observationPose = this.observationPoses[obsIndex] ?? { x: -6.5, z: 2.5, yaw: 0 };
+    const observationRoute = getVoterObservationRoute(observationPose);
 
     return {
       stations: this.stations,
       exitRoute: this.exitRoute,
       observationPose,
+      observationRoute,
       isStationAvailable: (st: any, cid: string) => this.queue.isStationAvailable(st, cid),
       claimStation: (st: any, cid: string) => this.queue.claimStation(st, cid),
       releaseStation: (st: any, cid: string) => this.queue.releaseStation(st, cid),
@@ -503,7 +592,8 @@ export class PollingPopulationDirector {
       );
     } else if (choice === 'observe') {
       const obsPose = this.observationPoses[this._civilians.indexOf(civilian) % this.observationPoses.length]!;
-      civilian.walkTo(obsPose, 'staying_to_observe');
+      const obsRoute = getVoterObservationRoute(obsPose);
+      civilian.walkTo(obsPose, 'staying_to_observe', obsRoute);
     } else if (choice === 'socialize') {
       // Find an open group (< 4 members) or start a new group
       const openGroup = this.socialGroups.find((g) => g.members.length < 4);
@@ -517,7 +607,8 @@ export class PollingPopulationDirector {
           const targetX = openGroup.center.x + Math.cos(angle) * radius;
           const targetZ = openGroup.center.z + Math.sin(angle) * radius;
           const facingYaw = Math.atan2(openGroup.center.x - targetX, openGroup.center.z - targetZ);
-          m.walkTo({ x: targetX, z: targetZ, yaw: facingYaw }, 'socializing');
+          const groupRoute = getVoterObservationRoute({ x: targetX, z: targetZ });
+          m.walkTo({ x: targetX, z: targetZ, yaw: facingYaw }, 'socializing', groupRoute);
           m.stateTimer = openGroup.maxDuration - openGroup.timer;
         }
       } else {
@@ -527,7 +618,8 @@ export class PollingPopulationDirector {
     } else {
       // stand_alone / loiter
       const spot = LOITER_SPOTS[this.idCounter % LOITER_SPOTS.length]!;
-      civilian.walkTo(spot, 'loitering');
+      const loiterRoute = getVoterObservationRoute(spot);
+      civilian.walkTo(spot, 'loitering', loiterRoute);
       civilian.stateTimer = this.randomRange(30, 50);
     }
   }

@@ -1,3 +1,4 @@
+import { CollisionWorld } from '../world/collision';
 import { describe, expect, it } from 'vitest';
 import { Civilian, type StationName, type VoterJourneyContext } from './Civilian';
 import type { PollingStationPoses } from '../world/markers';
@@ -208,7 +209,7 @@ describe('Civilian: complete voter lifecycle', () => {
     expect(claims).toContainEqual({ station: 'ballot_deposit', id: 'voter_01' });
 
     // Walk to ballot box (from (6.8, -2.8) to (5.2, -0.2); distance ~3.05m; at 1.6m/s takes ~1.9s)
-    c.update(2.0, 1.6);
+    c.update(3.0, 1.6);
     expect(c.x).toBe(5.2);
     expect(c.z).toBe(-0.2);
     expect(c.state).toBe('casting_ballot');
@@ -288,8 +289,8 @@ describe('Civilian: complete voter lifecycle', () => {
 
     // Steps to holding point (5.6, -3.0) because booth is occupied
     for (let i = 0; i < 50; i++) c.update(0.05, 2.0);
-    expect(c.x).toBe(5.6);
-    expect(c.z).toBe(-3.0);
+    expect(c.x).toBeCloseTo(5.6, 2);
+    expect(c.z).toBeCloseTo(-3.0, 2);
     expect(c.state).toBe('walking_to_voting_area');
     expect(c.isMoving).toBe(false);
 
@@ -351,5 +352,85 @@ describe('Civilian: complete voter lifecycle', () => {
     expect(c.isMoving).toBe(false);
     expect(c.yaw).toBe(Math.PI / 2);
     expect(c.stateTimer).toBe(7.5);
+  });
+
+  it('stops and waits when path is blocked by another person (player or NPC)', () => {
+    const c = new Civilian('walker_1', { x: 0, z: 0, yaw: 0 }, { initialState: 'moving_forward' });
+    c.moveToSlot({ x: 0, z: 5, yaw: 0 });
+
+    // Place an obstacle at z = 1.0 directly in front
+    const obstacles = [{ id: 'player', x: 0, z: 1.0, radius: 0.38 }];
+
+    // Attempt to step forward by 2m (dt = 1.0, speed = 2.0)
+    c.update(1.0, 2.0, obstacles);
+
+    // Obstacle is at z=1.0 with radius 0.38, civilian radius is 0.35 -> min separation 0.73m.
+    // If c stepped to z = 2.0, it would have moved past the obstacle.
+    // Since the path is blocked, c stops before violating minSep.
+    expect(c.z).toBe(0);
+    const distToObstacle = Math.hypot(c.x - obstacles[0]!.x, c.z - obstacles[0]!.z);
+    expect(distToObstacle).toBeGreaterThanOrEqual(0.70);
+  });
+
+  it('queue members keep waiting while blocked, then resume when space opens (no reordering)', () => {
+    const c = new Civilian('q_1', { x: 0, z: 0, yaw: 0 }, { initialState: 'moving_forward' });
+    c.moveToSlot({ x: 0, z: 3, yaw: 0 });
+    const blocker = { id: 'player', x: 0, z: 1.0, radius: 0.38 };
+    for (let i = 0; i < 100; i++) c.update(0.1, 1.6, [blocker]);
+    expect(c.z).toBeLessThan(0.4);
+    expect(c.x).toBe(0);
+    expect(c.blockedBy).toBe('player');
+    expect(c.blockedSeconds).toBeGreaterThan(5);
+    for (let i = 0; i < 100; i++) c.update(0.1, 1.6, []);
+    expect(c.z).toBe(3);
+    expect(c.blockedBy).toBeNull();
+    expect(c.blockedSeconds).toBe(0);
+  });
+
+  it('a free-walking civilian steps round someone standing in the way and never gets inside their space', () => {
+    const c = new Civilian('walker_2', { x: 0, z: 0, yaw: 0 });
+    c.walkTo({ x: 0, z: 6, yaw: 0 }, 'arriving');
+    const other = { id: 'other', x: 0, z: 2, radius: 0.35 };
+    let minDist = Infinity;
+    for (let i = 0; i < 400 && c.isMoving; i++) {
+      c.update(0.05, 1.6, [other]);
+      minDist = Math.min(minDist, Math.hypot(c.x - other.x, c.z - other.z));
+    }
+    expect(c.isMoving).toBe(false);
+    expect(c.z).toBe(6);
+    expect(minDist).toBeGreaterThanOrEqual(0.69);
+  });
+
+  it('a large step cannot jump over a person', () => {
+    const c = new Civilian('walker_3', { x: 0, z: 0, yaw: 0 }, { initialState: 'moving_forward' });
+    c.moveToSlot({ x: 0, z: 5, yaw: 0 });
+    c.update(10, 2.0, [{ id: 'p', x: 0, z: 2, radius: 0.38 }]);
+    expect(c.z).toBeLessThan(2);
+  });
+
+  it('overlapping people can walk apart (moving away is never blocked)', () => {
+    const c = new Civilian('walker_4', { x: 0, z: 0, yaw: 0 });
+    c.walkTo({ x: 0, z: -3, yaw: 0 }, 'arriving');
+    c.update(0.5, 1.6, [{ id: 'o', x: 0, z: 0.2, radius: 0.35 }]);
+    expect(c.z).toBeLessThan(0);
+  });
+
+  it('never ends up inside a wall collider, even when walking straight at it', () => {
+    const world = new CollisionWorld([{ id: 'w', minX: -5, maxX: 5, minZ: 2, maxZ: 3 }]);
+    const c = new Civilian('walker_5', { x: 0, z: 0, yaw: 0 });
+    c.walkTo({ x: 0, z: 6, yaw: 0 }, 'arriving');
+    for (let i = 0; i < 400; i++) {
+      c.update(0.05, 1.6, [], world);
+      expect(world.isBlocked(c.x, c.z, c.radius - 0.01)).toBe(false);
+    }
+  });
+
+  it('enterQueue turns a free-walking arrival into an ordered queue member that walks to its slot', () => {
+    const c = new Civilian('arr_1', { x: 0, z: 9, yaw: 0 }, { initialState: 'arriving' });
+    c.enterQueue({ x: 0, z: 5, yaw: Math.PI });
+    expect(c.state).toBe('moving_forward');
+    for (let i = 0; i < 200; i++) c.update(0.05, 1.6);
+    expect(c.state).toBe('queued');
+    expect(c.z).toBe(5);
   });
 });

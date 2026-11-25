@@ -148,4 +148,37 @@ describe('queue marker helpers', () => {
       { x: getMarker('voting_booth_point')!.position.x, z: getMarker('voting_booth_point')!.position.z },
     ]);
   });
+
+  it('getEntranceRouteTo routes roadside spawns (Z > 14.8) through the front gate opening at Z=15', async () => {
+    const { getEntranceRouteTo } = await import('./markers');
+    const spawnOutside = { x: 8.0, z: 22.0 };
+    const queueTarget = { x: 3.5, z: 5.5 };
+    const route = getEntranceRouteTo(spawnOutside, queueTarget);
+
+    expect(route.length).toBeGreaterThan(0);
+    // Gate pass-through waypoint must be near X: 0, Z: 15
+    const gatePoint = route.find((p) => Math.abs(p.z - 15) <= 1.0);
+    expect(gatePoint).toBeDefined();
+    expect(Math.abs(gatePoint!.x)).toBeLessThanOrEqual(0.5);
+
+    // Spawns already inside the compound (Z <= 14.8) don't need the gate detour
+    const spawnInside = { x: 2.0, z: 10.0 };
+    const insideRoute = getEntranceRouteTo(spawnInside, queueTarget);
+    expect(insideRoute).toEqual([queueTarget]);
+  });
+
+  it('getVoterExitRoute navigates south around queue before exiting through the gate', async () => {
+    const { getVoterExitRoute } = await import('./markers');
+    const exitRoute = getVoterExitRoute();
+    expect(exitRoute.length).toBeGreaterThanOrEqual(3);
+
+    // Starts south of ballot box area
+    expect(exitRoute[0]!.z).toBeGreaterThan(0);
+    // Passes through gate at (0, 15)
+    const gatePoint = exitRoute.find((p) => Math.abs(p.z - 15.0) <= 0.5);
+    expect(gatePoint).toBeDefined();
+    expect(Math.abs(gatePoint!.x)).toBeLessThanOrEqual(0.5);
+    // Ends offscreen on roadside
+    expect(exitRoute[exitRoute.length - 1]!.z).toBeGreaterThan(20);
+  });
 });

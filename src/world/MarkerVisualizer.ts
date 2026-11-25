@@ -20,6 +20,7 @@ export const MARKER_TYPE_COLORS: Record<MarkerType, number> = {
   flee_point: 0x7209b7, // Violet Purple
   arrival_zone: 0xff5d8f, // Pink
   information: 0xf8f9fa, // White
+  route_point: 0xffb703, // Gold
 };
 
 /**

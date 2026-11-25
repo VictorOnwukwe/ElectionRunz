@@ -251,7 +251,7 @@ describe('QueueSystem: the front', () => {
     const log = record(q);
     q.joinPlayer();
     // Stay near the line but never step up to the front slot.
-    const lingering = { x: getQueueSlotPoses()[2]!.x, z: getQueueSlotPoses()[2]!.z };
+    const lingering = { x: getQueueSlotPoses()[2]!.x + 0.9, z: getQueueSlotPoses()[2]!.z };
     run(q, 40, lingering);
     expect(q.order).toEqual(['player']);
     expect(q.canAccredit).toBe(false);
@@ -499,6 +499,8 @@ describe('QueueSystem: snapshot', () => {
     expect(s.slots.map((x) => x.slot)).toEqual(Array.from({ length: s.capacity }, (_, i) => i + 1));
     expect(s.slots.slice(0, 5).map((x) => x.occupant)).toEqual(['civ_01', 'civ_02', 'civ_03', 'civ_04', 'player']);
     expect(s.slots[5]!.occupant).toBeNull();
+    expect(s.slots[0]!.state).toBe('occupied');
+    expect(s.slots[5]!.state).toBe('free');
     expect(s.playerSlot).toBe(5);
     expect(s.frontId).toBe('civ_01');
     expect(s.nextReleaseIn).toBeCloseTo(5, 6);

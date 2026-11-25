@@ -14,13 +14,11 @@ function hash01(n: number): number {
 }
 
 interface Figure {
-  readonly civilian: Civilian;
+  civilian: Civilian;
   readonly root: THREE.Group;
   readonly body: THREE.Group;
   readonly ballotMesh: THREE.Mesh;
   readonly phase: number;
-  /** Fixed sideways offset (metres) so the line is not perfectly ruler-straight. */
-  readonly lateral: number;
   readonly swayAmount: number;
 }
 
@@ -113,7 +111,10 @@ export class QueueView {
 
   private ensureFigure(civilian: Civilian, index: number): Figure {
     const existing = this.figuresByCivilianId.get(civilian.id);
-    if (existing) return existing;
+    if (existing) {
+      existing.civilian = civilian;
+      return existing;
+    }
 
     const shirt = this.shirtMats[index % this.shirtMats.length]!;
     const pants = this.pantsMats[index % this.pantsMats.length]!;
@@ -146,7 +147,6 @@ export class QueueView {
       body,
       ballotMesh: ballot,
       phase: hash01(index + 1) * Math.PI * 2,
-      lateral: (hash01(index + 11) - 0.5) * 0.16,
       swayAmount: 0.025 + hash01(index + 21) * 0.03,
     };
 
@@ -163,13 +163,20 @@ export class QueueView {
       this.ensureFigure(civilians[i]!, i);
     }
 
-    for (const f of this.figures) {
+    for (let i = this.figures.length - 1; i >= 0; i--) {
+      const f = this.figures[i]!;
+      if (this.queue.getCivilian(f.civilian.id) !== f.civilian) {
+        this.root.remove(f.root);
+        this.figures.splice(i, 1);
+        this.figuresByCivilianId.delete(f.civilian.id);
+        continue;
+      }
       const c = f.civilian;
       f.root.visible = c.state !== 'departed';
       if (!f.root.visible) continue;
 
       f.ballotMesh.visible = c.hasBallot;
-      f.root.position.set(c.x + (c.state === 'queued' ? f.lateral : 0), 0, c.z);
+      f.root.position.set(c.x, 0, c.z);
       if (c.isMoving) {
         // Walking: a quick little bob.
         f.body.position.y = Math.abs(Math.sin(t * 7 + f.phase)) * 0.05;

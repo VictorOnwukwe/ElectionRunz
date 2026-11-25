@@ -1,3 +1,4 @@
+import { entersPersonalSpace } from '../world/collision';
 import type { InputAction } from '../input/actions';
 
 /** Anything with a position and a Y rotation: a Three.js Object3D, or a plain object in tests. */
@@ -25,6 +26,7 @@ export interface PlayerControllerOptions {
   target: Movable;
   input: { isDown(action: InputAction): boolean };
   collision: { resolve(pos: { x: number; z: number }, radius: number): { x: number; z: number } };
+  pedestrians?: () => readonly { x: number; z: number; radius: number; state: string }[];
   settings: PlayerControllerSettings;
   spawn: PlayerSpawn;
 }
@@ -41,11 +43,13 @@ export class PlayerController {
   private readonly settings: PlayerControllerSettings;
   private readonly spawn: PlayerSpawn;
   private readonly scratch = { x: 0, z: 0 };
+  private readonly pedestrians: PlayerControllerOptions['pedestrians'];
   private travelled = 0;
   private moving = false;
 
   constructor(options: PlayerControllerOptions) {
     this.target = options.target;
+    this.pedestrians = options.pedestrians;
     this.input = options.input;
     this.collision = options.collision;
     this.settings = options.settings;
@@ -111,11 +115,19 @@ export class PlayerController {
     this.scratch.z = fromZ + dz * speed * dt;
     const resolved = this.collision.resolve(this.scratch, settings.radius);
     const b = settings.bounds;
-    target.position.x = Math.max(-b, Math.min(b, resolved.x));
-    target.position.z = Math.max(-b, Math.min(b, resolved.z));
-
-    this.travelled += Math.hypot(target.position.x - fromX, target.position.z - fromZ);
-    this.moving = true;
+    const x = Math.max(-b, Math.min(b, resolved.x));
+    const z = Math.max(-b, Math.min(b, resolved.z));
+    for (const other of this.pedestrians?.() ?? []) {
+      if (other.state !== 'departed' && entersPersonalSpace(fromX, fromZ, x, z, other, settings.radius)) {
+        this.moving = false;
+        return;
+      }
+    }
+    target.position.x = x;
+    target.position.z = z;
+    const distance = Math.hypot(x - fromX, z - fromZ);
+    this.travelled += distance;
+    this.moving = distance > 0.0001;
 
     // Turn smoothly toward the direction of travel, the short way round.
     const want = Math.atan2(dx, dz);

@@ -6,13 +6,14 @@ import { PlayerController } from './PlayerController';
 const settings = { walkSpeed: 3, sprintSpeed: 6, radius: 0.35, turnSharpness: 100, bounds: 29 };
 const spawn = { x: 0, y: 0, z: 21, yaw: Math.PI };
 
-function make(world = new CollisionWorld()) {
+function make(world = new CollisionWorld(), people: { x: number; z: number; radius: number; state: string }[] = []) {
   const held = new Set<InputAction>();
   const target = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } };
   const controller = new PlayerController({
     target,
     input: { isDown: (a) => held.has(a) },
     collision: world,
+    pedestrians: () => people,
     settings,
     spawn,
   });
@@ -100,6 +101,25 @@ describe('PlayerController', () => {
     const settled = controller.distanceTravelled;
     for (let i = 0; i < 60; i++) controller.update(0.1, 0);
     expect(controller.distanceTravelled).toBeCloseTo(settled, 3);
+  });
+
+  it('cannot sprint through a voter, can back away, and resumes when the path clears', () => {
+    const voter = { x: 0, z: 20, radius: 0.35, state: 'queued' };
+    const { controller, held } = make(new CollisionWorld(), [voter]);
+    held.add('moveForward');
+    held.add('sprint');
+    controller.update(1, 0);
+    expect(controller.z).toBe(21);
+    expect(controller.distanceTravelled).toBe(0);
+    held.delete('moveForward');
+    held.add('moveBackward');
+    controller.update(0.1, 0);
+    expect(controller.z).toBeGreaterThan(21);
+    voter.state = 'departed';
+    held.delete('moveBackward');
+    held.add('moveForward');
+    controller.update(1, 0);
+    expect(controller.z).toBeLessThan(20);
   });
 
   it('cannot leave the ground plane', () => {

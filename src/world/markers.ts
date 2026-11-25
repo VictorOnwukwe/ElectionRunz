@@ -18,7 +18,8 @@ export type MarkerType =
   | 'incident_entry'
   | 'flee_point'
   | 'arrival_zone'
-  | 'information';
+  | 'information'
+  | 'route_point';
 
 export interface MarkerPosition {
   readonly x: number;
@@ -243,6 +244,52 @@ export const PU01_MARKERS: readonly GameplayMarker[] = [
     position: { x: -5.0, y: 0, z: -11.0 },
   },
 
+  // 6b. Pedestrian route markers. Autonomous voters walk spawn -> gate -> polling area ->
+  // queue approach using these, never straight lines through walls. Every segment between
+  // them is checked against the world colliders in markers.test.ts.
+  {
+    id: 'route_arrival_outside_center',
+    type: 'route_point',
+    label: 'Route: Arrival Outside (Road Centre)',
+    position: { x: 0, y: 0, z: 22 },
+  },
+  {
+    id: 'route_arrival_outside_east',
+    type: 'route_point',
+    label: 'Route: Arrival Outside (Road East)',
+    position: { x: 8, y: 0, z: 22 },
+  },
+  {
+    id: 'route_arrival_outside_west',
+    type: 'route_point',
+    label: 'Route: Arrival Outside (Road West)',
+    position: { x: -8, y: 0, z: 22 },
+  },
+  {
+    id: 'route_gate_approach',
+    type: 'route_point',
+    label: 'Route: Gate Approach (Roadside)',
+    position: { x: 0, y: 0, z: 17.5 },
+  },
+  {
+    id: 'route_gate_entry',
+    type: 'route_point',
+    label: 'Route: Gate Entry (Centre of the Gate Opening)',
+    position: { x: 0, y: 0, z: 15 },
+  },
+  {
+    id: 'route_polling_area_entry',
+    type: 'route_point',
+    label: 'Route: Polling Area Entry (Just Inside the Gate)',
+    position: { x: 0, y: 0, z: 12.5 },
+  },
+  {
+    id: 'route_queue_approach',
+    type: 'route_point',
+    label: 'Route: Queue Approach (Behind the Last Slot)',
+    position: { x: 3.5, y: 0, z: 9 },
+  },
+
   // 7. Future Incident Entry Points
   {
     id: 'incident_entry_main_gate',
@@ -356,7 +403,8 @@ export function getPollingStationPoses(): PollingStationPoses {
       yaw: dep?.rotation?.yaw ?? Math.PI,
     },
     boothWaitingPoint: { x: 5.6, z: -3.0 },
-    ballotBoxWaitingPoint: { x: 6.2, z: -1.4 },
+    // Level with the box on its open side, so walking from here to the box never crosses the stand.
+    ballotBoxWaitingPoint: { x: 6.8, z: 0.9 },
   };
 }
 
@@ -376,14 +424,95 @@ export function getObservationPoses(): readonly { x: number; z: number; yaw: num
 /**
  * Waypoints for departing voters to safely walk out of the polling area
  * through the front gate and toward the off-screen roadside despawn point.
+ * Avoids cutting through queue occupants or walls.
  */
 export function getVoterExitRoute(): readonly { x: number; z: number }[] {
   return [
-    { x: 4.8, z: 2.5 },
-    { x: 2.0, z: 8.0 },
-    { x: 0.0, z: 14.0 },
+    { x: 5.2, z: 1.5 },
+    { x: 5.0, z: 6.5 },
+    { x: 2.0, z: 9.0 },
+    { x: 0.0, z: 13.5 },
+    { x: 0.0, z: 15.0 },
+    { x: 0.0, z: 16.5 },
     { x: 0.0, z: 26.0 },
   ];
+}
+
+/**
+ * Route from ballot deposit to west observation area without cutting through the queue.
+ */
+export function getVoterObservationRoute(targetPose: { x: number; z: number }): readonly { x: number; z: number }[] {
+  return [
+    { x: 5.2, z: 1.5 },
+    { x: 5.0, z: 6.5 },
+    { x: 1.0, z: 8.0 },
+    { x: 0.0, z: 8.0 },
+    { x: targetPose.x, z: targetPose.z },
+  ];
+}
+
+/** XZ position of a route marker. Throws on an unknown id so a typo fails loudly in tests. */
+export function getRoutePoint(id: string): { x: number; z: number } {
+  const m = getMarker(id);
+  if (!m || m.type !== 'route_point') throw new Error(`Unknown route marker: ${id}`);
+  return { x: m.position.x, z: m.position.z };
+}
+
+/** The road-side spawn points for arriving voters (the `arrivalOutside` markers). */
+export function getArrivalOutsidePoints(): readonly { x: number; z: number; yaw: number }[] {
+  return ['route_arrival_outside_center', 'route_arrival_outside_east', 'route_arrival_outside_west'].map((id) => ({
+    ...getRoutePoint(id),
+    yaw: Math.PI,
+  }));
+}
+
+/**
+ * Where arriving voters wait to be given a queue slot: just behind the last possible
+ * slot, in line with the queue. `lastSlotZ` is the z of the final slot; the point never
+ * moves closer than the marker.
+ */
+export function getQueueApproachPoint(lastSlotZ?: number): { x: number; z: number } {
+  const base = getRoutePoint('route_queue_approach');
+  if (lastSlotZ === undefined) return base;
+  return { x: base.x, z: Math.max(base.z, lastSlotZ + 1.8) };
+}
+
+/**
+ * Waypoints for incoming civilians arriving from the roadside, in order:
+ * arrival lane -> gate approach -> gate entry -> polling-area entry -> queue approach -> target.
+ * Walking these keeps voters on the road side of the perimeter wall until they reach the
+ * gate opening. Spawns already inside the compound walk straight to the target.
+ */
+export function getEntranceRouteTo(
+  spawnPoint: { x: number; z: number },
+  targetPoint: { x: number; z: number },
+): readonly { x: number; z: number }[] {
+  const waypoints: { x: number; z: number }[] = [];
+
+  const gate = getRoutePoint('route_gate_entry');
+  if (spawnPoint.z > gate.z - 0.2) {
+    const approach = getRoutePoint('route_gate_approach');
+    // Slide along the road to the gate's line first, so the wall is never crossed on a diagonal.
+    if (Math.abs(spawnPoint.x - approach.x) > 1.5) waypoints.push({ x: spawnPoint.x, z: approach.z + 1.5 });
+    waypoints.push(approach, gate, getRoutePoint('route_polling_area_entry'));
+
+    // Heading into the queue area on the east side: pass the queue approach first.
+    if (targetPoint.x >= 2.0 && targetPoint.z < 12.0) {
+      waypoints.push(getRoutePoint('route_queue_approach'));
+    }
+  }
+
+  waypoints.push({ x: targetPoint.x, z: targetPoint.z });
+  return waypoints;
+}
+
+/**
+ * Waypoints for walking from the voting booth to the ballot box. The box's stand sits between
+ * them, so a straight line clips it; this steps out level with the box first and then walks in
+ * along the open side.
+ */
+export function getBoothToBoxRoute(stations: PollingStationPoses): readonly { x: number; z: number }[] {
+  return [{ x: stations.votingBooth.x, z: stations.ballotDeposit.z }];
 }
 
 /** Where a served civilian walks before leaving the scene (retained for backward compatibility). */

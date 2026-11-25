@@ -136,9 +136,10 @@ describe('PollingPopulationDirector: Player-Independent Simulation Flow', () => 
     expect(arrival!.state).toBe('arriving');
 
     // Walk arrival directly to queue approach point and update
-    arrival!.x = 3.5;
-    arrival!.z = 5.5;
-    arrival!.walkTo({ x: 3.5, z: 5.5, yaw: Math.PI }, 'arriving');
+    const approach = queue.approachPoint();
+    arrival!.x = approach.x;
+    arrival!.z = approach.z;
+    arrival!.walkTo({ x: approach.x, z: approach.z, yaw: Math.PI }, 'arriving');
 
     for (let i = 0; i < 10; i++) {
       queue.update(0.05, 0, 0);

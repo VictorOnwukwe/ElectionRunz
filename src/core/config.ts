@@ -1,3 +1,4 @@
+import { PLAYER_RADIUS } from '../world/collision';
 /**
  * Central configuration. Keep values here rather than scattered through code.
  * This is intentionally a plain object, not a framework.
@@ -18,6 +19,9 @@ export const config = {
     enabled: flag('debug', isDev),
     showFps: flag('fps', isDev),
     showMarkers: flag('markers', isDev),
+    /** Pedestrian debugging: collider boxes + body radii, and walking routes. Toggle live with F6 / F7. */
+    showColliders: flag('colliders', false),
+    showRoutes: flag('routes', false),
     /** Invalid act/phase transitions throw instead of being ignored. On in dev. */
     strictState: flag('strict', isDev),
   },
@@ -59,7 +63,7 @@ export const config = {
     walkSpeed: 3.0,
     sprintSpeed: 5.0,
     /** Collision radius in metres. */
-    radius: 0.35,
+    radius: PLAYER_RADIUS,
     /** How quickly the character turns to face its direction of travel. */
     turnSharpness: 14,
     /** The player may not leave the ground plane. */
@@ -131,7 +135,9 @@ export const config = {
     initialVoters: 8,
     minActiveVoters: 5,
     maxActiveVoters: 16,
-    arrivalIntervalSeconds: [4, 8] as const,
+    arrivalIntervalSeconds: [12, 28] as const,
+    longPauseProbability: 0.25,
+    longPauseSeconds: [25, 45] as const,
     arrivalBurstProbability: 0.15,
     maxQueueSize: 8,
     maxTotalCivilians: 20,

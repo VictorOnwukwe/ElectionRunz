@@ -1,8 +1,11 @@
+import { PLAYER_RADIUS } from '../../world/collision';
 import { TypedEmitter } from '../../core/TypedEmitter';
-import { Civilian, type Point2, type Pose, type StationName } from '../../npc/Civilian';
+import { Civilian, type MovementObstacle, type Point2, type Pose, type StationName } from '../../npc/Civilian';
+import type { CollisionWorld } from '../../world/collision';
 import {
   type PollingStationPoses,
   getObservationPoses,
+  getQueueApproachPoint,
   getPollingStationPoses,
   getVoterExitRoute,
 } from '../../world/markers';
@@ -40,6 +43,7 @@ export interface QueueSettings {
 export type QueueFlow = 'holding' | 'advancing' | 'player_at_front';
 export type PlayerQueueStatus = 'not_queued' | 'queued' | 'at_front';
 export type PlayerLeftReason = 'walked_away' | 'served' | 'manual';
+export type QueueSlotState = 'free' | 'reserved' | 'occupied';
 
 export interface QueueEvents {
   playerJoined: { readonly slotIndex: number };
@@ -63,7 +67,7 @@ export interface QueueSnapshot {
   readonly playerSlot: number;
   readonly capacity: number;
   /** Slot 1 first. `occupant` is null for an empty slot. */
-  readonly slots: readonly { readonly slot: number; readonly occupant: string | null }[];
+  readonly slots: readonly { readonly slot: number; readonly occupant: string | null; readonly state: QueueSlotState }[];
   readonly frontId: string | null;
   /** Seconds until the next civilian is served, or null when the line is not advancing. */
   readonly nextReleaseIn: number | null;
@@ -84,7 +88,10 @@ export interface QueueSystemOptions {
   /** Positions for voters who stay to observe. */
   readonly observationPoses?: readonly Pose[];
   readonly settings: QueueSettings;
+  /** World collision environment for resolving NPC obstacle checks. */
+  readonly collision?: CollisionWorld;
 }
+
 
 /** A served civilian still this close to the front slot keeps the player from stepping in. */
 const FRONT_CLEARANCE = 1.0;
@@ -107,12 +114,15 @@ export class QueueSystem implements QueueMembership {
 
   private readonly _civilians: Civilian[] = [];
   private readonly initialCivilianIds: readonly string[];
+  /** The opening line's civilians. Kept for the life of the system so a reset can bring back anyone who has since left. */
+  private readonly openingCivilians: readonly Civilian[];
   private readonly queue: VoterQueue;
   private readonly slots: readonly Pose[];
   private readonly stationPoses: PollingStationPoses;
   private readonly exitRoute: readonly Point2[];
   private readonly observationPoses: readonly Pose[];
   private readonly settings: QueueSettings;
+  private readonly collision?: CollisionWorld;
   private readonly civilianById = new Map<string, Civilian>();
   private readonly stationOccupants = new Map<StationName, string>();
 
@@ -120,6 +130,9 @@ export class QueueSystem implements QueueMembership {
   private driftTimer = 0;
   private driftWarned = false;
   private atFront = false;
+  private readonly obstacleBuffer: MovementObstacle[] = [];
+  private lastPlayerX = Number.POSITIVE_INFINITY;
+  private lastPlayerZ = Number.POSITIVE_INFINITY;
 
   constructor(options: QueueSystemOptions) {
     const { slots, settings } = options;
@@ -132,6 +145,7 @@ export class QueueSystem implements QueueMembership {
     }
 
     this.slots = slots;
+    this.collision = options.collision;
     this.stationPoses = options.stations ?? getPollingStationPoses();
     this.exitRoute = options.exitRoute ?? getVoterExitRoute();
     this.observationPoses = options.observationPoses ?? getObservationPoses();
@@ -148,6 +162,7 @@ export class QueueSystem implements QueueMembership {
       this._civilians.push(civilian);
       this.civilianById.set(civilian.id, civilian);
     }
+    this.openingCivilians = [...this._civilians];
     this.initialCivilianIds = this._civilians.map((c) => c.id);
     this.queue.seed(this.initialCivilianIds);
   }
@@ -182,6 +197,11 @@ export class QueueSystem implements QueueMembership {
     if (this.queue.isEmpty) return 'holding';
     if (!this.settings.autoAdvance && !this.isPlayerQueued) return 'holding';
     return 'advancing';
+  }
+
+  /** How many places in the line are held (civilians and the player). */
+  get length(): number {
+    return this.queue.length;
   }
 
   /** The order, front first (occupant ids; the player is "player"). */
@@ -225,8 +245,23 @@ export class QueueSystem implements QueueMembership {
   }
 
   snapshot(): QueueSnapshot {
-    const slots: { slot: number; occupant: string | null }[] = [];
-    for (let i = 0; i < this.capacity; i++) slots.push({ slot: i + 1, occupant: this.queue.idAt(i) });
+    const slots: { slot: number; occupant: string | null; state: QueueSlotState }[] = [];
+    for (let i = 0; i < this.capacity; i++) {
+      const occupant = this.queue.idAt(i);
+      let state: QueueSlotState = 'free';
+      if (occupant !== null) {
+        const pose = this.slotPose(i);
+        if (occupant === PLAYER_OCCUPANT_ID) {
+          // The player holds the slot from the moment of joining; it is occupied once they are standing in it.
+          state = Math.hypot(this.lastPlayerX - pose.x, this.lastPlayerZ - pose.z) <= 0.8 ? 'occupied' : 'reserved';
+        } else {
+          const civ = this.civilianById.get(occupant);
+          // Reserved from joining; occupied once settled on the slot.
+          state = civ && !civ.isMoving && Math.hypot(civ.x - pose.x, civ.z - pose.z) < 0.15 ? 'occupied' : 'reserved';
+        }
+      }
+      slots.push({ slot: i + 1, occupant, state });
+    }
     return {
       flow: this.flow,
       playerStatus: this.playerStatus,
@@ -255,9 +290,38 @@ export class QueueSystem implements QueueMembership {
       this.civilianById.set(civilian.id, civilian);
       this._civilians.push(civilian);
     }
+    // Turn the arrival into an ordered occupant that walks to the slot it was just given.
+    civilian.enterQueue(this.slotPose(result.slotIndex));
     this.retarget();
     this.events.emit('changed', {});
     return result;
+  }
+
+  /** The civilian registered under this id, or undefined. */
+  getCivilian(id: string): Civilian | undefined {
+    return this.civilianById.get(id);
+  }
+
+  /** The civilians standing in line when the scene starts (rebuilt in the same order on every reset). */
+  get initialCivilians(): readonly Civilian[] {
+    return this.openingCivilians;
+  }
+
+  /**
+   * Where arriving voters wait for a slot: behind the last possible slot, in line with the queue,
+   * so walking from here to any slot never crosses another occupant.
+   */
+  approachPoint(): Point2 {
+    return getQueueApproachPoint(this.slotPose(this.capacity - 1).z);
+  }
+
+  playerNear(x: number, z: number, distance: number): boolean {
+    return Math.hypot(this.lastPlayerX - x, this.lastPlayerZ - z) < distance;
+  }
+
+  /** The slot a queue member has been given (0-based), or -1. A slot is held from the moment of joining. */
+  reservedSlotOf(id: string): number {
+    return this.queue.indexOf(id);
   }
 
   /** Removes a civilian from the queue if present. */
@@ -280,6 +344,10 @@ export class QueueSystem implements QueueMembership {
   /** Unregisters a civilian entirely. */
   unregisterCivilian(civilianId: string): void {
     this.removeCivilian(civilianId);
+    // Never leave a station claimed by someone who is no longer here.
+    for (const [station, occupant] of [...this.stationOccupants]) {
+      if (occupant === civilianId) this.stationOccupants.delete(station);
+    }
     this.civilianById.delete(civilianId);
     const idx = this._civilians.findIndex((c) => c.id === civilianId);
     if (idx >= 0) this._civilians.splice(idx, 1);
@@ -352,7 +420,19 @@ export class QueueSystem implements QueueMembership {
   update(dt: number, playerX: number, playerZ: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
 
-    for (const civilian of this.civilians) civilian.update(dt, this.settings.civilianSpeed);
+    this.lastPlayerX = playerX;
+    this.lastPlayerZ = playerZ;
+
+    // One shared list of everyone who takes up space: all civilians plus the player.
+    const obstacles = this.obstacleBuffer;
+    obstacles.length = 0;
+    for (const civilian of this.civilians) {
+      if (civilian.state !== 'departed') obstacles.push(civilian);
+    }
+    obstacles.push({ id: PLAYER_OCCUPANT_ID, x: playerX, z: playerZ, radius: PLAYER_RADIUS });
+    for (const civilian of this.civilians) {
+      if (civilian.state !== 'departed') civilian.update(dt, this.settings.civilianSpeed, obstacles, this.collision);
+    }
 
     this.updateDrift(dt, playerX, playerZ);
     this.updateRelease(dt);
@@ -366,6 +446,16 @@ export class QueueSystem implements QueueMembership {
    */
   reset(): void {
     this.stationOccupants.clear();
+    // Everyone who arrived after the scene started is gone; the opening line is rebuilt, including
+    // anyone from it who had already left (and been unregistered).
+    this._civilians.length = 0;
+    this.civilianById.clear();
+    for (const c of this.openingCivilians) {
+      this._civilians.push(c);
+      this.civilianById.set(c.id, c);
+    }
+    this.lastPlayerX = Number.POSITIVE_INFINITY;
+    this.lastPlayerZ = Number.POSITIVE_INFINITY;
     for (const civilian of this.civilians) civilian.reset();
     this.queue.seed(this.initialCivilianIds);
     this.releaseTimer = 0;
@@ -454,7 +544,7 @@ export class QueueSystem implements QueueMembership {
     const order = this.queue.snapshot();
     for (let i = 0; i < order.length; i++) {
       const civilian = this.civilianById.get(order[i]!);
-      if (civilian) civilian.moveToSlot(this.slots[i]!);
+      if (civilian) civilian.moveToSlot(this.slotPose(i));
     }
   }
 

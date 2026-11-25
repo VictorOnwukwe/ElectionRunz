@@ -13,6 +13,7 @@ import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
 import { QueueDebugView } from '../debug/QueueDebugView';
+import { PedestrianDebugView } from '../debug/PedestrianDebugView';
 import { OfficialService } from '../election/officials/OfficialService';
 import { AccreditationService } from '../election/accreditation/AccreditationService';
 import { OfficialView } from '../npc/officials/OfficialView';
@@ -99,6 +100,8 @@ export class Game {
   private readonly openingScreen: OpeningMotivationScreen | null;
   private readonly queueView: QueueView;
   private readonly queueDebugView: QueueDebugView | null;
+  /** Dev only: collider boxes, body radii and walking routes. */
+  private readonly pedestrianDebugView: PedestrianDebugView | null;
   private readonly accreditationPanel: AccreditationPanel;
   private readonly ballotSelectionPanel: BallotSelectionPanel;
   private readonly completionPanel: Act1CompletionPanel;
@@ -163,6 +166,7 @@ export class Game {
       target: this.world.player.root,
       input: this.input,
       collision: this.world.collision,
+      pedestrians: () => this.queue.civilians,
       settings: this.config.player,
       spawn: { ...spawn, yaw: Math.PI },
     });
@@ -173,6 +177,7 @@ export class Game {
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
       settings: this.config.queue,
+      collision: this.world.collision,
     });
     this.population = new PollingPopulationDirector({
       queue: this.queue,
@@ -189,8 +194,15 @@ export class Game {
     this.completion = new Act1Completion(this.officials, this.progress, this.config.completion);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
-    this.queueDebugView = this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
+    this.queueDebugView = import.meta.env.DEV && this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
     if (this.queueDebugView) this.world.scene.add(this.queueDebugView.root);
+    this.pedestrianDebugView = import.meta.env.DEV && this.config.debug.enabled
+      ? new PedestrianDebugView(this.queue, this.world.collision, {
+          colliders: this.config.debug.showColliders,
+          routes: this.config.debug.showRoutes,
+        })
+      : null;
+    if (this.pedestrianDebugView) this.world.scene.add(this.pedestrianDebugView.root);
     this.interactions = new InteractionSystem();
 
     const zone = getMarker('arrival_zone');
@@ -504,6 +516,7 @@ export class Game {
     this.resizeObserver = new ResizeObserver(this.handleResize);
     this.resizeObserver.observe(options.container);
     window.addEventListener('resize', this.handleResize);
+    if (this.pedestrianDebugView) window.addEventListener('keydown', this.handleDebugKeys);
     document.addEventListener('visibilitychange', this.handleVisibility);
     this.handleResize();
   }
@@ -552,6 +565,8 @@ export class Game {
     this.officialView.dispose();
     this.officials.dispose();
     this.population.dispose();
+    window.removeEventListener('keydown', this.handleDebugKeys);
+    this.pedestrianDebugView?.dispose();
     this.queueDebugView?.dispose();
     this.queueView.dispose();
     this.queue.dispose();
@@ -601,6 +616,7 @@ export class Game {
     this.queueView.update(dt);
     this.officialView.update(dt, pos.x, pos.z);
     this.queueDebugView?.update();
+    this.pedestrianDebugView?.update(pos.x, pos.z);
     this.cameraRig.update(dt);
     this.debug?.update(frame);
     this.input.endFrame();
@@ -650,6 +666,19 @@ export class Game {
   private render(_frame: FrameInfo): void {
     this.renderer.render(this.world.scene, this.cameraRig.camera);
   }
+
+  /** Dev only: F6 toggles collider boxes + body radii, F7 toggles walking routes. */
+  private readonly handleDebugKeys = (e: KeyboardEvent): void => {
+    const view = this.pedestrianDebugView;
+    if (!view) return;
+    if (e.key === 'F6') {
+      e.preventDefault();
+      view.setColliders(!view.collidersVisible);
+    } else if (e.key === 'F7') {
+      e.preventDefault();
+      view.setRoutes(!view.routesVisible);
+    }
+  };
 
   private readonly handleResize = (): void => {
     const { width, height } = this.renderer.resize();

@@ -64,16 +64,17 @@ export class QueueDebugView {
     slots.forEach((s, i) => {
       const label = this.slotLabels[i];
       if (!label) return;
-      const text = `${s.slot}  ${s.occupant ?? '-'}`;
+      const stateBadge = s.state === 'occupied' ? 'OCC' : (s.state === 'reserved' ? 'RES' : 'FREE');
+      const text = `${s.slot} ${s.occupant ?? '-'} [${stateBadge}]`;
       if (text === label.text) return;
       label.text = text;
       const ctx = label.canvas.getContext('2d');
       if (!ctx) return;
       ctx.clearRect(0, 0, 256, 64);
-      ctx.fillStyle = s.occupant === 'player' ? 'rgba(20,110,60,0.85)' : 'rgba(15,20,28,0.6)';
+      ctx.fillStyle = s.occupant === 'player' ? 'rgba(20,110,60,0.85)' : (s.state === 'occupied' ? 'rgba(15,20,28,0.8)' : 'rgba(30,35,45,0.5)');
       ctx.fillRect(0, 0, 256, 64);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 30px monospace';
+      ctx.font = 'bold 24px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 128, 34);

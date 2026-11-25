@@ -150,3 +150,11 @@ Key rules:
 - Only `GameLoop` calls `requestAnimationFrame`.
 - Game state is kept separate from Three.js objects. `game.progress` (an `ActStateMachine`) holds the current act and phase; other systems read it and subscribe to `progress.events` rather than keeping their own copy.
 - Every system that adds listeners or GPU resources has a `dispose()`.
+
+## Polling-unit pedestrians
+
+- **Collision:** NPCs and the player collide with the same wall boxes (`CollisionWorld`). Each person has a body radius; a step that would come inside someone else's radius *and* close the distance is held back. Queue members simply wait; free walkers sidestep, or after 3 s blocked. No pushing.
+- **Routing:** arrivals walk `arrivalOutside → gateEntry → pollingAreaEntry → queueApproach → queueBack`, defined as `route_point` markers in `src/world/markers.ts` and validated against the real colliders in `routes.test.ts`.
+- **Queue:** `VoterQueue` order is authoritative; each slot is free / reserved / occupied. The player is a normal occupant, newcomers join behind the current tail, and a release shifts everyone forward. `reset()` clears reservations.
+- **Arrival pacing:** 12–28 s base interval, occasional 25–45 s pauses, irregular, slowing or pausing when the line is long (`config.ts`).
+- **Debug (dev or `?debug=1`):** F6 / `?colliders=1` shows collider boxes and body radii (red = blocked), F7 / `?routes=1` shows remaining waypoints. The debug overlay lists queue slot states, arrival timer and pending arrivals.

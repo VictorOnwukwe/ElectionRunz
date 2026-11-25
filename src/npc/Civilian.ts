@@ -1,4 +1,5 @@
-import type { PollingStationPoses } from '../world/markers';
+import { getBoothToBoxRoute, getVoterObservationRoute, type PollingStationPoses } from '../world/markers';
+import { entersPersonalSpace, type CollisionWorld } from '../world/collision';
 
 export interface Point2 {
   readonly x: number;
@@ -8,6 +9,13 @@ export interface Point2 {
 export interface Pose extends Point2 {
   /** Facing, radians about Y. 0 faces +Z, PI faces -Z (the direction the line moves). */
   readonly yaw: number;
+}
+
+export interface MovementObstacle {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly id?: string;
 }
 
 /**
@@ -66,6 +74,9 @@ export interface CivilianOptions {
   readonly initialState?: CivilianState;
 }
 
+/** Seconds blocked before a station-bound voter may step round whoever is in the way. */
+const DEADLOCK_SECONDS = 3;
+
 function civilianHash(id: string, salt: number): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) {
@@ -92,6 +103,7 @@ export class Civilian {
   isAccredited = false;
   postVoteChoice: PostVoteChoice = 'leave';
   stateTimer = 0;
+  readonly radius = 0.35;
 
   readonly timings: CivilianVoterTimings;
   private readonly initialState: CivilianState;
@@ -102,6 +114,10 @@ export class Civilian {
   private routeIndex = 0;
   private journeyContext: VoterJourneyContext | null = null;
   private lastStepUsed = 0;
+  private blocker: string | null = null;
+  private blockedFor = 0;
+  /** Which way this civilian prefers to step round someone in the way: +1 or -1. Fixed per id so it never flickers. */
+  private readonly sidePreference: 1 | -1;
 
   constructor(
     readonly id: string,
@@ -120,6 +136,7 @@ export class Civilian {
     const hVote = civilianHash(id, 4);
     const hCast = civilianHash(id, 5);
     const hChoice = civilianHash(id, 6);
+    this.sidePreference = civilianHash(id, 7) < 0.5 ? 1 : -1;
 
     this.timings = {
       speedMultiplier: options?.timings?.speedMultiplier ?? 1.0,
@@ -147,6 +164,29 @@ export class Civilian {
     return (this.state === 'queued' || this.state === 'moving_forward') && this.moving;
   }
 
+  /** Id of the person currently stopping this civilian (player or civilian), or null. Debug only. */
+  get blockedBy(): string | null {
+    return this.blocker;
+  }
+
+  /** Index of the waypoint being walked to, or -1 when not following a route. Debug only. */
+  get routeWaypointIndex(): number {
+    return this.route.length > 0 && this.routeIndex < this.route.length ? this.routeIndex : -1;
+  }
+
+  /** The points still to walk through, ending at the destination. Debug only. */
+  get remainingPath(): readonly Point2[] {
+    const pts: Point2[] = [];
+    for (let i = Math.max(this.routeIndex, 0); i < this.route.length; i++) pts.push(this.route[i]!);
+    if (this.moving) pts.push(this.target);
+    return pts;
+  }
+
+  /** Seconds spent continuously blocked by someone or something. Debug and deadlock handling. */
+  get blockedSeconds(): number {
+    return this.blockedFor;
+  }
+
   /** Current movement destination point. */
   get currentTarget(): Point2 {
     if (this.route.length > 0 && this.routeIndex < this.route.length) {
@@ -163,6 +203,28 @@ export class Civilian {
     this.moving = this.x !== target.x || this.z !== target.z || (this.route.length > 0);
     if (nextState) this.state = nextState;
     if (!this.moving) this.yaw = target.yaw;
+  }
+
+  /**
+   * Joins the line: from now on this civilian is an ordered occupant that walks to
+   * (and waits at) the slot it was given. Used by newly arrived voters, who until
+   * now were free-walking and so ignored by `moveToSlot`.
+   */
+  enterQueue(slot: Pose): void {
+    this.route = [];
+    this.routeIndex = 0;
+    this.target = slot;
+    this.moving = this.x !== slot.x || this.z !== slot.z;
+    this.state = this.moving ? 'moving_forward' : 'queued';
+    if (!this.moving) this.yaw = slot.yaw;
+  }
+
+  /** Stands still where they are, dropping the current route. Used when waiting in place for a queue slot. */
+  stopMoving(): void {
+    this.moving = false;
+    this.route = [];
+    this.routeIndex = 0;
+    this.target = { x: this.x, z: this.z, yaw: this.yaw };
   }
 
   /** Walk to a queue slot. Ignored once released from the line. */
@@ -196,6 +258,14 @@ export class Civilian {
     this.moving = true;
   }
 
+  /**
+   * Gives a civilian who is already part-way through the voter journey (placed mid-way when the scene
+   * is built) its journey context WITHOUT restarting it, so it keeps its state and station.
+   */
+  attachJourney(context: VoterJourneyContext): void {
+    this.journeyContext = context;
+  }
+
   /** Legacy / direct route departure (walk the route, then depart). */
   leave(route: readonly Point2[]): void {
     this.state = 'leaving';
@@ -205,32 +275,60 @@ export class Civilian {
     if (route.length === 0) this.state = 'departed';
   }
 
-  update(dt: number, speed: number): void {
+  update(
+    dt: number,
+    speed: number,
+    obstacles?: readonly MovementObstacle[],
+    collision?: CollisionWorld,
+  ): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
+    this.blocker = null;
+    this.update_(dt, speed, obstacles, collision);
+    if (this.blocker !== null) this.blockedFor += dt;
+    else this.blockedFor = 0;
+  }
 
+
+  private update_(
+    dt: number,
+    speed: number,
+    obstacles?: readonly MovementObstacle[],
+    collision?: CollisionWorld,
+  ): void {
     const effectiveSpeed = speed * this.timings.speedMultiplier;
     let budget = effectiveSpeed * dt;
 
-    // 0. Arriving / Loitering / Socializing
-    if (this.state === 'arriving') {
-      if (this.route.length > 0) {
-        while (budget > 0) {
-          const point = this.route[this.routeIndex];
-          if (!point) break;
-          const left = this.stepToward(point, budget);
-          if (left !== null) return;
-          budget -= this.lastStepUsed;
-          this.routeIndex += 1;
-          if (this.routeIndex >= this.route.length) {
-            this.moving = false;
-            this.yaw = this.target.yaw;
-            return;
-          }
+    // Multi-point route following for any state with active waypoints
+    if (this.route.length > 0) {
+      while (budget > 0 && this.routeIndex < this.route.length) {
+        const point = this.route[this.routeIndex]!;
+        const left = this.stepToward(point, budget, obstacles, collision);
+        if (left !== null) return;
+        budget -= this.lastStepUsed;
+        this.routeIndex += 1;
+      }
+      if (this.routeIndex >= this.route.length) {
+        this.route = [];
+        this.routeIndex = 0;
+        if (this.state === 'leaving_polling_area' || this.state === 'leaving') {
+          this.state = 'departed';
+          this.moving = false;
+          return;
         }
+        if (Math.hypot(this.x - this.target.x, this.z - this.target.z) < 0.05) {
+          this.moving = false;
+          this.yaw = this.target.yaw;
+        }
+      }
+      if (this.state === 'leaving_polling_area' || this.state === 'leaving') {
         return;
       }
+    }
+
+    // 0. Arriving / Loitering / Socializing
+    if (this.state === 'arriving') {
       if (this.moving) {
-        const left = this.stepToward(this.target, budget);
+        const left = this.stepToward(this.target, budget, obstacles, collision);
         if (left !== null) return;
         this.moving = false;
         this.yaw = this.target.yaw;
@@ -240,7 +338,7 @@ export class Civilian {
 
     if (this.state === 'loitering' || this.state === 'socializing') {
       if (this.moving) {
-        const left = this.stepToward(this.target, budget);
+        const left = this.stepToward(this.target, budget, obstacles, collision);
         if (left !== null) return;
         this.moving = false;
         this.yaw = this.target.yaw;
@@ -254,7 +352,7 @@ export class Civilian {
     // 1. In queue / shuffling
     if (this.state === 'queued' || this.state === 'moving_forward') {
       if (!this.moving) return;
-      if (this.stepToward(this.target, budget) !== null) return;
+      if (this.stepToward(this.target, budget, obstacles, collision) !== null) return;
       this.moving = false;
       this.yaw = this.target.yaw;
       this.state = 'queued';
@@ -273,7 +371,7 @@ export class Civilian {
       }
 
       if (this.moving) {
-        const left = this.stepToward(this.target, budget);
+        const left = this.stepToward(this.target, budget, obstacles, collision);
         if (left !== null) return;
         budget = 0;
         this.moving = false;
@@ -303,7 +401,7 @@ export class Civilian {
 
     // 4. Accredited: walking to ballot issuance table
     if (this.state === 'accredited') {
-      const left = this.stepToward(this.target, budget);
+      const left = this.stepToward(this.target, budget, obstacles, collision);
       if (left !== null) return;
       budget = 0;
       this.moving = false;
@@ -338,7 +436,7 @@ export class Civilian {
       }
 
       if (this.moving) {
-        const left = this.stepToward(this.target, budget);
+        const left = this.stepToward(this.target, budget, obstacles, collision);
         if (left !== null) return;
         budget = 0;
         this.moving = false;
@@ -372,11 +470,13 @@ export class Civilian {
       if (isBoxFree && (this.target.x !== box.x || this.target.z !== box.z)) {
         this.journeyContext.claimStation?.('ballot_deposit', this.id);
         this.target = box;
+        this.route = this.boxApproachRoute();
+        this.routeIndex = 0;
         this.moving = true;
       }
 
       if (this.moving) {
-        const left = this.stepToward(this.target, budget);
+        const left = this.stepToward(this.target, budget, obstacles, collision);
         if (left !== null) return;
         budget = 0;
         this.moving = false;
@@ -409,28 +509,10 @@ export class Civilian {
       return;
     }
 
-    // 11. Leaving polling area (or legacy leaving): walk exit route to off-screen despawn point
-    if (this.state === 'leaving_polling_area' || this.state === 'leaving') {
-      while (budget > 0) {
-        const point = this.route[this.routeIndex];
-        if (!point) break;
-        const left = this.stepToward(point, budget);
-        if (left !== null) return;
-        budget -= this.lastStepUsed;
-        this.routeIndex += 1;
-        if (this.routeIndex >= this.route.length) {
-          this.state = 'departed';
-          this.moving = false;
-          return;
-        }
-      }
-      return;
-    }
-
-    // 12. Staying to observe: walk to observation pose and remain there
+    // 11. Staying to observe: walk to observation pose and remain there
     if (this.state === 'staying_to_observe') {
       if (!this.moving) return;
-      const left = this.stepToward(this.target, budget);
+      const left = this.stepToward(this.target, budget, obstacles, collision);
       if (left !== null) return;
       this.moving = false;
       this.yaw = this.target.yaw;
@@ -488,7 +570,19 @@ export class Civilian {
         yaw: Math.PI,
       };
     }
-    this.moving = this.x !== this.target.x || this.z !== this.target.z;
+    this.route = isFree ? this.boxApproachRoute() : [];
+    this.routeIndex = 0;
+    this.moving = this.x !== this.target.x || this.z !== this.target.z || this.route.length > 0;
+  }
+
+  /**
+   * Step out level with the ballot box before walking in, so the stand is never cut across.
+   * Not needed once already level with (or past) the box on the open side.
+   */
+  private boxApproachRoute(): readonly Point2[] {
+    if (!this.journeyContext) return [];
+    const stations = this.journeyContext.stations;
+    return this.z >= stations.ballotDeposit.z ? [] : getBoothToBoxRoute(stations);
   }
 
   private setupPostVote(): void {
@@ -506,20 +600,20 @@ export class Civilian {
     } else if (this.postVoteChoice === 'observe') {
       this.state = 'staying_to_observe';
       this.target = this.journeyContext.observationPose;
-      this.route = [];
+      this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
       this.moving = this.x !== this.target.x || this.z !== this.target.z;
     } else if (this.postVoteChoice === 'socialize') {
       this.state = 'socializing';
       this.target = this.journeyContext.observationPose;
-      this.route = [];
+      this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
-      this.moving = this.x !== this.target.x || this.z !== this.target.z;
+      this.moving = true;
       this.stateTimer = 30;
     } else {
       this.state = 'loitering';
       this.target = this.journeyContext.observationPose;
-      this.route = [];
+      this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
       this.moving = this.x !== this.target.x || this.z !== this.target.z;
       this.stateTimer = 40;
@@ -529,21 +623,141 @@ export class Civilian {
   /**
    * Moves up to `max` metres toward `to`. Returns null if it arrived (and
    * snapped exactly onto it), otherwise the metres still to go.
+   *
+   * Two rules keep movement honest:
+   * - People: a step that would bring this civilian closer than the combined
+   *   personal-space radius to someone else is not taken. Free-walking civilians
+   *   first try to step round (always to their own fixed preferred side); queue
+   *   members and station-bound voters simply wait, so the line never reorders.
+   *   A step that moves away from someone is always allowed, so overlap resolves.
+   * - Walls: the resulting position is pushed out of any world collider.
    */
-  private stepToward(to: Point2, max: number): number | null {
+  private stepToward(
+    to: Point2,
+    max: number,
+    obstacles?: readonly MovementObstacle[],
+    collision?: CollisionWorld,
+  ): number | null {
     const dx = to.x - this.x;
     const dz = to.z - this.z;
     const dist = Math.hypot(dx, dz);
-    if (dist <= max) {
+    if (dist <= 0.0001) {
+      this.lastStepUsed = 0;
+      return null;
+    }
+
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const stepDist = Math.min(dist, max);
+    let nextX = this.x + ux * stepDist;
+    let nextZ = this.z + uz * stepDist;
+    let heading = Math.atan2(dx, dz);
+
+    if (obstacles) {
+      const blocking = this.findBlocker(nextX, nextZ, obstacles);
+      if (blocking) {
+        this.blocker = blocking.id ?? 'obstacle';
+        const side = this.canSidestep() ? this.trySidestep(ux, uz, stepDist, obstacles, collision) : null;
+        if (!side) {
+          // Wait. The step is not taken and the route/target are kept, so movement resumes when space opens.
+          this.lastStepUsed = 0;
+          return dist;
+        }
+        nextX = side.x;
+        nextZ = side.z;
+        heading = Math.atan2(nextX - this.x, nextZ - this.z);
+      }
+    }
+
+    if (collision) {
+      const resolved = collision.resolve({ x: nextX, z: nextZ }, this.radius);
+      if (obstacles && (resolved.x !== nextX || resolved.z !== nextZ)) {
+        const blocker = this.findBlocker(resolved.x, resolved.z, obstacles);
+        if (blocker) {
+          this.blocker = blocker.id ?? 'obstacle';
+          this.lastStepUsed = 0;
+          return dist;
+        }
+      }
+      nextX = resolved.x;
+      nextZ = resolved.z;
+    }
+
+    if (dist <= max && !collision && !obstacles) {
       this.x = to.x;
       this.z = to.z;
       this.lastStepUsed = dist;
       return null;
     }
-    this.x += (dx / dist) * max;
-    this.z += (dz / dist) * max;
-    this.yaw = Math.atan2(dx, dz);
-    this.lastStepUsed = max;
-    return dist - max;
+
+    const actualStep = Math.hypot(nextX - this.x, nextZ - this.z);
+    this.x = nextX;
+    this.z = nextZ;
+    if (actualStep > 0.0001) this.yaw = heading;
+    this.lastStepUsed = actualStep;
+    const remainingDist = Math.hypot(to.x - this.x, to.z - this.z);
+    if (remainingDist <= 0.001) {
+      this.x = to.x;
+      this.z = to.z;
+      return null;
+    }
+    return remainingDist;
+  }
+
+  /**
+   * The first person this step would walk into, or null. Checks the whole step
+   * (not just where it ends) so a large step cannot jump over someone. Moving
+   * away from someone is never blocked.
+   */
+  private findBlocker(nextX: number, nextZ: number, obstacles: readonly MovementObstacle[]): MovementObstacle | null {
+    for (const obs of obstacles) {
+      if (obs.id !== this.id && entersPersonalSpace(this.x, this.z, nextX, nextZ, obs, this.radius)) return obs;
+    }
+    return null;
+  }
+
+  /**
+   * Queue members hold their place, and station-bound voters normally wait their turn. But anyone who
+   * has been held up for a few seconds may step round, so two people in each other's way never
+   * wait on each other forever.
+   */
+  private canSidestep(): boolean {
+    if (this.blockedFor > DEADLOCK_SECONDS && this.state !== 'queued' && this.state !== 'moving_forward') return true;
+    switch (this.state) {
+      case 'arriving':
+      case 'loitering':
+      case 'socializing':
+      case 'staying_to_observe':
+      case 'leaving_polling_area':
+      case 'leaving':
+      case 'post_vote':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Tries a few headings off to this civilian's preferred side, then the other. Null if none is clear. */
+  private trySidestep(
+    ux: number,
+    uz: number,
+    stepDist: number,
+    obstacles: readonly MovementObstacle[],
+    collision?: CollisionWorld,
+  ): Point2 | null {
+    const side = this.sidePreference;
+    for (const deg of [55, 90, -55, -90]) {
+      const a = (deg * side * Math.PI) / 180;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const dirX = ux * c - uz * sn;
+      const dirZ = ux * sn + uz * c;
+      const x = this.x + dirX * stepDist;
+      const z = this.z + dirZ * stepDist;
+      if (this.findBlocker(x, z, obstacles)) continue;
+      if (collision?.isBlocked(x, z, this.radius)) continue;
+      return { x, z };
+    }
+    return null;
   }
 }

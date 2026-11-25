@@ -3,6 +3,8 @@
  * while keeping all interaction points and markers easily reachable.
  */
 
+export const PLAYER_RADIUS = 0.35;
+
 export interface BoxCollider {
   readonly id: string;
   readonly minX: number;
@@ -90,4 +92,21 @@ export class CollisionWorld {
 
     return { x: resX, z: resZ };
   }
+}
+
+/** Swept personal space. An actor already touching another can always back away. */
+export function entersPersonalSpace(
+  fromX: number, fromZ: number, toX: number, toZ: number,
+  other: { x: number; z: number; radius: number }, radius: number,
+): boolean {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const lengthSq = dx * dx + dz * dz;
+  if (!lengthSq) return false;
+  const x = other.x - fromX;
+  const z = other.z - fromZ;
+  const projection = (x * dx + z * dz) / lengthSq;
+  if (projection <= 0) return false;
+  const t = Math.min(1, projection);
+  return (x - dx * t) ** 2 + (z - dz * t) ** 2 < (radius + other.radius) ** 2 - 1e-10;
 }
