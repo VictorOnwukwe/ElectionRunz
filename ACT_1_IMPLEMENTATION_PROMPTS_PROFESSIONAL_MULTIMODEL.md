@@ -2537,7 +2537,434 @@ Test optional skip, completion, repeat prevention, reset, language. Run build.
 ```
 
 ---
-# Prompt 21 — Add Act 1 Public Trust / Civic Courage Hooks
+# Prompt 21 — Add INEC-Inspired Procedural Edge Cases and Voter Guidance
+
+**Model:** Gemini 3.8 Flash High via Antigravity
+
+**Architecture review:** Claude Sonnet via Claude Code if the current interaction framework needs structural changes before implementation.
+
+**Commit message:**  
+`feat: add procedural voter edge case interactions`
+
+```text
+Read:
+
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+
+Then inspect the interaction framework already implemented in Prompt 20.
+
+Do not rewrite Prompt 20’s interaction architecture unless the current implementation genuinely cannot support the scenarios below.
+
+## Purpose
+
+Add realistic procedural edge cases that:
+
+- commonly confuse voters,
+- can disrupt the voting process,
+- teach election procedure through gameplay,
+- make the polling unit feel less scripted,
+- give the player meaningful non-combat civic interactions.
+
+These are fictionalized gameplay scenarios inspired by official INEC procedures.
+
+The game is not a substitute for official election guidance.
+
+## Design principle
+
+Do not turn this into a quiz.
+
+Prefer:
+
+situation
+→ observation
+→ interaction
+→ consequence
+
+instead of:
+
+question
+→ textbook answer
+
+The player should encounter believable problems and respond naturally.
+
+## Use the existing interaction framework
+
+Use the reusable interaction system introduced in Prompt 20.
+
+Do not create a second dialogue or interaction system.
+
+Each scenario should define, where relevant:
+
+- unique id,
+- category,
+- trigger conditions,
+- NPC eligibility,
+- dialogue/prompt localization keys,
+- player response,
+- outcome,
+- civic metric effect,
+- repeat/cooldown policy,
+- cleanup/reset behavior.
+
+Suggested categories include:
+
+- PROCEDURAL_GUIDANCE
+- ACCESSIBILITY
+- ACCREDITATION_EXCEPTION
+- BALLOT_EXCEPTION
+- QUEUE_EXCEPTION
+
+Use existing project naming conventions if different.
+
+## Required Scenario 1 — Wrong Polling Unit
+
+Scenario:
+
+A voter arrives with a PVC but is at the wrong polling unit.
+
+Gameplay flow:
+
+1. NPC approaches the polling unit or attempts to join the queue.
+2. The mismatch is discovered through the official/process interaction.
+3. NPC becomes confused.
+4. Player may help direct them toward checking/finding the correct polling unit.
+5. NPC exits or transitions into a departure/help-seeking state.
+
+Do not teleport them magically.
+
+Do not invent a real destination unless one exists in configured game data.
+
+Learning goal:
+
+A voter must vote at the polling unit where they are registered.
+
+## Required Scenario 2 — Fingerprint Verification Fails
+
+Scenario:
+
+A voter's fingerprint is not recognized during BVAS accreditation.
+
+Gameplay flow:
+
+1. fingerprint attempt fails,
+2. NPC becomes worried/confused,
+3. official proceeds to fallback verification,
+4. player may reassure or clarify that the process is not necessarily over.
+
+Current official INEC guidance provides for facial recognition when fingerprint verification fails.
+
+Important:
+
+- player must not operate the BVAS,
+- do not expose biometric data,
+- do not imply every failed fingerprint attempt automatically results in successful accreditation,
+- keep the scenario simplified.
+
+## Required Scenario 3 — Priority / Accessibility Assistance
+
+Implement at least one meaningful accessibility/priority case.
+
+Possible voters:
+
+- elderly voter,
+- pregnant voter,
+- nursing mother,
+- voter with disability,
+- visually impaired voter.
+
+Gameplay may include:
+
+- directing them toward priority handling,
+- helping identify the correct path/area,
+- clearing an obstructed route,
+- pointing them toward the appropriate official.
+
+Do not make the player physically control the voter.
+
+Do not patronize the NPC.
+
+## Required Scenario 4 — Accidental Ballot Spoilage
+
+Scenario:
+
+A voter accidentally damages or improperly marks/handles a ballot before successfully casting it.
+
+Gameplay flow:
+
+1. NPC becomes confused before ballot deposit,
+2. asks what to do,
+3. correct guidance is to return to / notify the appropriate election official,
+4. official handles the simplified spoiled-ballot process.
+
+The player must not advise the NPC to:
+
+- hide the ballot,
+- throw it away,
+- cast it anyway without guidance.
+
+Do not simulate detailed legal adjudication.
+
+## Required Scenario 5 — Phone / Photography in Voting Cubicle
+
+Scenario:
+
+A voter approaches or enters the private voting area while visibly using a phone or photographic device.
+
+Gameplay:
+
+- official reminds the voter about ballot secrecy / device restriction,
+- player may reinforce the privacy guidance if the interaction system allows.
+
+Do not create a confiscation mechanic.
+
+Do not encourage photographing a marked ballot.
+
+Learning goal:
+
+The voter's choice should remain private.
+
+## Required Scenario 6 — Queue Closing / Last Eligible Voter
+
+Prepare a lightweight representation of the queue cutoff rule.
+
+Current official guidance allows voters already in the queue at official closing time to complete accreditation and voting.
+
+Gameplay concept:
+
+1. trigger a debug/demo “queue cutoff” state,
+2. voters already in queue remain eligible,
+3. newly arriving voters after cutoff are not added to the voting queue.
+
+Do not fully implement poll closing/counting here.
+
+This may be partially scaffolded if Act 1 timing does not yet support closing time.
+
+## Optional Scenario 7 — BVAS Malfunction
+
+If it fits without a major architecture expansion:
+
+- accreditation pauses,
+- queue progression pauses,
+- official communicates a delay,
+- voters show mild frustration,
+- after a short simulated resolution/replacement interval, polling resumes.
+
+Do not make the player repair the BVAS.
+
+Do not build hardware simulation.
+
+If this requires major new systems, document it for Act 2 instead.
+
+## Optional Scenario 8 — Polling Location / Voting Point Confusion
+
+Scenario:
+
+A voter reaches the polling venue but is unsure which queue or voting point applies to them.
+
+Gameplay:
+
+- NPC asks for help,
+- player directs them using signage or a fictional locator/help interface.
+
+Do not build multiple polling units solely for this scenario.
+
+Keep it compatible with future expansion.
+
+## Scenario frequency
+
+These edge cases must be occasional.
+
+Normal voting should remain dominant.
+
+Use configurable trigger probabilities / cooldowns.
+
+Do not hard-code scenario probability inside NPC classes.
+
+Suggested philosophy:
+
+- ordinary voting: very common,
+- minor confusion: occasional,
+- equipment/process disruption: rare.
+
+## Prevent repetition
+
+Use:
+- once-per-NPC,
+- once-per-run,
+- category cooldowns,
+or similar existing interaction controls.
+
+Do not let the player get the same procedural case repeatedly in a short period.
+
+## NPC autonomy
+
+These scenarios must coexist with the autonomous polling simulation.
+
+Ordinary voters should continue:
+
+- arriving,
+- queueing,
+- accrediting,
+- voting,
+- leaving/observing,
+
+unless the scenario logically affects the whole process, such as equipment malfunction.
+
+Do not freeze the entire polling unit for a local interaction.
+
+## Civic metric
+
+Correct assistance may:
+
+- slightly increase Civic Courage / Public Trust,
+- help an NPC resume voting,
+- reduce confusion,
+- redirect an NPC correctly.
+
+Do not make score rewards excessive.
+
+Ignoring an optional interaction should usually have little or no penalty.
+
+## Localization
+
+Support:
+
+- English,
+- Nigerian Pidgin.
+
+Keep Pidgin natural and restrained.
+
+Keep recognizable official acronyms like:
+
+- PVC
+- BVAS
+
+where appropriate.
+
+## Official-guidance boundary
+
+If a procedural detail is uncertain, changed, or not clearly supported by current INEC guidance:
+
+- do not invent a definitive rule,
+- keep the scenario generic,
+- let the fictional election official make the decision,
+- document the uncertainty.
+
+The game should improve process literacy, not act as legal advice.
+
+## Debug triggering
+
+Because these scenarios may be rare, add development-only ways to trigger them intentionally.
+
+Examples:
+
+- triggerWrongPollingUnit()
+- triggerFingerprintFallback()
+- triggerSpoiledBallot()
+- triggerQueueCutoff()
+
+Use the existing debug system.
+
+Do not expose debug triggers in production.
+
+## Reset behavior
+
+Reset must clear:
+
+- active scenario state,
+- NPC scenario assignments,
+- temporary queue cutoff state,
+- malfunction state,
+- special prompts,
+- completion flags,
+- cooldowns as appropriate.
+
+NPCs must not remain stranded in an exception state after reset.
+
+## Edge cases to test
+
+Explicitly verify:
+
+1. wrong-PU voter exits cleanly,
+2. fingerprint fallback does not freeze accreditation,
+3. priority/accessibility voter reaches the proper area,
+4. spoiled-ballot voter returns to official flow,
+5. phone/cubicle reminder resolves cleanly,
+6. already-queued voter remains eligible after cutoff,
+7. post-cutoff arrival does not enter queue,
+8. two procedural scenarios do not overlap on one NPC,
+9. reset clears all scenario state,
+10. player walking away does not strand the NPC,
+11. ordinary autonomous voters continue around local edge cases,
+12. localization works.
+
+## Acceptance criteria
+
+Complete when:
+
+- at least five required procedural edge cases are functional,
+- they use Prompt 20’s interaction framework,
+- scenarios are occasional rather than constant,
+- NPC voting remains autonomous,
+- scenarios teach procedure through gameplay,
+- no scenario reveals private vote choice,
+- player does not become an election official,
+- reset works,
+- debug triggering works,
+- English/Pidgin work,
+- production build succeeds,
+- no obvious console errors are introduced.
+
+## Do not implement
+
+Do not add:
+
+- real voter personal data,
+- actual biometric storage,
+- legal enforcement simulation,
+- arrests/prosecution,
+- vote-buying systems,
+- violence/intimidation,
+- counting disputes,
+- result transmission,
+- collation discrepancies.
+
+Those belong to later prompts/acts.
+
+## Verification
+
+Before finishing:
+
+1. manually trigger every implemented scenario,
+2. observe normal polling between scenarios,
+3. test interruption/cancellation,
+4. test reset,
+5. test English/Pidgin,
+6. test mobile UI,
+7. run relevant tests,
+8. run production build,
+9. document any scenario deferred to Act 2.
+
+Do not stop at a recoverable repository mismatch.
+
+Inspect the actual current implementation and adapt.
+
+## Final response format
+
+### Changed
+### Procedural Scenarios Added
+### INEC-Inspired Behaviors
+### Interaction Framework Integration
+### Verification
+### Deferred Scenarios
+```
+
+---
+
+# Prompt 22 — Add Act 1 Public Trust / Civic Courage Hooks
 
 **Model:** Gemini 3.8 Flash Medium via Antigravity
 
@@ -2570,7 +2997,7 @@ Test positive change, negative change, clamp, reset. Run build/tests.
 
 ---
 
-# Prompt 22 — Add Act 1 Checkpoint and Resume Support
+# Prompt 23 — Add Act 1 Checkpoint and Resume Support
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2617,7 +3044,7 @@ Run build/tests and manually test reload paths.
 
 ---
 
-# Prompt 23 — Mobile UX Review for Act 1
+# Prompt 24 — Mobile UX Review for Act 1
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2662,7 +3089,7 @@ Document tested/simulated viewports, issues found/fixed, and remaining limitatio
 ```
 
 ---
-# Prompt 24 — Performance Pass for Act 1
+# Prompt 25 — Performance Pass for Act 1
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2725,7 +3152,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 25 — Harden Act 1 Reset and Replay
+# Prompt 26 — Harden Act 1 Reset and Replay
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -2773,7 +3200,7 @@ Run build/tests and report remaining reset limitation.
 ```
 
 ---
-# Prompt 26 — Act 1 Acceptance Audit
+# Prompt 27 — Act 1 Acceptance Audit
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2845,7 +3272,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 27 — Act 1 Polish Pass
+# Prompt 28 — Act 1 Polish Pass
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -2899,7 +3326,7 @@ Run full Act 1 after polishing and report what changed, why, and remaining rough
 
 ---
 
-# Prompt 28 — Prepare Act 1 Systems for Act 2 Handoff
+# Prompt 29 — Prepare Act 1 Systems for Act 2 Handoff
 
 **Model:** Claude Sonnet via Claude Code
 
