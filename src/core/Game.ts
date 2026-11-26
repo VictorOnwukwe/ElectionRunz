@@ -14,9 +14,13 @@ import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
 import { ChatterSystem } from '../npc/ChatterSystem';
+import { DELAY_CHATTER } from '../npc/chatterData';
 import { AssistanceView } from '../npc/AssistanceView';
 import { AssistancePanel } from '../ui/AssistancePanel';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
+import { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
+import { CivicMetric } from '../election/civic/CivicMetric';
+import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
 import { ChatterBubbleView } from '../ui/ChatterBubbleView';
 import { QueueDebugView } from '../debug/QueueDebugView';
@@ -92,6 +96,10 @@ export class Game {
   readonly chatter: ChatterSystem;
   /** Optional, once-per-run voter help during Act 1. Later systems can subscribe to `assistance.events.helped`. */
   readonly assistance: VoterAssistance;
+  /** Civic standing gained by helping; read-only for the HUD later. Never reduced. */
+  readonly civic: CivicMetric;
+  /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
+  readonly scenarios: ProceduralScenarioDirector;
   readonly officials: OfficialService;
   readonly officialView: OfficialView;
   /** The timed accreditation sequence at the official's desk. */
@@ -112,6 +120,7 @@ export class Game {
   private readonly chatterBubble: ChatterBubbleView;
   private readonly assistanceView: AssistanceView;
   private readonly assistancePanel: AssistancePanel;
+  private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -208,6 +217,19 @@ export class Game {
       chatter: this.chatter,
     });
     this.assistance = new VoterAssistance();
+    this.civic = new CivicMetric(this.config.civic);
+    this.scenarios = new ProceduralScenarioDirector({
+      queue: this.queue,
+      population: this.population,
+      assistance: this.assistance,
+      tuning: this.config.scenarios,
+      // Cases start only once the player has control, the tutorial card is gone and nothing covers the screen.
+      canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive,
+    });
+    // Helping earns a little civic standing (once per case, capped per run). Skipping costs nothing.
+    this.assistance.events.on('helped', ({ id, civicDelta }) => {
+      this.civic.reward(civicDelta, id);
+    });
     this.assistanceView = new AssistanceView(this.assistance);
     this.world.scene.add(this.assistanceView.root);
     this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance });
@@ -279,6 +301,31 @@ export class Game {
         enabled: () => this.canInteract() && !this.tutorialPromptVisible() && this.assistance.canOpen(r.id),
       });
     }
+
+    // Procedural cases put a voter in front of the player for a while: offer "talk" only while they wait.
+    this.scenarios.events.on('situationStarted', ({ requestId, x, z, radius }) => {
+      this.interactions.register({
+        id: `assist:${requestId}`,
+        x,
+        z,
+        radius,
+        labelKey: 'assist.talk',
+        enabled: () => this.canInteract() && !this.tutorialPromptVisible() && this.assistance.canOpen(requestId),
+      });
+    });
+    this.scenarios.events.on('situationEnded', ({ requestId }) => this.interactions.unregister(`assist:${requestId}`));
+    // Short notes from the officials: shown when they are near the player, or when they concern the whole unit.
+    this.scenarios.events.on('notice', ({ key, x, z }) => {
+      const p = this.world.player.root.position;
+      if (x === null || z === null || Math.hypot(p.x - x, p.z - z) < 14) {
+        this.interactionPrompt.showMessage(this.i18n.t(key));
+      }
+    });
+    this.scenarios.events.on('mood', () => {
+      const p = this.world.player.root.position;
+      const item = DELAY_CHATTER[Math.floor(Math.random() * DELAY_CHATTER.length)]!;
+      this.chatter.triggerRandomChatter(p.x, p.z, this.queue.civilians, item);
+    });
 
     const accreditationPoint = getMarker('accreditation_point');
     if (accreditationPoint) {
@@ -412,6 +459,10 @@ export class Game {
     this.ballotSelection.events.on('cancelled', () => {
       this.cameraRig.setPrivacyFraming(null);
     });
+    this.scenarioDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled
+        ? new ScenarioDebugPanel({ parent: options.hud, director: this.scenarios })
+        : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -610,6 +661,8 @@ export class Game {
     this.soundEffects.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
+    this.scenarioDebugPanel?.dispose();
+    this.scenarios.dispose();
     this.assistance.dispose();
     this.chatterBubble.dispose();
     this.chatter.dispose();
@@ -666,11 +719,13 @@ export class Game {
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
+    this.scenarios.update(dt);
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
     if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
-    this.assistanceView.update(dt, pos.x, pos.z);
+    this.assistanceView.update(dt, pos.x, pos.z, this.scenarios.markerTargets());
+    this.scenarioDebugPanel?.render();
     if (active && !locked && !this.tutorialPromptVisible() && !this.assistance.isActive) {
       this.chatter.update(dt, pos.x, pos.z, this.queue.civilians);
     } else {
@@ -729,6 +784,9 @@ export class Game {
     this.world.player.setHasBallot(false);
     this.world.pollingUnit.clearDepositedPaper();
     this.ballotSelection.reset();
+    // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
+    this.scenarios.reset();
+    this.civic.reset();
     this.queue.reset();
     this.population.reset();
     this.chatter.reset();
@@ -783,6 +841,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `civic ${this.civic.value}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option

@@ -103,6 +103,29 @@ At the voting booth (after collecting a ballot) the player marks one fictional p
 - Copy rule: no confrontation, no obligation to stay, no suggestion that voting needs follow-up. `act1CompletionUi.test.ts` checks both languages against a forbidden-wording list.
 - A reset cancels a pending completion and clears the card and handoff flag. Repeated deposits are refused by `OfficialService`, and a stray second `voteCast` event is ignored.
 
+## Polling-unit edge cases (Act 1)
+
+Small, fictionalised cases inspired by how Nigerian polling units run, so the unit does not feel scripted. They are **simplified on purpose**: the game builds process literacy and is not official guidance (INEC's own guidelines and notices are the authority). Nothing here names a party, a candidate or a real polling unit, and the player is only ever a fellow voter helping another person, never an official.
+
+| Case | What happens | The one helpful response |
+| --- | --- | --- |
+| Wrong polling unit | A new arrival is unsure their card matches this unit | Point them to the officials and the board |
+| Signage confusion | A new arrival cannot tell where the line starts | Show the board and the back of the line |
+| Priority assistance | A voter with a cane is struggling to stand | Guide them to the desk official, who sees them as soon as the desk is free |
+| Fingerprint fallback | The device cannot read a voter's fingerprint | Reassure them. The official verifies another way; a small chance it still fails and they leave, with no penalty to you |
+| Spoiled ballot | A voter thinks they marked their paper wrongly | Tell them to speak to the official at the ballot desk, who replaces it |
+| Phone in the cubicle | A voter heads to the booth holding a phone | Remind them the cubicle is for private voting |
+| BVAS malfunction | The device stops; accreditation and the line pause, then resume | None. The player does not repair anything; voters grumble a little |
+| Line cutoff | The line closes: those already in it finish, a couple of late arrivals are turned away | State only (debug-started for now) |
+
+- **Frequency** (all in `config.scenarios`, none in NPC code): a quiet opening, then a roll every 18-32 s that starts a case about 40% of the time; one case at a time; a gap between cases, a longer gap per category, a cooldown and a run limit per case; and a voter is never used twice. Cases wait for a suitable voter (it can take a minute) and give up if none appears.
+- **Never stuck:** if the player does nothing every case finishes by itself. Every held voter has a self-expiring failsafe, and reset hands everyone, the line and the device back.
+- **Framework:** `ProceduralScenarioDirector` (`src/election/scenarios`) registers dynamic requests with `VoterAssistance` (the same card, `Talk` prompt and once-per-case rules as above) and borrows one voter at a time through `Civilian.exception`, `hold` and `sendHome`. The queue gained `closeQueue`/`reopenQueue` and `setProgressHeld`.
+- **Civic metric:** `CivicMetric` (Civic Courage, 0-100, starts at 50) is raised a little per helped case, once per case, capped per run. Ignoring a case costs nothing: there is no penalty path.
+- **Dev triggers:** a panel at top left (debug only) has one button per case plus **Reopen line**. From the console: `game.scenarios.triggerWrongPollingUnit()`, `.triggerSignageConfusion()`, `.triggerPriorityAssistance()`, `.triggerFingerprintFallback()`, `.triggerSpoiledBallot()`, `.triggerPhoneInCubicle()`, `.triggerBvasMalfunction()`, `.triggerQueueCutoff()`, `.clearQueueCutoff()`, `.snapshot()`. A case that needs a particular voter (for example one at the desk) waits for one and nudges the unit to produce one.
+- **Uncertain or simplified:** the real spoiled-ballot procedure, how a voter is handled after a failed fingerprint read (and any 2026 change to the BVAS rules) and the exact order of events differ in detail across sources, so the game shows a generic, gentle outcome and gives only general guidance.
+- **Deferred:** the cutoff is not yet scheduled by the clock (debug only); no results counting, no agents or observers, no disputes, no accessible-ballot tools. The player cannot be turned away by a case (the fingerprint outcome only affects the other voter).
+
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.
@@ -164,6 +187,6 @@ Key rules:
 Three optional, non-combat moments: a lost voter asks where the line starts, a first-time voter asks what happens next, an elderly voter asks where to wait. Each is a person standing in the compound with a floating marker, offered once the tutorial is done.
 
 - **Flow:** *Talk* → a small card (not a modal; movement is never locked) → one helpful button, or **Not now** (Enter helps, Escape skips) → a short thank-you. The card closes by itself after 20 s, if you walk away, or if another card (accreditation, ballot) opens.
-- **Once per run:** helping completes a request for good; skipping lets you ask again. `VoterAssistance` (`src/election/assistance`) is pure logic with a `helped` event. No civic metric exists yet, so nothing is awarded; the future metric should subscribe to `assistance.events.helped`.
+- **Once per run:** helping completes a request for good; skipping lets you ask again. `VoterAssistance` (`src/election/assistance`) is pure logic with a `helped` event. Helping now earns a little standing in `CivicMetric` (see below).
 - **Reset:** the Act 1 reset makes everyone need help again.
 - **Copy:** English and Nigerian Pidgin in `translations.ts` (`assist.*`). The player speaks as a fellow voter, never as an official, and gives only general directions.

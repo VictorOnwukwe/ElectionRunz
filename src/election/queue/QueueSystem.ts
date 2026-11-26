@@ -56,6 +56,9 @@ export interface QueueEvents {
   driftWarning: { readonly secondsLeft: number };
   civilianReleased: { readonly id: string };
   reset: Record<string, never>;
+  /** The line closed: voters already in it may finish, nobody new is added. */
+  closed: { readonly eligible: number };
+  reopened: Record<string, never>;
   /** Anything about the line's membership or status changed. */
   changed: Record<string, never>;
 }
@@ -125,6 +128,12 @@ export class QueueSystem implements QueueMembership {
   private readonly collision?: CollisionWorld;
   private readonly civilianById = new Map<string, Civilian>();
   private readonly stationOccupants = new Map<StationName, string>();
+
+  /** Queue cutoff: the line is closed to newcomers, but everyone already in it stays eligible. */
+  private closed = false;
+  private readonly eligibleAtClose = new Set<string>();
+  /** A scenario (equipment trouble) has paused the line's progress. */
+  private progressHeld = false;
 
   private releaseTimer = 0;
   private driftTimer = 0;
@@ -277,13 +286,57 @@ export class QueueSystem implements QueueMembership {
 
   // ---- commands ----------------------------------------------------------
 
-  /** Whether the queue has capacity for another occupant (player or civilian). */
+  /** Whether the queue has capacity for another occupant (player or civilian), and is still open. */
   canJoinCivilian(): boolean {
-    return !this.queue.isFull;
+    return !this.closed && !this.queue.isFull;
+  }
+
+  /** True once the line has been closed to newcomers (queue cutoff). */
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
+  /** Whether this occupant was in the line when it closed. Always false while the line is open. */
+  wasEligibleAtClose(id: string): boolean {
+    return this.closed && this.eligibleAtClose.has(id);
+  }
+
+  /**
+   * Closes the line to newcomers. Everyone already in it (the player included) is remembered and keeps being
+   * served as normal; `joinCivilian` / `joinPlayer` now refuse with `closed`. Does not start any counting.
+   */
+  closeQueue(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.eligibleAtClose.clear();
+    for (const id of this.queue.snapshot()) this.eligibleAtClose.add(id);
+    this.events.emit('closed', { eligible: this.eligibleAtClose.size });
+    this.events.emit('changed', {});
+  }
+
+  reopenQueue(): void {
+    if (!this.closed) return;
+    this.closed = false;
+    this.eligibleAtClose.clear();
+    this.events.emit('reopened', {});
+    this.events.emit('changed', {});
+  }
+
+  /** Equipment trouble: the line stops being served until released. Voters stay where they are. */
+  get isProgressHeld(): boolean {
+    return this.progressHeld;
+  }
+
+  setProgressHeld(held: boolean): void {
+    if (this.progressHeld === held) return;
+    this.progressHeld = held;
+    this.releaseTimer = 0;
+    this.events.emit('changed', {});
   }
 
   /** A civilian joins at the back of the queue. */
   joinCivilian(civilian: Civilian): JoinResult {
+    if (this.closed) return { ok: false, reason: 'closed' };
     const result = this.queue.enqueue(civilian.id);
     if (!result.ok) return result;
     if (!this.civilianById.has(civilian.id)) {
@@ -355,6 +408,7 @@ export class QueueSystem implements QueueMembership {
 
   /** The player joins at the back. Joining twice, or into a full line, changes nothing. */
   joinPlayer(): JoinResult {
+    if (this.closed) return { ok: false, reason: 'closed' };
     const result = this.queue.enqueue(PLAYER_OCCUPANT_ID);
     if (!result.ok) return result;
     this.releaseTimer = 0;
@@ -395,18 +449,7 @@ export class QueueSystem implements QueueMembership {
       this.events.emit('playerLeft', { reason: 'served' });
     } else {
       const civilian = this.civilianById.get(id);
-      if (civilian) {
-        const obsIndex = this.civilians.indexOf(civilian) % this.observationPoses.length;
-        const observationPose = this.observationPoses[obsIndex] ?? { x: -6.5, z: 2.5, yaw: 0 };
-        civilian.startVoterJourney({
-          stations: this.stationPoses,
-          exitRoute: this.exitRoute,
-          observationPose,
-          isStationAvailable: (st, cid) => this.isStationAvailable(st, cid),
-          claimStation: (st, cid) => this.claimStation(st, cid),
-          releaseStation: (st, cid) => this.releaseStation(st, cid),
-        });
-      }
+      if (civilian) this.startJourney(civilian);
       this.events.emit('civilianReleased', { id });
     }
     this.retarget();
@@ -414,6 +457,20 @@ export class QueueSystem implements QueueMembership {
     if (before >= 0 && after >= 0 && after !== before) this.events.emit('playerAdvanced', { slotIndex: after });
     this.events.emit('changed', {});
     return id;
+  }
+
+  /** Hands a civilian into the autonomous voter journey (accreditation onward), wherever they are standing. */
+  startJourney(civilian: Civilian): void {
+    const obsIndex = this.civilians.indexOf(civilian) % this.observationPoses.length;
+    const observationPose = this.observationPoses[obsIndex] ?? { x: -6.5, z: 2.5, yaw: 0 };
+    civilian.startVoterJourney({
+      stations: this.stationPoses,
+      exitRoute: this.exitRoute,
+      observationPose,
+      isStationAvailable: (st, cid) => this.isStationAvailable(st, cid),
+      claimStation: (st, cid) => this.claimStation(st, cid),
+      releaseStation: (st, cid) => this.releaseStation(st, cid),
+    });
   }
 
   /** Advance the simulation. `playerX/Z` is where the player is standing. */
@@ -461,6 +518,9 @@ export class QueueSystem implements QueueMembership {
     this.releaseTimer = 0;
     this.clearDrift();
     this.atFront = false;
+    this.closed = false;
+    this.eligibleAtClose.clear();
+    this.progressHeld = false;
     this.events.emit('reset', {});
     this.events.emit('changed', {});
   }
@@ -505,6 +565,7 @@ export class QueueSystem implements QueueMembership {
 
   /** The line flows autonomously, pausing only when the player is at the front. */
   private canAutoRelease(): boolean {
+    if (this.progressHeld) return false;
     const front = this.queue.frontId;
     if (front === null || front === PLAYER_OCCUPANT_ID) return false;
     if (!this.settings.autoAdvance && !this.isPlayerQueued) return false;

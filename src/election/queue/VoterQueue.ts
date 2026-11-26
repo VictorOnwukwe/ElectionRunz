@@ -3,7 +3,7 @@ export const PLAYER_OCCUPANT_ID = 'player';
 
 export type JoinResult =
   | { readonly ok: true; readonly slotIndex: number }
-  | { readonly ok: false; readonly reason: 'already_queued' | 'full' };
+  | { readonly ok: false; readonly reason: 'already_queued' | 'full' | 'closed' };
 
 /**
  * The ordered line, and nothing else: who stands where. Pure data, no time, no

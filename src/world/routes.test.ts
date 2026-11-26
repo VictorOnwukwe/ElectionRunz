@@ -4,6 +4,11 @@ import { PollingUnitBlockout } from './PollingUnitBlockout';
 import {
   getArrivalOutsidePoints,
   getBoothToBoxRoute,
+  getDeclinedVoterRoute,
+  getEntryHelpSpot,
+  getPriorityRoute,
+  getPriorityWaitingPose,
+  getTurnAwayRoute,
   getEntranceRouteTo,
   getObservationPoses,
   getPollingStationPoses,
@@ -127,5 +132,37 @@ describe('pedestrian routes never cross walls or fixed obstacles', () => {
         if (Math.abs(w.z - s.z) < 0.6) expect(Math.abs(w.x - s.x)).toBeGreaterThan(1.0);
       }
     }
+  });
+
+  describe('scenario routes and poses', () => {
+    it('the entry help spot and priority waiting pose stand in open ground', () => {
+      for (const p of [getEntryHelpSpot(), getPriorityWaitingPose()]) {
+        expect(world.isBlocked(p.x, p.z, RADIUS), `(${p.x}, ${p.z})`).toBe(false);
+      }
+    });
+
+    it('the arrival gate to the entry help spot is clear', () => {
+      expectClear('to help spot', [...getEntranceRouteTo(getArrivalOutsidePoints()[0]!, getEntryHelpSpot()), getEntryHelpSpot()]);
+    });
+
+    it('the priority route is clear, from the help spot to the waiting pose', () => {
+      expectClear('priority', [getEntryHelpSpot(), ...getPriorityRoute(), getPriorityWaitingPose()]);
+    });
+
+    it('the turn-away route walks out through the gate without crossing a wall', () => {
+      expectClear('turn away', [{ x: 3.5, z: 9 }, ...getTurnAwayRoute()]);
+    });
+
+    it('a voter the official could not verify can walk from the desk out of the gate', () => {
+      expectClear('declined', [stations.accreditation, ...getDeclinedVoterRoute()]);
+    });
+
+    it('the priority lane keeps clear of the queue column', () => {
+      for (const p of [...getPriorityRoute(), getPriorityWaitingPose()]) {
+        for (const s of slots) {
+          if (Math.abs(p.z - s.z) < 0.6) expect(Math.abs(p.x - s.x)).toBeGreaterThan(1.0);
+        }
+      }
+    });
   });
 });

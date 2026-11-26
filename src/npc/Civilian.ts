@@ -67,6 +67,15 @@ export interface VoterJourneyContext {
   readonly onPostVote?: (civilian: Civilian) => void;
 }
 
+/** Something a voter visibly carries. Drawn by `QueueView`; used by procedural scenarios. */
+export type CivilianCarrying = 'phone' | 'cane';
+
+/** Marks a civilian as taking part in a procedural scenario. Ordinary systems leave such a civilian alone. */
+export interface CivilianException {
+  readonly scenarioId: string;
+  readonly instanceId: string;
+}
+
 export interface CivilianOptions {
   readonly timings?: Partial<CivilianVoterTimings>;
   readonly postVoteChoice?: PostVoteChoice;
@@ -105,6 +114,16 @@ export class Civilian {
   stateTimer = 0;
   readonly radius = 0.35;
 
+  /**
+   * Set while a procedural scenario owns this civilian. The population director does not make
+   * arrival or queue decisions for them, and no scenario may claim a civilian that already has one.
+   */
+  exception: CivilianException | null = null;
+  /** What this voter is visibly carrying, if anything (a phone, a walking stick). */
+  carrying: CivilianCarrying | null = null;
+  /** Extra seconds spent at the ballot desk the next time they collect a ballot (a replacement paper). */
+  collectBonusSeconds = 0;
+
   readonly timings: CivilianVoterTimings;
   private readonly initialState: CivilianState;
 
@@ -116,6 +135,9 @@ export class Civilian {
   private lastStepUsed = 0;
   private blocker: string | null = null;
   private blockedFor = 0;
+  /** While above zero the civilian stands where they are: no movement, no timers. Counts down by itself. */
+  private holdRemaining = 0;
+  private holdLabel: string | null = null;
   /** Which way this civilian prefers to step round someone in the way: +1 or -1. Fixed per id so it never flickers. */
   private readonly sidePreference: 1 | -1;
 
@@ -162,6 +184,47 @@ export class Civilian {
   /** True while shuffling toward a queue slot in the line. */
   get isSettling(): boolean {
     return (this.state === 'queued' || this.state === 'moving_forward') && this.moving;
+  }
+
+  /** True while the civilian is standing still on a scenario's behalf. */
+  get isHeld(): boolean {
+    return this.holdRemaining > 0;
+  }
+
+  get heldFor(): string | null {
+    return this.holdRemaining > 0 ? this.holdLabel : null;
+  }
+
+  /**
+   * Freezes this civilian in place for at most `seconds` (their timers stop too, so a voter held
+   * mid-accreditation resumes where they left off). The hold ends by itself, so nobody can be left
+   * stranded if whatever asked for it never comes back.
+   */
+  hold(seconds: number, label = 'hold'): void {
+    this.holdRemaining = Math.max(0, seconds);
+    this.holdLabel = this.holdRemaining > 0 ? label : null;
+  }
+
+  releaseHold(): void {
+    this.holdRemaining = 0;
+    this.holdLabel = null;
+  }
+
+  /**
+   * Turned away or declined at accreditation: lets go of every station, drops the hold, and walks
+   * the given route out of the polling unit.
+   */
+  sendHome(route: readonly Point2[]): void {
+    this.releaseHold();
+    if (this.journeyContext) {
+      this.journeyContext.releaseStation?.('accreditation', this.id);
+      this.journeyContext.releaseStation?.('ballot_collection', this.id);
+      this.journeyContext.releaseStation?.('voting_booth', this.id);
+      this.journeyContext.releaseStation?.('ballot_deposit', this.id);
+    }
+    this.hasBallot = false;
+    this.carrying = null;
+    this.leave(route);
   }
 
   /** Id of the person currently stopping this civilian (player or civilian), or null. Debug only. */
@@ -295,6 +358,12 @@ export class Civilian {
     obstacles?: readonly MovementObstacle[],
     collision?: CollisionWorld,
   ): void {
+    if (this.holdRemaining > 0) {
+      this.holdRemaining -= dt;
+      if (this.holdRemaining <= 0) this.releaseHold();
+      return;
+    }
+
     const effectiveSpeed = speed * this.timings.speedMultiplier;
     let budget = effectiveSpeed * dt;
 
@@ -407,7 +476,8 @@ export class Civilian {
       this.moving = false;
       this.yaw = this.target.yaw;
       this.state = 'collecting_ballot';
-      this.stateTimer = this.timings.ballotCollectionDuration;
+      this.stateTimer = this.timings.ballotCollectionDuration + this.collectBonusSeconds;
+      this.collectBonusSeconds = 0;
       return;
     }
 
@@ -529,6 +599,10 @@ export class Civilian {
       this.journeyContext.releaseStation?.('ballot_deposit', this.id);
     }
     this.journeyContext = null;
+    this.exception = null;
+    this.carrying = null;
+    this.collectBonusSeconds = 0;
+    this.releaseHold();
     this.state = this.initialState;
     this.moving = false;
     this.hasBallot = false;

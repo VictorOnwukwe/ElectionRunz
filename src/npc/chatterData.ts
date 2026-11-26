@@ -159,3 +159,23 @@ export const ACT_1_CHATTER: readonly ChatterItem[] = [
     },
   },
 ];
+
+/** Mild, neutral grumbling while the accreditation device is down. Never blames anyone. */
+export const DELAY_CHATTER: readonly ChatterItem[] = [
+  {
+    id: 'delay_01',
+    category: 'waiting',
+    text: {
+      en: 'The device is slow today. We will wait; it is only a small delay.',
+      pcm: 'Di device dey slow today. We go wait; na small delay.',
+    },
+  },
+  {
+    id: 'delay_02',
+    category: 'waiting',
+    text: {
+      en: 'Hopefully they fix it soon. The line is patient.',
+      pcm: 'Hope say dem go fix am soon. Di line dey patient.',
+    },
+  },
+];

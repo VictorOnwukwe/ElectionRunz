@@ -64,6 +64,8 @@ export class OfficialService {
   isAccreditationEligible(): boolean {
     if (this.isPlayerAccredited) return false;
     if (!this.queue.canAccredit) return false;
+    // Equipment trouble at the desk: nobody is accredited until the official has it working again.
+    if (this.queue.isProgressHeld) return false;
     const { act, phase } = this.progress.state;
     if (act !== 'act1_vote') return false;
     return phase === 'queue' || phase === 'accreditation';

@@ -18,6 +18,8 @@ interface Figure {
   readonly root: THREE.Group;
   readonly body: THREE.Group;
   readonly ballotMesh: THREE.Mesh;
+  readonly caneMesh: THREE.Mesh;
+  readonly phoneMesh: THREE.Mesh;
   readonly phase: number;
   readonly swayAmount: number;
 }
@@ -39,6 +41,10 @@ export class QueueView {
   private readonly headGeo: THREE.SphereGeometry;
   private readonly ballotGeo: THREE.BoxGeometry;
   private readonly ballotMat: THREE.MeshStandardMaterial;
+  private readonly caneGeo: THREE.CylinderGeometry;
+  private readonly caneMat: THREE.MeshStandardMaterial;
+  private readonly phoneGeo: THREE.BoxGeometry;
+  private readonly phoneMat: THREE.MeshStandardMaterial;
   private readonly shirtMats: THREE.MeshStandardMaterial[] = [];
   private readonly pantsMats: THREE.MeshStandardMaterial[] = [];
   private readonly skinMats: THREE.MeshStandardMaterial[] = [];
@@ -55,7 +61,14 @@ export class QueueView {
     this.headGeo = new THREE.SphereGeometry(0.16, 12, 10);
     this.ballotGeo = new THREE.BoxGeometry(0.12, 0.16, 0.005);
     this.ballotMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.4 });
-    this.disposables.push(this.torsoGeo, this.legGeo, this.headGeo, this.ballotGeo, this.ballotMat);
+    this.caneGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6);
+    this.caneMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 });
+    this.phoneGeo = new THREE.BoxGeometry(0.07, 0.13, 0.015);
+    this.phoneMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.3 });
+    this.disposables.push(
+      this.torsoGeo, this.legGeo, this.headGeo, this.ballotGeo, this.ballotMat,
+      this.caneGeo, this.caneMat, this.phoneGeo, this.phoneMat,
+    );
 
     for (const color of SHIRTS) {
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
@@ -133,8 +146,16 @@ export class QueueView {
     ballot.rotation.set(0.2, 0, -0.15);
     ballot.visible = false;
 
-    for (const m of [torso, legs, head, ballot]) m.castShadow = true;
-    body.add(torso, legs, head, ballot);
+    const cane = new THREE.Mesh(this.caneGeo, this.caneMat);
+    cane.position.set(0.34, 0.42, 0.12);
+    cane.visible = false;
+    const phone = new THREE.Mesh(this.phoneGeo, this.phoneMat);
+    phone.position.set(-0.22, 1.25, 0.2);
+    phone.rotation.set(-0.3, 0, 0.1);
+    phone.visible = false;
+
+    for (const m of [torso, legs, head, ballot, cane]) m.castShadow = true;
+    body.add(torso, legs, head, ballot, cane, phone);
 
     const root = new THREE.Group();
     root.name = `Civilian_${civilian.id}`;
@@ -146,6 +167,8 @@ export class QueueView {
       root,
       body,
       ballotMesh: ballot,
+      caneMesh: cane,
+      phoneMesh: phone,
       phase: hash01(index + 1) * Math.PI * 2,
       swayAmount: 0.025 + hash01(index + 21) * 0.03,
     };
@@ -176,6 +199,8 @@ export class QueueView {
       if (!f.root.visible) continue;
 
       f.ballotMesh.visible = c.hasBallot;
+      f.caneMesh.visible = c.carrying === 'cane';
+      f.phoneMesh.visible = c.carrying === 'phone';
       f.root.position.set(c.x, 0, c.z);
       if (c.isMoving) {
         // Walking: a quick little bob.

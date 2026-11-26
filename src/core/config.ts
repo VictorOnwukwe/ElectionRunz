@@ -146,6 +146,53 @@ export const config = {
     socializeProbability: 0.15,
     standAloneProbability: 0.10,
     preVotePauseProbability: 0.15,
+    /** After a queue cutoff, this many more voters arrive and are turned away; then arrivals stop. */
+    lateArrivalsAfterCutoff: 2,
+  },
+
+  /**
+   * Civic Courage: how willing people are to stay engaged. A single small number, nudged by help
+   * the player gives. Rewards are deliberately small and capped so nothing can be farmed.
+   */
+  civic: {
+    start: 50,
+    min: 0,
+    max: 100,
+    /** The most that voter assistance can add to the metric in one run. */
+    assistanceCapPerRun: 12,
+  },
+
+  /**
+   * Procedural polling-unit cases (wrong polling unit, fingerprint fallback, ...). Ordinary voting stays
+   * the norm: these are rolled rarely, one at a time, with cooldowns. Rates live here, never in NPC code.
+   */
+  scenarios: {
+    enabled: true,
+    /** Quiet period after the opening before the first case can be rolled. */
+    openingQuietSeconds: 45,
+    /** Seconds between rolls (drawn from this range). */
+    rollIntervalSeconds: [18, 32] as const,
+    /** Chance that a roll starts a case at all. */
+    triggerProbability: 0.4,
+    /** Minimum gap between the starts of any two cases. */
+    globalCooldownSeconds: 60,
+    /** Minimum gap between two cases of the same category. */
+    categoryCooldownSeconds: 150,
+    /** A chosen case waits this long for a suitable voter to appear, then is dropped. */
+    armTimeoutSeconds: 45,
+    /** Chance that the facial-recognition fallback also fails and the official declines the voter. */
+    fallbackFailureProbability: 0.15,
+    /** Per-case tuning: relative weight, limit per run, cooldown for that case, small civic reward, seconds to wait for help. */
+    cases: {
+      wrong_polling_unit: { weight: 3, perRun: 2, cooldownSeconds: 180, civicDelta: 2, waitSeconds: 40 },
+      queue_signage_confusion: { weight: 4, perRun: 2, cooldownSeconds: 150, civicDelta: 1, waitSeconds: 35 },
+      priority_assistance: { weight: 3, perRun: 2, cooldownSeconds: 180, civicDelta: 2, waitSeconds: 40 },
+      fingerprint_fallback: { weight: 3, perRun: 2, cooldownSeconds: 180, civicDelta: 1, waitSeconds: 14 },
+      spoiled_ballot: { weight: 2, perRun: 1, cooldownSeconds: 240, civicDelta: 2, waitSeconds: 16 },
+      phone_in_cubicle: { weight: 2, perRun: 1, cooldownSeconds: 240, civicDelta: 1, waitSeconds: 14 },
+      /** Equipment trouble is the rarest case. */
+      bvas_malfunction: { weight: 1, perRun: 1, cooldownSeconds: 300, civicDelta: 0, waitSeconds: 14 },
+    },
   },
 
   tutorial: {

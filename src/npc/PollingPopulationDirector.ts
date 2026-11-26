@@ -12,6 +12,7 @@ import {
   getEntranceRouteTo,
   getObservationPoses,
   getPollingStationPoses,
+  getTurnAwayRoute,
   getVoterExitRoute,
   getVoterObservationRoute,
 } from '../world/markers';
@@ -31,6 +32,8 @@ export interface PollingPopulationDirectorConfig {
   readonly socializeProbability: number;
   readonly standAloneProbability: number;
   readonly preVotePauseProbability?: number;
+  /** How many more voters turn up (and are turned away) after the line has closed. Default 2. */
+  readonly lateArrivalsAfterCutoff?: number;
 }
 
 export interface SocialGroup {
@@ -122,6 +125,9 @@ export class PollingPopulationDirector {
   /** True when the next arrival was scheduled as the second of a close pair. */
   private burstScheduled = false;
   private paused = false;
+  /** Voters still to arrive and be turned away, counted down while the line is closed. */
+  private lateArrivalsLeft = 0;
+  private sawClosedLine = false;
 
   constructor(options: PollingPopulationDirectorOptions) {
     this.queue = options.queue;
@@ -323,6 +329,8 @@ export class PollingPopulationDirector {
     }
     this.arrivalTimer = 0;
     this.burstScheduled = false;
+    this.lateArrivalsLeft = 0;
+    this.sawClosedLine = false;
     this.nextArrivalInterval = this.randomRange(
       this.config.arrivalIntervalSeconds[0],
       this.config.arrivalIntervalSeconds[1],
@@ -369,6 +377,17 @@ export class PollingPopulationDirector {
   private updateArrivals(dt: number): void {
     if (this.activeCount >= this.config.maxTotalCivilians) return;
 
+    // After the line closes only a couple of late voters turn up (and are turned away); then it goes quiet.
+    if (this.queue.isClosed) {
+      if (!this.sawClosedLine) {
+        this.sawClosedLine = true;
+        this.lateArrivalsLeft = this.config.lateArrivalsAfterCutoff ?? 2;
+      }
+      if (this.lateArrivalsLeft <= 0) return;
+    } else {
+      this.sawClosedLine = false;
+    }
+
     const load = this.queue.length + this.pendingArrivals;
     if (load >= this.joinLimit) {
       this.arrivalTimer = 0;
@@ -381,6 +400,7 @@ export class PollingPopulationDirector {
     // Don't drop someone on top of another person at the road.
     if (!this.spawnArrivingCivilian()) return;
     this.arrivalTimer = 0;
+    if (this.queue.isClosed) this.lateArrivalsLeft -= 1;
 
     if (this.burstScheduled) {
       // That was the second of a pair: back to a normal gap.
@@ -449,11 +469,18 @@ export class PollingPopulationDirector {
   private updateCiviliansFlow(_dt: number): void {
     const approach = this.queue.approachPoint();
     for (const civ of this._civilians) {
+      // A civilian taking part in a procedural scenario is looked after by that scenario.
+      if (civ.exception) continue;
       if (civ.state === 'arriving') {
         if (this.queue.reservedSlotOf(civ.id) >= 0) continue;
         // Arrived at the approach: either standing there, or held up by the voter in front of them.
         const near = Math.hypot(civ.x - approach.x, civ.z - approach.z) <= APPROACH_RADIUS;
         if (near && (!civ.isMoving || civ.blockedBy !== null)) {
+          // The line has closed: they are not added, and walk back out to the road.
+          if (this.queue.isClosed) {
+            civ.leave(getTurnAwayRoute());
+            continue;
+          }
           // Only the voter nearest the line may enter. Let the previous entrant
           // clear the approach before the next reservation is made.
           const tailId = this.queue.order.at(-1);

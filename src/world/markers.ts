@@ -507,6 +507,47 @@ export function getEntranceRouteTo(
 }
 
 /**
+ * Where a voter who needs help stands, just inside the gate and clear of the arrival route, so the
+ * player can walk up and talk to them without anyone being in the way.
+ */
+export function getEntryHelpSpot(): { x: number; z: number; yaw: number } {
+  return { x: 0.8, z: 11.2, yaw: Math.PI * 0.85 };
+}
+
+/** Where a priority voter waits beside the accreditation desk until the official can see them. */
+export function getPriorityWaitingPose(): { x: number; z: number; yaw: number } {
+  return { x: 1.9, z: -1.4, yaw: Math.PI };
+}
+
+/**
+ * Waypoints from the entry help spot to the priority waiting point: down the clear lane west of the
+ * queue (the line stands at x = 3.5), never through it.
+ */
+export function getPriorityRoute(): readonly { x: number; z: number }[] {
+  return [
+    { x: 1.2, z: 10.5 },
+    { x: 1.7, z: 3.0 },
+  ];
+}
+
+/**
+ * Route out for a voter the accreditation official could not verify: from the accreditation desk west
+ * to the lane beside the queue, up it, and out through the gate.
+ */
+export function getDeclinedVoterRoute(): readonly { x: number; z: number }[] {
+  return [{ x: 1.9, z: -2.4 }, ...getPriorityRoute().slice().reverse(), ...getTurnAwayRoute()];
+}
+
+/**
+ * Walk-out route for someone who is turned away or leaves before voting: from the front courtyard
+ * straight to the gate and out to the road. (The tail of the post-vote exit route, which already
+ * clears the gate opening.)
+ */
+export function getTurnAwayRoute(): readonly { x: number; z: number }[] {
+  return getVoterExitRoute().slice(3);
+}
+
+/**
  * Waypoints for walking from the voting booth to the ballot box. The box's stand sits between
  * them, so a straight line clips it; this steps out level with the box first and then walks in
  * along the open side.

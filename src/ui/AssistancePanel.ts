@@ -1,5 +1,4 @@
 import type { LocalizationService } from '../core/i18n/LocalizationService';
-import { getAssistanceRequest } from '../election/assistance/assistanceRequests';
 import type { VoterAssistance } from '../election/assistance/VoterAssistance';
 
 export interface AssistancePanelOptions {
@@ -17,6 +16,7 @@ export interface AssistancePanelOptions {
 export class AssistancePanel {
   private readonly root: HTMLDivElement;
   private readonly speaker: HTMLSpanElement;
+  private readonly situation: HTMLParagraphElement;
   private readonly body: HTMLParagraphElement;
   private readonly bar: HTMLDivElement;
   private readonly barFill: HTMLDivElement;
@@ -37,6 +37,8 @@ export class AssistancePanel {
 
     this.speaker = document.createElement('span');
     this.speaker.className = 'assist-speaker';
+    this.situation = document.createElement('p');
+    this.situation.className = 'assist-situation';
     this.body = document.createElement('p');
     this.body.className = 'assist-body';
     this.bar = document.createElement('div');
@@ -59,6 +61,7 @@ export class AssistancePanel {
     this.actions.appendChild(this.skipBtn);
 
     root.appendChild(this.speaker);
+    root.appendChild(this.situation);
     root.appendChild(this.body);
     root.appendChild(this.bar);
     root.appendChild(this.actions);
@@ -95,7 +98,7 @@ export class AssistancePanel {
       }
       return;
     }
-    const def = getAssistanceRequest(id);
+    const def = this.options.assistance.getDef(id);
     if (!def) return;
 
     const mode = snap.active ? 'ask' : 'result';
@@ -104,6 +107,10 @@ export class AssistancePanel {
       const { i18n } = this.options;
       this.lastKey = key;
       this.speaker.textContent = i18n.t(def.speakerKey);
+      // What the player sees or hears first (when there is such a line), then the person's own words.
+      const showSituation = mode === 'ask' && def.situationKey !== undefined;
+      this.situation.textContent = showSituation ? i18n.t(def.situationKey!) : '';
+      this.situation.style.display = showSituation ? 'block' : 'none';
       this.body.textContent = i18n.t(mode === 'ask' ? def.askKey : def.resultKey);
       this.helpBtn.textContent = i18n.t(def.helpKey);
       this.skipBtn.textContent = i18n.t('assist.notNow');

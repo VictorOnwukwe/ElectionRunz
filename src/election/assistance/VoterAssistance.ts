@@ -1,14 +1,20 @@
 import { TypedEmitter } from '../../core/TypedEmitter';
-import { ASSISTANCE_REQUESTS, getAssistanceRequest, type AssistanceRequestId } from './assistanceRequests';
+import { ASSISTANCE_REQUESTS, getAssistanceRequest, type AssistanceCategory, type AssistanceDef } from './assistanceRequests';
 
 export type AssistanceStatus = 'available' | 'active' | 'helped';
 export type DismissReason = 'skipped' | 'timeout' | 'walked_away' | 'interrupted';
 
 export interface VoterAssistanceEvents {
-  opened: { readonly id: AssistanceRequestId };
-  /** Fires once per request per run. This is the hook a later civic-confidence metric subscribes to. */
-  helped: { readonly id: AssistanceRequestId; readonly helpedCount: number };
-  dismissed: { readonly id: AssistanceRequestId; readonly reason: DismissReason };
+  opened: { readonly id: string };
+  /** Fires once per request per run, for fixed people and scenarios alike. The civic metric listens to this. */
+  helped: {
+    readonly id: string;
+    readonly helpedCount: number;
+    readonly category: AssistanceCategory;
+    readonly civicDelta: number;
+    readonly dynamic: boolean;
+  };
+  dismissed: { readonly id: string; readonly reason: DismissReason };
   reset: Record<string, never>;
 }
 
@@ -22,10 +28,11 @@ export interface VoterAssistanceOptions {
 }
 
 export interface VoterAssistanceSnapshot {
-  readonly active: { readonly id: AssistanceRequestId; readonly remaining: number } | null;
+  readonly active: { readonly id: string; readonly remaining: number } | null;
   /** The request whose thank-you is showing right now, if any. */
-  readonly result: AssistanceRequestId | null;
-  readonly helped: readonly AssistanceRequestId[];
+  readonly result: string | null;
+  /** The fixed people helped so far (scenario help is counted by the scenario director). */
+  readonly helped: readonly string[];
   readonly helpedCount: number;
   readonly total: number;
 }
@@ -44,12 +51,14 @@ export class VoterAssistance {
   private readonly timeoutSeconds: number;
   private readonly leaveDistance: number;
   private readonly resultSeconds: number;
-  private readonly status = new Map<AssistanceRequestId, AssistanceStatus>();
-  private activeId: AssistanceRequestId | null = null;
+  private readonly status = new Map<string, AssistanceStatus>();
+  /** Requests created at run time by scenarios. Kept (not deleted) until reset so a thank-you can still be shown. */
+  private readonly dynamicDefs = new Map<string, AssistanceDef>();
+  private activeId: string | null = null;
   private remaining = 0;
-  private resultId: AssistanceRequestId | null = null;
+  private resultId: string | null = null;
   private resultRemaining = 0;
-  private helpedOrder: AssistanceRequestId[] = [];
+  private helpedOrder: string[] = [];
 
   constructor(options: VoterAssistanceOptions = {}) {
     this.timeoutSeconds = options.timeoutSeconds ?? 20;
@@ -58,7 +67,7 @@ export class VoterAssistance {
     for (const r of ASSISTANCE_REQUESTS) this.status.set(r.id, 'available');
   }
 
-  get activeRequestId(): AssistanceRequestId | null {
+  get activeRequestId(): string | null {
     return this.activeId;
   }
 
@@ -71,7 +80,46 @@ export class VoterAssistance {
   }
 
   statusOf(id: string): AssistanceStatus | null {
-    return this.status.get(id as AssistanceRequestId) ?? null;
+    return this.status.get(id) ?? null;
+  }
+
+  /** The definition for a fixed person or a scenario's request (still available while its thank-you shows). */
+  getDef(id: string): AssistanceDef | undefined {
+    return getAssistanceRequest(id) ?? this.dynamicDefs.get(id);
+  }
+
+  /** Adds a request a scenario created for a voter. Fails (false) if the id is already in use. */
+  register(def: AssistanceDef): boolean {
+    if (this.status.has(def.id) || getAssistanceRequest(def.id)) return false;
+    this.dynamicDefs.set(def.id, { ...def, dynamic: true });
+    this.status.set(def.id, 'available');
+    // Bounded: only the most recent few are kept for thank-you lookups.
+    while (this.dynamicDefs.size > 24) {
+      const oldest = this.dynamicDefs.keys().next().value as string;
+      if (this.status.has(oldest)) break;
+      this.dynamicDefs.delete(oldest);
+    }
+    return true;
+  }
+
+  /**
+   * Withdraws a scenario's request: it can no longer be opened, and a conversation about it closes
+   * ("interrupted"). A thank-you that is already showing is left to finish.
+   */
+  unregister(id: string): void {
+    if (!this.dynamicDefs.has(id)) return;
+    if (this.activeId === id) this.dismiss('interrupted');
+    this.status.delete(id);
+  }
+
+  /** Scenario requests that can currently be talked to, for drawing their markers. */
+  openDynamicRequests(): readonly { readonly id: string; readonly x: number; readonly z: number; readonly active: boolean }[] {
+    const out: { id: string; x: number; z: number; active: boolean }[] = [];
+    for (const [id, def] of this.dynamicDefs) {
+      const st = this.status.get(id);
+      if (st === 'available' || st === 'active') out.push({ id, x: def.x, z: def.z, active: st === 'active' });
+    }
+    return out;
   }
 
   /** True when the person can be approached right now. */
@@ -81,7 +129,7 @@ export class VoterAssistance {
 
   open(id: string): boolean {
     if (!this.canOpen(id)) return false;
-    const req = getAssistanceRequest(id);
+    const req = this.getDef(id);
     if (!req) return false;
     this.activeId = req.id;
     this.remaining = this.timeoutSeconds;
@@ -98,10 +146,18 @@ export class VoterAssistance {
     this.activeId = null;
     this.remaining = 0;
     this.status.set(id, 'helped');
-    this.helpedOrder.push(id);
+    const def = this.getDef(id);
+    const dynamic = def?.dynamic === true;
+    if (!dynamic) this.helpedOrder.push(id);
     this.resultId = id;
     this.resultRemaining = this.resultSeconds;
-    this.events.emit('helped', { id, helpedCount: this.helpedOrder.length });
+    this.events.emit('helped', {
+      id,
+      helpedCount: this.helpedOrder.length,
+      category: def?.category ?? 'PROCEDURAL_GUIDANCE',
+      civicDelta: def?.civicDelta ?? 0,
+      dynamic,
+    });
     return true;
   }
 
@@ -123,7 +179,7 @@ export class VoterAssistance {
     }
     const id = this.activeId;
     if (id === null) return;
-    const req = getAssistanceRequest(id);
+    const req = this.getDef(id);
     if (req && Math.hypot(playerX - req.x, playerZ - req.z) > this.leaveDistance) {
       this.dismiss('walked_away');
       return;
@@ -149,6 +205,8 @@ export class VoterAssistance {
     this.resultId = null;
     this.resultRemaining = 0;
     this.helpedOrder = [];
+    this.dynamicDefs.clear();
+    this.status.clear();
     for (const r of ASSISTANCE_REQUESTS) this.status.set(r.id, 'available');
     this.events.emit('reset', {});
   }
