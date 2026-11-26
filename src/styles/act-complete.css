@@ -57,3 +57,8 @@
   outline: 3px solid #ffd33d;
   outline-offset: 2px;
 }
+
+/* Short screens (landscape phones): sit just under the chip row so the OK button is on screen. */
+@media (max-height: 520px) {
+  .act-complete { top: calc(env(safe-area-inset-top) + 52px); padding: 10px 14px; }
+}

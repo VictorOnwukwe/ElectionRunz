@@ -126,6 +126,28 @@ Small, fictionalised cases inspired by how Nigerian polling units run, so the un
 - **Uncertain or simplified:** the real spoiled-ballot procedure, how a voter is handled after a failed fingerprint read (and any 2026 change to the BVAS rules) and the exact order of events differ in detail across sources, so the game shows a generic, gentle outcome and gives only general guidance.
 - **Deferred:** the cutoff is not yet scheduled by the clock (debug only); no results counting, no agents or observers, no disputes, no accessible-ballot tools. The player cannot be turned away by a case (the fingerprint outcome only affects the other voter).
 
+## Mobile audit (Act 1)
+
+A dedicated pass over every Act 1 step on touch devices (no new gameplay). It was run headless with real touch input in Chrome (`is_mobile`, `has_touch`, CDP touch events) and measured every visible control for size, overlap, off-screen position, clipping and page scroll at each step: language, customization, opening, movement, tutorial, queue join and wait, accreditation, ballot receipt, ballot UI, private voting, deposit and completion.
+
+**Viewports simulated:** 320x568, 360x640, 390x844, 430x932, 768x1024, and landscape 568x320 and 844x390. Also tested: rotating while a setup card or the ballot is open, a browser-chrome-sized height change (844 to 754), and 320x568 after a rotation.
+
+**Found and fixed (CSS, plus one listener):**
+
+- Setup cards (language, customization, opening) used flex centring, so a card taller than the screen was clipped at the top and could not be scrolled to. In landscape the Confirm button was unreachable. They now centre with `margin: auto` (a tall card scrolls from its top), respect safe-area insets, contain overscroll, and tighten up on short screens.
+- The ballot card's Confirm / Step away row scrolled out of view at 320x568. Only the option list scrolls now; the buttons stay on screen. Heights use `dvh` (with a `vh` fallback) for the ballot and accreditation cards so browser chrome cannot hide them.
+- The ballot backdrop let touches through to the game, so a finger could start the stick or camera behind the modal. It is now a real modal.
+- The civic chip and ballot chip both sat top-right and overlapped each other and the tutorial card. The civic chip is now top-left, the ballot chip top-right (ellipsised so it can never run under the civic chip, and no longer swallows touches), the civic label hides below 380px, and the tutorial, help and chatter cards sit below the row.
+- Ambient chatter no longer draws over the tutorial, help or completion cards.
+- Short screens (`max-height: 520px`): smaller tutorial, help, message and completion cards so the Act 1 OK button and the prompts stay on screen.
+- Page gestures: `touch-action: manipulation` on the page (no double-tap zoom) and a `gesturestart` guard for iOS pinch-zoom, which ignores `user-scalable=no`.
+
+**Checked and fine (no change):** touch targets are 44px or larger everywhere in Act 1; double taps on Join queue and on accreditation act once; no page scroll or overscroll from drags on the canvas; stick and look drags do not conflict; no camera jump or input lock-up after the ballot closes; resize and rotation keep the canvas matched to the viewport.
+
+**By design:** during accreditation the backdrop still reaches the game, so the camera stays free to look around while the player stands still (documented in `accreditation.css`).
+
+**Remaining limitations:** this was Chrome with emulated touch, not real iOS Safari or a physical device, so safe-area insets, the real URL-bar animation and iOS gesture quirks are unverified. On very short screens the ballot list scrolls (two of four options visible in 568x320) without a scroll hint. The dev-only debug overlay and panels are not mobile-optimised. The layout guards in `src/ui/mobileLayout.test.ts` read the CSS as text; the full audit is a manual headless run, not part of `npm test`.
+
 ## Debug flags
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.

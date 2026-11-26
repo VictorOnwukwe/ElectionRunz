@@ -2,7 +2,8 @@
 
 .tutorial-card {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + 12px);
+  /* Below the chip row (civic left, ballot right). */
+  top: calc(env(safe-area-inset-top) + 56px);
   left: 50%;
   transform: translateX(-50%);
   width: min(92vw, 460px);
@@ -27,8 +28,17 @@
 
 @media (min-width: 720px) {
   .hud-root:has(.debug-overlay) .tutorial-card {
-    top: calc(env(safe-area-inset-top) + 12px);
+    top: calc(env(safe-area-inset-top) + 56px);
   }
+}
+
+/* Short screens (landscape phones): smaller card, prompt and message so the view stays open. */
+@media (max-height: 520px) {
+  .tutorial-card { top: calc(env(safe-area-inset-top) + 48px); padding: 8px 14px; gap: 2px; }
+  .tutorial-prompt { font-size: 15px; }
+  .tutorial-hint { font-size: 12px; }
+  .hud-message { bottom: calc(env(safe-area-inset-bottom) + 84px); padding: 8px 14px; font-size: 13px; }
+  .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 16px); }
 }
 
 .tutorial-progress {

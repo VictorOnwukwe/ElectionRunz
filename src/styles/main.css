@@ -115,11 +115,21 @@ body {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.2px;
-  pointer-events: auto;
+  /* Status only: never swallows a camera drag. Shares the top row with the civic chip, so it may not run under it. */
+  pointer-events: none;
+  max-width: calc(100% - 178px);
   animation: ballot-appear 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.hud-ballot-indicator .hud-ballot-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hud-ballot-indicator .hud-ballot-icon {
+  flex-shrink: 0;
   font-size: 16px;
 }
 
@@ -142,11 +152,16 @@ body {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
   background: rgba(10, 14, 20, 0.78);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   z-index: 100;
   animation: ballot-fade-in 0.25s ease-out;
+  /* A real modal: touches on the dimmed backdrop must not reach the game (no stick or look behind it). */
+  pointer-events: auto;
+  touch-action: none;
 }
 
 @keyframes ballot-fade-in {
@@ -158,6 +173,7 @@ body {
   width: 100%;
   max-width: 480px;
   max-height: 88vh;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
   background: #fdfaf2;
@@ -166,7 +182,7 @@ body {
   border-radius: 8px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
   padding: 20px;
-  overflow-y: auto;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
@@ -211,6 +227,12 @@ body {
   flex-direction: column;
   gap: 10px;
   margin-bottom: 18px;
+  /* Only the list scrolls on short screens, so Step away / Confirm are always on screen. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .ballot-option {
@@ -377,7 +399,7 @@ body {
 /* Ambient NPC Chatter Bubble */
 .npc-chatter-bubble {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + 68px);
+  top: calc(env(safe-area-inset-top) + 60px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -423,7 +445,7 @@ body {
 /* Voter assistance card: small, non-modal, never blocks movement */
 .assist-card {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + 68px);
+  top: calc(env(safe-area-inset-top) + 60px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -523,7 +545,7 @@ body {
 .hud-civic-indicator {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 12px);
-  right: calc(env(safe-area-inset-right) + 12px);
+  left: calc(env(safe-area-inset-left) + 12px);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -575,3 +597,30 @@ body {
   background: rgba(239, 68, 68, 0.18);
 }
 
+
+/* Narrow phones: the chips share one row, so shorten them. */
+@media (max-width: 380px) {
+  .hud-civic-label { display: none; }
+  .hud-ballot-indicator { padding: 6px 10px; font-size: 12px; max-width: calc(100% - 112px); }
+}
+
+/* Short screens (landscape phones): chips and cards use less height. */
+@media (max-height: 520px) {
+  .assist-card, .npc-chatter-bubble { top: calc(env(safe-area-inset-top) + 52px); }
+  .assist-card { padding: 8px 12px; gap: 4px; }
+  .ballot-card { padding: 12px 16px; }
+  .ballot-intro { margin-bottom: 8px; }
+  .ballot-options { margin-bottom: 8px; gap: 6px; }
+  .ballot-option { min-height: 46px; padding: 6px 12px; }
+  .ballot-actions { padding-top: 8px; }
+}
+
+/* Gestures: no double-tap zoom or pan on the page itself; overlays that scroll opt back in. */
+html, body { touch-action: manipulation; }
+
+/* Ambient chatter yields to anything that needs reading: it shares the same top strip. */
+.hud-root:has(.assist-card[style*='display: flex']) .npc-chatter-bubble,
+.hud-root:has(.act-complete[style*='display: flex']) .npc-chatter-bubble,
+.hud-root:has(.tutorial-card[style*='display: flex']) .npc-chatter-bubble {
+  display: none !important;
+}

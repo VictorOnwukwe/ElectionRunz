@@ -4,9 +4,12 @@
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  /* The card centres itself with margin:auto (below), so a card taller than the screen scrolls from its top. */
   padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: rgba(13, 17, 23, 0.75);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -17,6 +20,7 @@
 }
 
 .customization-card {
+  margin: auto;
   width: 100%;
   max-width: 440px;
   background: #1b1f24;
@@ -322,4 +326,9 @@
   .cycle-value-display {
     font-size: 13px;
   }
+}
+
+/* Short screens (phones in landscape): tighter card so the primary button stays reachable. */
+@media (max-height: 520px) {
+  .customization-card { padding: 14px 18px; gap: 10px; }
 }

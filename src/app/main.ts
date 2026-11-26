@@ -43,3 +43,6 @@ if (import.meta.env.DEV && game) {
 if (import.meta.hot) {
   import.meta.hot.dispose(() => game?.dispose());
 }
+
+// iOS Safari ignores user-scalable=no; stop pinch-zoom gestures from scaling the page under the game.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
