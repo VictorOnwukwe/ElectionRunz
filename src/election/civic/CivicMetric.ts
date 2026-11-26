@@ -16,9 +16,10 @@ export interface CivicMetricEvents {
 /**
  * Civic Courage: how willing people are to stay engaged. One number, clamped to a range.
  *
- * It is built to be hard to farm: each reward carries a reason id and is granted at most once
+ * It is built to be hard to farm: each positive reward carries a reason id and is granted at most once
  * per run for that id, and all rewards together can add no more than `assistanceCapPerRun`.
- * Ignoring a chance to help costs nothing: there is no penalty path here.
+ * Negative civic consequences (such as repeatedly attempting to bypass the queue or disrupt flow)
+ * deduct from the metric while remaining clamped above `min`.
  */
 export class CivicMetric {
   readonly events = new TypedEmitter<CivicMetricEvents>();
@@ -33,6 +34,14 @@ export class CivicMetric {
 
   get value(): number {
     return this.current;
+  }
+
+  get min(): number {
+    return this.options.min;
+  }
+
+  get max(): number {
+    return this.options.max;
   }
 
   /** How much has been added by rewards this run. */
@@ -55,6 +64,20 @@ export class CivicMetric {
     this.current += applied;
     this.events.emit('changed', { value: this.current, delta: applied, reason: reasonId });
     return applied;
+  }
+
+  /**
+   * Deducts a small amount for civic infractions (e.g. repeated queue disruption).
+   * Returns what was actually deducted (always <= 0).
+   */
+  penalize(delta: number, reasonId: string): number {
+    if (!(delta > 0) || !Number.isFinite(delta)) return 0;
+    const room = this.current - this.options.min;
+    const deduction = Math.max(0, Math.min(delta, room));
+    if (deduction <= 0) return 0;
+    this.current -= deduction;
+    this.events.emit('changed', { value: this.current, delta: -deduction, reason: reasonId });
+    return -deduction;
   }
 
   reset(): void {

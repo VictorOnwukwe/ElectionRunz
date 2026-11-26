@@ -152,14 +152,18 @@ export const config = {
 
   /**
    * Civic Courage: how willing people are to stay engaged. A single small number, nudged by help
-   * the player gives. Rewards are deliberately small and capped so nothing can be farmed.
+   * the player gives or civic discipline. Rewards are deliberately small and capped so nothing can be farmed.
    */
   civic: {
     start: 50,
     min: 0,
     max: 100,
-    /** The most that voter assistance can add to the metric in one run. */
+    /** The most that rewards can add to the metric in one run. */
     assistanceCapPerRun: 12,
+    /** Deliberate actions tuning */
+    votingFlowCompletedReward: 2,
+    queueDisruptionPenalty: 2,
+    queueDisruptionThreshold: 3,
   },
 
   /**

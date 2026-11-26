@@ -20,6 +20,7 @@ import { AssistancePanel } from '../ui/AssistancePanel';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
 import { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
 import { CivicMetric } from '../election/civic/CivicMetric';
+import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
 import { ChatterBubbleView } from '../ui/ChatterBubbleView';
@@ -133,6 +134,8 @@ export class Game {
   private readonly tutorialDebugPanel: TutorialDebugPanel | null;
   private readonly stickVisual: TouchStickVisual;
   private readonly ballotIndicator: BallotIndicator;
+  private readonly civicIndicator: CivicIndicator;
+  private queueDisruptionCount = 0;
   private readonly soundEffects = new SoundEffects();
   private readonly atmosphereAudio = new AtmosphereAudio();
   private readonly arrivalZone: GameplayMarker;
@@ -426,6 +429,11 @@ export class Game {
       i18n: this.i18n,
       officials: this.officials,
     });
+    this.civicIndicator = new CivicIndicator({
+      parent: options.hud,
+      i18n: this.i18n,
+      civic: this.civic,
+    });
     this.accreditationDebugPanel = this.config.debug.enabled
       ? new AccreditationDebugPanel({
           parent: options.hud,
@@ -511,6 +519,8 @@ export class Game {
     });
     this.officials.events.on('voteCast', () => {
       this.world.player.setHasBallot(false);
+      // Completing the voting flow correctly gives a modest, non-farmable civic reward
+      this.civic.reward(this.config.civic.votingFlowCompletedReward, 'voting_flow_completed');
     });
     this.officials.events.on('reset', () => {
       this.world.player.setHasBallot(false);
@@ -528,7 +538,16 @@ export class Game {
     });
     this.queue.events.on('driftWarning', () => this.interactionPrompt.showMessage(this.i18n.t('queue.drift')));
     this.queue.events.on('playerLeft', ({ reason }) => {
-      if (reason === 'walked_away') this.interactionPrompt.showMessage(this.i18n.t('queue.lost'));
+      if (reason === 'walked_away') {
+        this.interactionPrompt.showMessage(this.i18n.t('queue.lost'));
+        this.queueDisruptionCount++;
+        if (this.queueDisruptionCount >= this.config.civic.queueDisruptionThreshold) {
+          const penalty = this.civic.penalize(this.config.civic.queueDisruptionPenalty, `queue_disruption_${this.queueDisruptionCount}`);
+          if (penalty < 0) {
+            this.interactionPrompt.showMessage(this.i18n.t('queue.disrupted'));
+          }
+        }
+      }
     });
     this.queue.events.on('playerReachedFront', () => this.interactionPrompt.showMessage(this.i18n.t('queue.atFront')));
 
@@ -673,6 +692,7 @@ export class Game {
     this.ballotSelectionPanel.dispose();
     this.ballotSelection.dispose();
     this.ballotIndicator.dispose();
+    this.civicIndicator.dispose();
     this.accreditation.dispose();
     this.officialView.dispose();
     this.officials.dispose();
@@ -786,6 +806,7 @@ export class Game {
     this.ballotSelection.reset();
     // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
     this.scenarios.reset();
+    this.queueDisruptionCount = 0;
     this.civic.reset();
     this.queue.reset();
     this.population.reset();

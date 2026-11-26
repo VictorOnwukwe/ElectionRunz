@@ -518,3 +518,60 @@ body {
 }
 .scenario-debug-status { flex-basis: 100%; }
 .scenario-debug button { font: inherit; padding: 2px 6px; }
+
+/* Subtle Civic Courage HUD Indicator */
+.hud-civic-indicator {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 12px;
+  color: #e2e8f0;
+  pointer-events: none;
+  z-index: 10;
+  user-select: none;
+}
+
+.hud-civic-icon {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.hud-civic-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #94a3b8;
+}
+
+.hud-civic-value {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.hud-civic-delta {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.hud-civic-delta.positive {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.18);
+}
+
+.hud-civic-delta.negative {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.18);
+}
+

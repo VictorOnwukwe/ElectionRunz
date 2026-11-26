@@ -34,7 +34,7 @@ describe('CivicMetric', () => {
     expect(m.totalGained).toBe(5);
   });
 
-  it('never goes past the maximum, and ignores zero, negative or invalid rewards (no penalty path)', () => {
+  it('never goes past the maximum, and ignores zero, negative or invalid rewards', () => {
     const m = new CivicMetric({ start: 99, min: 0, max: 100, assistanceCapPerRun: 50 });
     expect(m.reward(5, 'a')).toBe(1);
     expect(m.value).toBe(100);
@@ -42,6 +42,32 @@ describe('CivicMetric', () => {
     expect(m.reward(-3, 'y')).toBe(0);
     expect(m.reward(Number.NaN, 'x')).toBe(0);
     expect(m.value).toBe(100);
+  });
+
+  it('penalizes infractions while clamping cleanly at minimum and emitting events', () => {
+    const m = new CivicMetric({ start: 5, min: 0, max: 100, assistanceCapPerRun: 20 });
+    const events: { value: number; delta: number; reason: string }[] = [];
+    m.events.on('changed', (e) => events.push(e));
+
+    const p1 = m.penalize(3, 'disrupt:1');
+    expect(p1).toBe(-3);
+    expect(m.value).toBe(2);
+    expect(events).toEqual([{ value: 2, delta: -3, reason: 'disrupt:1' }]);
+
+    // Clamps at min (0) without going negative
+    const p2 = m.penalize(5, 'disrupt:2');
+    expect(p2).toBe(-2);
+    expect(m.value).toBe(0);
+
+    // Further penalties do nothing once clamped at min
+    expect(m.penalize(2, 'disrupt:3')).toBe(0);
+    expect(m.value).toBe(0);
+
+    // Invalid penalties are ignored
+    expect(m.penalize(0, 'zero')).toBe(0);
+    expect(m.penalize(-2, 'neg')).toBe(0);
+    expect(m.penalize(Number.NaN, 'nan')).toBe(0);
+    expect(m.value).toBe(0);
   });
 
   it('reset restores the start value, the cap and every reason', () => {
