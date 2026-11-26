@@ -56,6 +56,7 @@ import { BallotIndicator } from '../ui/BallotIndicator';
 import { TouchStickVisual } from '../ui/TouchStickVisual';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
+import { CheckpointStore } from './checkpoint/CheckpointStore';
 import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
 import { CharacterCustomizationScreen } from '../ui/CharacterCustomizationScreen';
 import { OpeningMotivationScreen } from '../ui/OpeningMotivationScreen';
@@ -71,6 +72,7 @@ export interface GameOptions {
   config?: GameConfig;
   settings?: SettingsStore;
   i18n?: LocalizationService;
+  checkpoint?: CheckpointStore;
 }
 
 /**
@@ -87,6 +89,7 @@ export class Game {
   /** Where the player is in the election (act + phase). State only; no rendering. */
   readonly progress: ActStateMachine;
   readonly settings: SettingsStore;
+  readonly checkpoint: CheckpointStore;
   readonly i18n: LocalizationService;
   readonly playerController: PlayerController;
   readonly interactions: InteractionSystem;
@@ -171,6 +174,7 @@ export class Game {
     this.assets = new AssetLoader();
     this.progress = new ActStateMachine({ strict: this.config.debug.strictState });
     this.settings = options.settings ?? new SettingsStore();
+    this.checkpoint = options.checkpoint ?? new CheckpointStore();
     this.i18n = options.i18n ?? new LocalizationService(this.settings.getLanguage());
 
     // Keep i18n synchronized with settings store changes
@@ -423,7 +427,18 @@ export class Game {
       completion: this.completion,
     });
     // The confirmation note gives way to the completion card; control is never locked.
-    this.completion.events.on('completed', () => this.interactionPrompt.clearMessage());
+    this.completion.events.on('completed', () => {
+      this.interactionPrompt.clearMessage();
+      this.checkpoint.save({
+        phase: 'complete',
+        isAccredited: true,
+        hasBallot: false,
+        hasSelectedVote: true,
+        hasVoted: true,
+        spawnId: 'ballot_deposit_point',
+        pendingPartyId: null,
+      });
+    });
     this.ballotIndicator = new BallotIndicator({
       parent: options.hud,
       i18n: this.i18n,
@@ -448,7 +463,17 @@ export class Game {
     });
     // Once the card closes and control is back, point the player at the ballot desk.
     this.accreditation.events.on('closed', ({ outcome }) => {
-      if (outcome === 'success') this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
+      if (outcome === 'success') {
+        this.interactionPrompt.showMessage(this.i18n.t('official.accreditation.verified'));
+        this.checkpoint.save({
+          phase: 'accreditation',
+          isAccredited: true,
+          hasBallot: false,
+          hasSelectedVote: false,
+          hasVoted: false,
+          spawnId: 'accreditation_point',
+        });
+      }
     });
     // Camera transitions into privacy-focused framing at voting booth, returning smoothly on close
     this.ballotSelection.events.on('opened', () => {
@@ -516,11 +541,39 @@ export class Game {
 
     this.officials.events.on('ballotCollected', () => {
       this.world.player.setHasBallot(true);
+      this.checkpoint.save({
+        phase: 'ballot_received',
+        isAccredited: true,
+        hasBallot: true,
+        hasSelectedVote: false,
+        hasVoted: false,
+        spawnId: 'ballot_collection_point',
+      });
+    });
+    this.officials.events.on('ballotMarked', ({ partyId }) => {
+      this.checkpoint.save({
+        phase: 'voting',
+        isAccredited: true,
+        hasBallot: true,
+        hasSelectedVote: true,
+        hasVoted: false,
+        spawnId: 'voting_booth_point',
+        pendingPartyId: partyId,
+      });
     });
     this.officials.events.on('voteCast', () => {
       this.world.player.setHasBallot(false);
       // Completing the voting flow correctly gives a modest, non-farmable civic reward
       this.civic.reward(this.config.civic.votingFlowCompletedReward, 'voting_flow_completed');
+      this.checkpoint.save({
+        phase: 'ballot_cast',
+        isAccredited: true,
+        hasBallot: false,
+        hasSelectedVote: true,
+        hasVoted: true,
+        spawnId: 'ballot_deposit_point',
+        pendingPartyId: null,
+      });
     });
     this.officials.events.on('reset', () => {
       this.world.player.setHasBallot(false);
@@ -598,6 +651,14 @@ export class Game {
         this.atmosphereAudio.unlock();
         if (this.progress.is('act1_vote', 'setup')) {
           this.progress.transitionToPhase('arrival');
+          this.checkpoint.save({
+            phase: 'arrival',
+            isAccredited: false,
+            hasBallot: false,
+            hasSelectedVote: false,
+            hasVoted: false,
+            spawnId: 'player_spawn',
+          });
         }
       },
     });
@@ -641,6 +702,36 @@ export class Game {
     window.addEventListener('resize', this.handleResize);
     if (this.pedestrianDebugView) window.addEventListener('keydown', this.handleDebugKeys);
     document.addEventListener('visibilitychange', this.handleVisibility);
+
+    // Resume from saved checkpoint if available and past setup
+    const cp = this.checkpoint.state;
+    if (cp && cp.phase !== 'setup') {
+      const targetMarker = getMarker(cp.spawnId);
+      if (targetMarker) {
+        this.playerController.teleportTo({
+          x: targetMarker.position.x,
+          y: targetMarker.position.y,
+          z: targetMarker.position.z,
+          yaw: Math.PI,
+        });
+      }
+      this.officials.restoreState(cp);
+      if (cp.hasBallot) {
+        this.world.player.setHasBallot(true);
+      }
+      if (cp.hasSelectedVote) {
+        this.ballotSelection.restoreConfirmed();
+      }
+      if (cp.hasVoted) {
+        this.world.pollingUnit.depositPaper(true);
+      }
+      this.progress.restorePhase(cp.phase);
+      this.cameraRig.startFollow();
+      this.languageScreen?.hide();
+      this.customizationScreen?.hide();
+      this.openingScreen?.hide();
+    }
+
     this.handleResize();
   }
 
@@ -711,6 +802,7 @@ export class Game {
     this.customizationScreen?.dispose();
     this.languageScreen?.dispose();
     this.settings.dispose();
+    this.checkpoint.dispose();
     this.i18n.dispose();
     this.debug?.dispose();
     this.input.dispose();
@@ -804,6 +896,7 @@ export class Game {
     this.world.player.setHasBallot(false);
     this.world.pollingUnit.clearDepositedPaper();
     this.ballotSelection.reset();
+    this.checkpoint.clear();
     // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
     this.scenarios.reset();
     this.queueDisruptionCount = 0;

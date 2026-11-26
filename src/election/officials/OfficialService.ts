@@ -229,6 +229,38 @@ export class OfficialService {
     this.events.emit('changed', {});
   }
 
+  /**
+   * Reconstructs official service state from a saved checkpoint.
+   * Restores accreditation, ballot possession, marked status, and vote-cast status cleanly.
+   */
+  restoreState(state: {
+    isAccredited: boolean;
+    hasBallot: boolean;
+    hasSelectedVote: boolean;
+    hasVoted: boolean;
+    pendingPartyId?: string | null;
+  }): void {
+    this.isPlayerAccredited = state.isAccredited;
+    this.hasPlayerBallot = state.hasBallot;
+    this.hasPlayerSelectedVote = state.hasSelectedVote;
+    this.hasPlayerVoted = state.hasVoted;
+
+    if (state.hasBallot || state.hasSelectedVote) {
+      this.currentBallot = {
+        serialNumber: `${config.ballot.serialPrefix}-${String(this.serialCounter++).padStart(4, '0')}`,
+        issuedAt: Date.now(),
+        parties: config.ballot.parties,
+        selectedPartyId: state.pendingPartyId ?? null,
+        markedAt: state.hasSelectedVote ? Date.now() : undefined,
+        isCast: state.hasVoted,
+      };
+    } else {
+      this.currentBallot = null;
+    }
+
+    this.events.emit('changed', {});
+  }
+
   dispose(): void {
     this.events.clear();
   }

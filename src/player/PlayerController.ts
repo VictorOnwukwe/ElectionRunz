@@ -87,6 +87,16 @@ export class PlayerController {
     this.moving = false;
   }
 
+  teleportTo(pos: { x: number; y?: number; z: number; yaw?: number }): void {
+    this.target.position.x = pos.x;
+    this.target.position.y = pos.y ?? this.spawn.y;
+    this.target.position.z = pos.z;
+    if (pos.yaw !== undefined) {
+      this.target.rotation.y = pos.yaw;
+    }
+    this.moving = false;
+  }
+
   /** `cameraYaw` is the camera's orbit angle: 0 means the camera is behind a player facing -Z. */
   update(dt: number, cameraYaw: number): void {
     const { input, target, settings } = this;

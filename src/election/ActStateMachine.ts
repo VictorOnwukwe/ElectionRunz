@@ -148,6 +148,18 @@ export class ActStateMachine {
     return this.transitionToAct(next);
   }
 
+  // ----------------------------------------------------------------- restore
+
+  /**
+   * Resumes directly into a specific Act 1 phase when loading a checkpoint.
+   * Bypasses step-by-step transition checks and emits `phaseChanged`.
+   */
+  restorePhase(to: Act1Phase): void {
+    const from = (this.current.phase ?? FIRST_PHASE) as Act1Phase;
+    this.current = { act: 'act1_vote', phase: to };
+    this.enqueue(() => this.events.emit('phaseChanged', { act: 'act1_vote', from, to }));
+  }
+
   // ----------------------------------------------------------------- reset
 
   /** Returns to the very start (Act 1, setup) and emits a single `reset` event. */

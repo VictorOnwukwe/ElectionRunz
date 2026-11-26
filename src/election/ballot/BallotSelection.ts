@@ -142,6 +142,13 @@ export class BallotSelection {
     return true;
   }
 
+  /** Restores confirmed voting booth state when resuming from a checkpoint. */
+  restoreConfirmed(): void {
+    this.pendingId = null;
+    this.currentStatus = 'confirmed';
+    this.events.emit('changed', {});
+  }
+
   /** A new run: forget everything. */
   reset(): void {
     this.pendingId = null;
