@@ -119,8 +119,13 @@ export const config = {
   queue: {
     /** Civilians already standing in line when the player arrives (slots 1..N). */
     civilianCount: 3,
-    /** Seconds between the front civilian being served. */
-    releaseIntervalSeconds: 5,
+    /**
+     * Seconds the front civilian is served after. Slower than arrivals can build a line, so there is a real
+     * line to stand in (about 2-3 people at the usual join time) instead of an empty lane.
+     */
+    releaseIntervalSeconds: 13,
+    /** Each voter is served after this base interval varied by up to +/-40%, so the line never ticks like a clock. */
+    releaseJitter: 0.4,
     civilianSpeed: 1.6,
     /** Metres from the front slot within which the player counts as at the front. */
     arriveRadius: 1.0,

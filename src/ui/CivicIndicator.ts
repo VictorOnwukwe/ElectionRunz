@@ -91,7 +91,7 @@ export class CivicIndicator {
   }
 
   private render(value = this.civic.value): void {
-    const titleKey = this.i18n.language === 'pcm' ? 'civic.title' : 'civic.title';
+    const titleKey = 'civic.title';
     this.labelEl.textContent = this.i18n.t(titleKey);
     // Difficulty can make a change fractional (e.g. 1.5); the chip shows whole points.
     this.valueEl.textContent = `${Math.round(value)}`;

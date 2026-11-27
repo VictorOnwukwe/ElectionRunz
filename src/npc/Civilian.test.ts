@@ -434,3 +434,43 @@ describe('Civilian: complete voter lifecycle', () => {
     expect(c.z).toBe(5);
   });
 });
+
+describe('Civilian: standing in each other\'s way', () => {
+  /** A one-person-wide lane with one stationary person standing in it: no room to step round. */
+  const lane = new CollisionWorld([
+    { id: 'west', minX: -2, maxX: -0.45, minZ: -20, maxZ: 20 },
+    { id: 'east', minX: 0.45, maxX: 2, minZ: -20, maxZ: 20 },
+  ]);
+  const blocker = { id: 'blocker', x: 0, z: 5, radius: 0.35 };
+
+  function walkLane(civ: Civilian, seconds: number): void {
+    for (let i = 0; i < seconds / 0.05; i++) civ.update(0.05, 1.6, [blocker], lane);
+  }
+
+  it('a free-walking voter held up for a long time eventually passes through, instead of waiting for ever', () => {
+    const civ = new Civilian('walker', { x: 0, z: 9, yaw: 0 }, { initialState: 'loitering' });
+    civ.walkTo({ x: 0, z: 1, yaw: 0 }, 'loitering');
+    walkLane(civ, 4);
+    expect(civ.z).toBeGreaterThan(5.5); // still held up behind them
+    expect(civ.isPassingThrough).toBe(false);
+    walkLane(civ, 8);
+    expect(civ.z).toBeLessThan(4.9); // got through
+  });
+
+  it('a place in the line is never given up: line members keep waiting however long it takes', () => {
+    const civ = new Civilian('line', { x: 0, z: 9, yaw: 0 }, { initialState: 'queued' });
+    civ.moveToSlot({ x: 0, z: 1, yaw: 0 });
+    walkLane(civ, 30);
+    expect(civ.isPassingThrough).toBe(false);
+    expect(civ.z).toBeGreaterThan(5.5);
+  });
+
+  it('forgets being held up on reset', () => {
+    const civ = new Civilian('walker', { x: 0, z: 9, yaw: 0 }, { initialState: 'loitering' });
+    civ.walkTo({ x: 0, z: 1, yaw: 0 }, 'loitering');
+    walkLane(civ, 7);
+    civ.reset();
+    expect(civ.isPassingThrough).toBe(false);
+    expect(civ.blockedSeconds).toBe(0);
+  });
+});

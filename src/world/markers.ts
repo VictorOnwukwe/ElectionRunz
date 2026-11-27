@@ -268,20 +268,20 @@ export const PU01_MARKERS: readonly GameplayMarker[] = [
   {
     id: 'route_gate_approach',
     type: 'route_point',
-    label: 'Route: Gate Approach (Roadside)',
-    position: { x: 0, y: 0, z: 17.5 },
+    label: 'Route: Gate Approach (Roadside, entering lane)',
+    position: { x: -0.9, y: 0, z: 17.5 },
   },
   {
     id: 'route_gate_entry',
     type: 'route_point',
-    label: 'Route: Gate Entry (Centre of the Gate Opening)',
-    position: { x: 0, y: 0, z: 15 },
+    label: 'Route: Gate Entry (West half of the Gate Opening)',
+    position: { x: -0.9, y: 0, z: 15 },
   },
   {
     id: 'route_polling_area_entry',
     type: 'route_point',
     label: 'Route: Polling Area Entry (Just Inside the Gate)',
-    position: { x: 0, y: 0, z: 12.5 },
+    position: { x: -0.9, y: 0, z: 12.5 },
   },
   {
     id: 'route_queue_approach',
@@ -431,10 +431,11 @@ export function getVoterExitRoute(): readonly { x: number; z: number }[] {
     { x: 5.2, z: 1.5 },
     { x: 5.0, z: 6.5 },
     { x: 2.0, z: 9.0 },
-    { x: 0.0, z: 13.5 },
-    { x: 0.0, z: 15.0 },
-    { x: 0.0, z: 16.5 },
-    { x: 0.0, z: 26.0 },
+    // Leaving uses the east half of the gate opening and arriving the west half, so the two never meet head-on.
+    { x: 0.9, z: 13.5 },
+    { x: 0.9, z: 15.0 },
+    { x: 0.9, z: 16.5 },
+    { x: 0.9, z: 26.0 },
   ];
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getQueueDepartureRoute, getQueueSlotPoses } from '../../world/markers';
 import { Civilian } from '../../npc/Civilian';
 import { QueueSystem, type QueueSettings } from './QueueSystem';
@@ -599,5 +599,51 @@ describe('QueueSystem: dynamic civilian additions and autonomous advance', () =>
     expect(result.ok).toBe(true);
     expect(q.order).toContain('civ_dynamic_1');
     expect(q.civilians).toContain(newCiv);
+  });
+});
+
+describe('QueueSystem: service rhythm', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Seconds between each served civilian over a long run with nobody else involved. */
+  function serviceGaps(settings: Partial<QueueSettings>): number[] {
+    const q = make({ civilianCount: 4, autoAdvance: true, ...settings });
+    const served: number[] = [];
+    let now = 0;
+    q.events.on('civilianReleased', () => served.push(now));
+    const player = { x: 0, z: 30 };
+    for (let i = 0; i < (60 / STEP); i++) {
+      now = i * STEP;
+      q.update(STEP, player.x, player.z);
+    }
+    return served.slice(1).map((t, i) => t - served[i]!);
+  }
+
+  it('serves on the exact interval by default', () => {
+    const gaps = serviceGaps({ releaseIntervalSeconds: 5 });
+    expect(gaps.length).toBeGreaterThanOrEqual(2);
+    for (const g of gaps) expect(g).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1.5);
+  });
+
+  it('with jitter, no two gaps are alike and every gap stays within the allowed spread', () => {
+    let a = 12345;
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      a = (a * 1664525 + 1013904223) % 4294967296;
+      return a / 4294967296;
+    });
+    const gaps = serviceGaps({ releaseIntervalSeconds: 8, releaseJitter: 0.5 });
+    expect(gaps.length).toBeGreaterThanOrEqual(2);
+    for (const g of gaps) {
+      expect(g).toBeGreaterThanOrEqual(8 * 0.5 - 0.1);
+      expect(g).toBeLessThan(8 * 1.5 + 2.5); // plus the time to settle into the new places
+    }
+    // Exact timing varies by under 1.5 s (settling only); jitter must clearly spread service out more than that.
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(2.5);
+  });
+
+  it('rejects a jitter outside 0..0.9', () => {
+    expect(() => make({ releaseJitter: 1.2 })).toThrow(/releaseJitter/);
+    expect(() => make({ releaseJitter: -0.1 })).toThrow(/releaseJitter/);
   });
 });

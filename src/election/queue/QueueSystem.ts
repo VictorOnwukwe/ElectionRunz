@@ -1,5 +1,6 @@
 import { PLAYER_RADIUS } from '../../world/collision';
 import { TypedEmitter } from '../../core/TypedEmitter';
+import { chooseObservationSpot } from '../../npc/observationSpots';
 import { Civilian, type MovementObstacle, type Point2, type Pose, type StationName } from '../../npc/Civilian';
 import type { CollisionWorld } from '../../world/collision';
 import {
@@ -21,6 +22,11 @@ export interface QueueSettings {
   readonly civilianCount: number;
   /** While the player is queued and the line has settled, the front civilian is served this often. */
   readonly releaseIntervalSeconds: number;
+  /**
+   * 0..0.9. Each voter is served after the base interval varied by up to this fraction either way, so the line
+   * never ticks like a metronome. Default 0 (exact interval), which is what tests rely on.
+   */
+  readonly releaseJitter?: number;
   /** Metres per second civilians walk. */
   readonly civilianSpeed: number;
   /** The player counts as "at the front" within this many metres of the front slot. */
@@ -136,6 +142,8 @@ export class QueueSystem implements QueueMembership {
   private progressHeld = false;
 
   private releaseTimer = 0;
+  /** Seconds the current front voter is served after. Redrawn after every release. */
+  private releaseDue: number;
   private driftTimer = 0;
   private driftWarned = false;
   private atFront = false;
@@ -155,6 +163,10 @@ export class QueueSystem implements QueueMembership {
       if (!(settings[key] > 0)) throw new Error(`Queue setting "${key}" must be a positive number`);
     }
 
+    const jitter = settings.releaseJitter ?? 0;
+    if (!(jitter >= 0 && jitter <= 0.9)) throw new Error('Queue setting "releaseJitter" must be between 0 and 0.9');
+
+    this.releaseDue = settings.releaseIntervalSeconds;
     this.slots = slots;
     this.collision = options.collision;
     this.stationPoses = options.stations ?? getPollingStationPoses();
@@ -280,7 +292,7 @@ export class QueueSystem implements QueueMembership {
       capacity: this.capacity,
       slots,
       frontId: this.queue.frontId,
-      nextReleaseIn: this.canAutoRelease() ? Math.max(0, this.settings.releaseIntervalSeconds - this.releaseTimer) : null,
+      nextReleaseIn: this.canAutoRelease() ? Math.max(0, this.releaseDue - this.releaseTimer) : null,
       driftSeconds: this.driftTimer,
       settling: this.civilians.filter((c) => c.isSettling).length,
     };
@@ -445,6 +457,7 @@ export class QueueSystem implements QueueMembership {
     if (id === null) return null;
 
     this.releaseTimer = 0;
+    this.drawReleaseDue();
     if (id === PLAYER_OCCUPANT_ID) {
       this.atFront = false;
       this.clearDrift();
@@ -461,6 +474,27 @@ export class QueueSystem implements QueueMembership {
     return id;
   }
 
+  /**
+   * Where a voter who is staying to watch should stand: their usual spot if free, otherwise a free one, otherwise a
+   * clear place beside the least crowded. Anyone already watching or loitering (or heading to do so) keeps their place.
+   */
+  pickObservationPose(civilianId: string): Pose {
+    return this.pickStandingSpot(civilianId, this.observationPoses);
+  }
+
+  /** Same rule for any set of standing spots (watching spots, loiter spots): never stack two people. */
+  pickStandingSpot(civilianId: string, poses: readonly Pose[], preferredIndex?: number): Pose {
+    const occupied: (Point2 & { clearance?: number })[] = [];
+    for (const c of this.civilians) {
+      if (c.id === civilianId) continue;
+      if (c.state === 'staying_to_observe' || c.state === 'loitering') occupied.push(c.destination);
+      // A conversation is a small circle of people around its spot: keep well clear of all of it.
+      else if (c.state === 'socializing') occupied.push({ x: c.destination.x, z: c.destination.z, clearance: 1.9 });
+    }
+    const preferred = preferredIndex ?? Math.max(0, this.civilians.findIndex((c) => c.id === civilianId));
+    return chooseObservationSpot(poses, preferred, occupied, (x, z) => !this.collision?.isBlocked(x, z, 0.45));
+  }
+
   /** Hands a civilian into the autonomous voter journey (accreditation onward), wherever they are standing. */
   startJourney(civilian: Civilian): void {
     const obsIndex = this.civilians.indexOf(civilian) % this.observationPoses.length;
@@ -469,6 +503,7 @@ export class QueueSystem implements QueueMembership {
       stations: this.stationPoses,
       exitRoute: this.exitRoute,
       observationPose,
+      pickObservationPose: (id) => this.pickObservationPose(id),
       isStationAvailable: (st, cid) => this.isStationAvailable(st, cid),
       claimStation: (st, cid) => this.claimStation(st, cid),
       releaseStation: (st, cid) => this.releaseStation(st, cid),
@@ -529,6 +564,7 @@ export class QueueSystem implements QueueMembership {
     for (const civilian of this.civilians) civilian.reset();
     this.queue.seed(this.initialCivilianIds);
     this.releaseTimer = 0;
+    this.releaseDue = this.settings.releaseIntervalSeconds;
     this.clearDrift();
     this.atFront = false;
     this.closed = false;
@@ -569,7 +605,7 @@ export class QueueSystem implements QueueMembership {
     this.releaseTimer += dt;
     // Advance only when interval elapsed and nobody is shuffling
     if (
-      this.releaseTimer >= this.settings.releaseIntervalSeconds &&
+      this.releaseTimer >= this.releaseDue &&
       !this.civilians.some((c) => c.isSettling)
     ) {
       this.releaseFront();
@@ -577,6 +613,13 @@ export class QueueSystem implements QueueMembership {
   }
 
   /** The line flows autonomously, pausing only when the player is at the front. */
+  /** The next voter is served after the base interval, varied a little so service has a human rhythm. */
+  private drawReleaseDue(): void {
+    const base = this.settings.releaseIntervalSeconds;
+    const jitter = this.settings.releaseJitter ?? 0;
+    this.releaseDue = jitter > 0 ? base * (1 + jitter * (Math.random() * 2 - 1)) : base;
+  }
+
   private canAutoRelease(): boolean {
     if (this.progressHeld) return false;
     const front = this.queue.frontId;

@@ -156,10 +156,11 @@ describe('queue marker helpers', () => {
     const route = getEntranceRouteTo(spawnOutside, queueTarget);
 
     expect(route.length).toBeGreaterThan(0);
-    // Gate pass-through waypoint must be near X: 0, Z: 15
+    // Entering voters use the west half of the 4 m opening (x from -2 to 2), clear of the posts.
     const gatePoint = route.find((p) => Math.abs(p.z - 15) <= 1.0);
     expect(gatePoint).toBeDefined();
-    expect(Math.abs(gatePoint!.x)).toBeLessThanOrEqual(0.5);
+    expect(gatePoint!.x).toBeLessThan(-0.5);
+    expect(gatePoint!.x).toBeGreaterThan(-1.3);
 
     // Spawns already inside the compound (Z <= 14.8) don't need the gate detour
     const spawnInside = { x: 2.0, z: 10.0 };
@@ -174,10 +175,11 @@ describe('queue marker helpers', () => {
 
     // Starts south of ballot box area
     expect(exitRoute[0]!.z).toBeGreaterThan(0);
-    // Passes through gate at (0, 15)
+    // Leaves through the east half of the gate opening, so arrivals and leavers never meet head-on.
     const gatePoint = exitRoute.find((p) => Math.abs(p.z - 15.0) <= 0.5);
     expect(gatePoint).toBeDefined();
-    expect(Math.abs(gatePoint!.x)).toBeLessThanOrEqual(0.5);
+    expect(gatePoint!.x).toBeGreaterThan(0.5);
+    expect(gatePoint!.x).toBeLessThan(1.3);
     // Ends offscreen on roadside
     expect(exitRoute[exitRoute.length - 1]!.z).toBeGreaterThan(20);
   });

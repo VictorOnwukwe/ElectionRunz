@@ -466,7 +466,7 @@ export class PollingPopulationDirector {
 
     if (shouldPause) {
       // Walks to an outer loiter spot before voting via gate route
-      const loiter = LOITER_SPOTS[this.idCounter % LOITER_SPOTS.length]!;
+      const loiter = this.queue.pickStandingSpot(civ.id, LOITER_SPOTS, this.idCounter);
       const route = getEntranceRouteTo(spawnPoint, loiter);
       civ.walkTo(loiter, 'loitering', route);
       civ.stateTimer = this.randomRange(12, 22);
@@ -585,7 +585,7 @@ export class PollingPopulationDirector {
             this.exitRoute,
           );
         } else {
-          const obsPose = this.observationPoses[this.idCounter % this.observationPoses.length]!;
+          const obsPose = this.queue.pickObservationPose(member.id);
           member.walkTo(obsPose, 'staying_to_observe');
         }
       }
@@ -617,12 +617,26 @@ export class PollingPopulationDirector {
       stations: this.stations,
       exitRoute: this.exitRoute,
       observationPose,
+      pickObservationPose: (id: string) => this.queue.pickObservationPose(id),
       observationRoute,
       isStationAvailable: (st: any, cid: string) => this.queue.isStationAvailable(st, cid),
       claimStation: (st: any, cid: string) => this.queue.claimStation(st, cid),
       releaseStation: (st: any, cid: string) => this.queue.releaseStation(st, cid),
       onPostVote: (c: Civilian) => this.handlePostVote(c),
     };
+  }
+
+  /** A conversation spot nobody is already standing at, so a new group never forms on top of someone. */
+  private pickSocialAnchor(civilianId: string): Point2 {
+    const others = this.queue.civilians.filter(
+      (c) => c.id !== civilianId && (c.state === 'staying_to_observe' || c.state === 'loitering' || c.state === 'socializing'),
+    );
+    const n = SOCIAL_ANCHORS.length;
+    for (let k = 0; k < n; k++) {
+      const anchor = SOCIAL_ANCHORS[(this.idCounter + k) % n]!;
+      if (!others.some((c) => Math.hypot(c.destination.x - anchor.x, c.destination.z - anchor.z) < 2.2)) return anchor;
+    }
+    return SOCIAL_ANCHORS[this.idCounter % n]!;
   }
 
   private handlePostVote(civilian: Civilian): void {
@@ -635,12 +649,22 @@ export class PollingPopulationDirector {
         this.exitRoute,
       );
     } else if (choice === 'observe') {
-      const obsPose = this.observationPoses[this._civilians.indexOf(civilian) % this.observationPoses.length]!;
+      const obsPose = this.queue.pickObservationPose(civilian.id);
       const obsRoute = getVoterObservationRoute(obsPose);
       civilian.walkTo(obsPose, 'staying_to_observe', obsRoute);
     } else if (choice === 'socialize') {
       // Find an open group (< 4 members) or start a new group
-      const openGroup = this.socialGroups.find((g) => g.members.length < 4);
+      // Only join a conversation nobody is standing in the middle of (someone may have taken up a watching spot there).
+      const openGroup = this.socialGroups.find(
+        (g) =>
+          g.members.length < 4 &&
+          !this.queue.civilians.some(
+            (c) =>
+              c.id !== civilian.id &&
+              (c.state === 'staying_to_observe' || c.state === 'loitering') &&
+              Math.hypot(c.destination.x - g.center.x, c.destination.z - g.center.z) < 1.9,
+          ),
+      );
       if (openGroup) {
         openGroup.members.push(civilian);
         const count = openGroup.members.length;
@@ -656,12 +680,12 @@ export class PollingPopulationDirector {
           m.stateTimer = openGroup.maxDuration - openGroup.timer;
         }
       } else {
-        const anchor = SOCIAL_ANCHORS[this.idCounter % SOCIAL_ANCHORS.length]!;
+        const anchor = this.pickSocialAnchor(civilian.id);
         this.createSocialGroup([civilian], anchor, this.randomRange(25, 40));
       }
     } else {
       // stand_alone / loiter
-      const spot = LOITER_SPOTS[this.idCounter % LOITER_SPOTS.length]!;
+      const spot = this.queue.pickStandingSpot(civilian.id, LOITER_SPOTS, this.idCounter);
       const loiterRoute = getVoterObservationRoute(spot);
       civilian.walkTo(spot, 'loitering', loiterRoute);
       civilian.stateTimer = this.randomRange(30, 50);

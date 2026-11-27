@@ -67,6 +67,7 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
     const ticks = Math.round(seconds / DT);
     const violations: string[] = [];
     let minPairDistance = Infinity;
+    let passThroughTicks = 0;
     let minPlayerDistanceBehind = Infinity;
     for (let i = 0; i < ticks; i++) {
       const t = i * DT;
@@ -77,6 +78,7 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
 
       const live = rig.queue.civilians.filter((c) => c.state !== 'departed');
       const playerIdx = rig.queue.playerSlotIndex;
+      for (const c of live) if (c.isPassingThrough) passThroughTicks++;
       for (let a = 0; a < live.length; a++) {
         const c = live[a]!;
         // 1. Nobody inside a wall or fixed obstacle.
@@ -86,6 +88,8 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
         // 2. Nobody inside anybody else.
         for (let b = a + 1; b < live.length; b++) {
           const o = live[b]!;
+          // The last-resort pass-through (someone held up for over 6 s) is the one allowed exception, counted below.
+          if (c.isPassingThrough || o.isPassingThrough) continue;
           minPairDistance = Math.min(minPairDistance, Math.hypot(c.x - o.x, c.z - o.z));
         }
         // 3. Nobody behind the player (or outside the line) walks into the player.
@@ -97,7 +101,7 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
       const order = rig.queue.order;
       if (new Set(order).size !== order.length && violations.length < 5) violations.push(`t=${t.toFixed(1)} duplicate in order ${order.join(',')}`);
     }
-    return { violations, minPairDistance, minPlayerDistanceBehind };
+    return { violations, minPairDistance, minPlayerDistanceBehind, passThroughSeconds: passThroughTicks * DT };
   }
 
   it('10 minutes with nobody joining: no wall clipping, no overlap, arrivals use the gate', () => {
@@ -120,6 +124,7 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
     });
     expect(res.violations).toEqual([]);
     expect(res.minPairDistance).toBeGreaterThanOrEqual(0.699);
+    expect(res.passThroughSeconds).toBeLessThan(6); // a rare escape from a standoff, never how people normally move
     expect(gateCrossings.length).toBeGreaterThan(5);
     for (const x of gateCrossings) expect(Math.abs(x)).toBeLessThan(1.65); // inside the opening (|x| < 2) with the body clear of the posts
   });
@@ -203,6 +208,66 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
     });
     expect(longestStuck).toBeLessThan(4); // nobody ahead of the player waits on the player for long
     expect(rig.queue.playerSlotIndex).toBeLessThan(placeAtStart); // the line moved up
+  });
+
+  /** The player turns up after the tutorial (75 s in), joins the back of whatever line there is, and follows it forward. */
+  function joinLateAndWait(rig: Rig, joinAt = 75, maxSeconds = 360): { lineAtJoin: number; waited: number | null } {
+    const player: Player = { x: 0, z: 25 };
+    let lineAtJoin = -1;
+    let joinedAt = -1;
+    for (let i = 0; i < maxSeconds / DT; i++) {
+      const t = i * DT;
+      const pose = rig.queue.playerSlotPose();
+      if (pose) {
+        player.x = pose.x;
+        player.z = pose.z + 0.4;
+      }
+      rig.queue.update(DT, player.x, player.z);
+      rig.director.update(DT);
+      if (joinedAt < 0 && t >= joinAt) {
+        lineAtJoin = rig.queue.order.length;
+        rig.queue.joinPlayer();
+        joinedAt = t;
+      }
+      if (joinedAt >= 0 && rig.queue.canAccredit) return { lineAtJoin, waited: t - joinedAt };
+    }
+    return { lineAtJoin, waited: null };
+  }
+
+  it('by the time the player has finished the tutorial there is usually a real line to stand in, and it takes a while to move up', () => {
+    const lines: number[] = [];
+    const waits: number[] = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      vi.restoreAllMocks();
+      vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+      const { lineAtJoin, waited } = joinLateAndWait(build());
+      expect(waited, `seed ${seed}: never reached the front`).not.toBeNull();
+      lines.push(lineAtJoin);
+      waits.push(waited!);
+    }
+    const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
+    expect(median(lines)).toBeGreaterThanOrEqual(2);
+    expect(median(waits)).toBeGreaterThan(18); // not served almost the instant they join
+    expect(median(waits)).toBeLessThan(75); // and not left standing for minutes
+    expect(Math.max(...waits)).toBeLessThan(180);
+  });
+
+  it.each([3, 5, 7, 11, 13, 17, 19, 23])('a busy line never freezes, whatever the arrivals do (seed %i)', (seed) => {
+    vi.restoreAllMocks();
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+    const queue = new QueueSystem({
+      slots: getQueueSlotPoses(),
+      departureRoute: getQueueDepartureRoute(),
+      settings: config.queue,
+      collision: world,
+    });
+    // Hard-level arrival pressure (shorter gaps) is the worst case for the line.
+    const director = new PollingPopulationDirector({
+      queue,
+      config: { ...config.population, arrivalIntervalSeconds: [8.3, 20] as const },
+    });
+    const { waited } = joinLateAndWait({ queue, director });
+    expect(waited, `seed ${seed}: the player never reached the front`).not.toBeNull();
   });
 
   it('a voter who joins the line walks to the slot they were given and waits there, right behind the previous one', () => {

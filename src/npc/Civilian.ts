@@ -61,6 +61,8 @@ export interface VoterJourneyContext {
   readonly stations: PollingStationPoses;
   readonly exitRoute: readonly Point2[];
   readonly observationPose: Pose;
+  /** Where this voter should stand and watch right now, avoiding spots others already use. Falls back to `observationPose`. */
+  readonly pickObservationPose?: (civilianId: string) => Pose;
   readonly isStationAvailable?: (station: StationName, civilianId: string) => boolean;
   readonly claimStation?: (station: StationName, civilianId: string) => void;
   readonly releaseStation?: (station: StationName, civilianId: string) => void;
@@ -85,6 +87,12 @@ export interface CivilianOptions {
 
 /** Seconds blocked before a station-bound voter may step round whoever is in the way. */
 const DEADLOCK_SECONDS = 3;
+/**
+ * Last resort. A free-walking voter who has been held up this long (hemmed in between people who will not
+ * yield, such as a line) passes through them for a moment rather than freezing everyone behind.
+ */
+const PASS_THROUGH_AFTER_SECONDS = 6;
+const PASS_THROUGH_SECONDS = 2.5;
 
 function civilianHash(id: string, salt: number): number {
   let h = 0;
@@ -135,6 +143,8 @@ export class Civilian {
   private lastStepUsed = 0;
   private blocker: string | null = null;
   private blockedFor = 0;
+  /** While above zero this voter does not treat other people as obstacles (walls still apply). */
+  private passThroughRemaining = 0;
   /** While above zero the civilian stands where they are: no movement, no timers. Counts down by itself. */
   private holdRemaining = 0;
   private holdLabel: string | null = null;
@@ -179,6 +189,16 @@ export class Civilian {
   /** True while walking between points. */
   get isMoving(): boolean {
     return this.moving;
+  }
+
+  /** True during the rare last-resort moment when a long-blocked walker passes through whoever is in the way. */
+  get isPassingThrough(): boolean {
+    return this.passThroughRemaining > 0;
+  }
+
+  /** Where this voter is heading (or standing). */
+  get destination(): Point2 {
+    return this.target;
   }
 
   /** True while shuffling toward a queue slot in the line. */
@@ -346,9 +366,19 @@ export class Civilian {
   ): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
     this.blocker = null;
+    if (this.passThroughRemaining > 0) this.passThroughRemaining -= dt;
     this.update_(dt, speed, obstacles, collision);
     if (this.blocker !== null) this.blockedFor += dt;
     else this.blockedFor = 0;
+    // Line members keep their order, so only people outside the line may ever pass through.
+    if (
+      this.blockedFor > PASS_THROUGH_AFTER_SECONDS &&
+      this.passThroughRemaining <= 0 &&
+      this.state !== 'queued' &&
+      this.state !== 'moving_forward'
+    ) {
+      this.passThroughRemaining = PASS_THROUGH_SECONDS;
+    }
   }
 
 
@@ -603,6 +633,8 @@ export class Civilian {
     this.carrying = null;
     this.collectBonusSeconds = 0;
     this.releaseHold();
+    this.blockedFor = 0;
+    this.passThroughRemaining = 0;
     this.state = this.initialState;
     this.moving = false;
     this.hasBallot = false;
@@ -659,6 +691,12 @@ export class Civilian {
     return this.z >= stations.ballotDeposit.z ? [] : getBoothToBoxRoute(stations);
   }
 
+  /** A place to stand and watch from that nobody else is on. */
+  private watchingSpot(): Pose {
+    const ctx = this.journeyContext!;
+    return ctx.pickObservationPose?.(this.id) ?? ctx.observationPose;
+  }
+
   private setupPostVote(): void {
     if (this.journeyContext?.onPostVote) {
       this.journeyContext.onPostVote(this);
@@ -673,20 +711,20 @@ export class Civilian {
       if (!this.moving) this.state = 'departed';
     } else if (this.postVoteChoice === 'observe') {
       this.state = 'staying_to_observe';
-      this.target = this.journeyContext.observationPose;
+      this.target = this.watchingSpot();
       this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
       this.moving = this.x !== this.target.x || this.z !== this.target.z;
     } else if (this.postVoteChoice === 'socialize') {
       this.state = 'socializing';
-      this.target = this.journeyContext.observationPose;
+      this.target = this.watchingSpot();
       this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
       this.moving = true;
       this.stateTimer = 30;
     } else {
       this.state = 'loitering';
-      this.target = this.journeyContext.observationPose;
+      this.target = this.watchingSpot();
       this.route = getVoterObservationRoute(this.target);
       this.routeIndex = 0;
       this.moving = this.x !== this.target.x || this.z !== this.target.z;
@@ -784,6 +822,7 @@ export class Civilian {
    * away from someone is never blocked.
    */
   private findBlocker(nextX: number, nextZ: number, obstacles: readonly MovementObstacle[]): MovementObstacle | null {
+    if (this.passThroughRemaining > 0) return null;
     for (const obs of obstacles) {
       if (obs.id !== this.id && entersPersonalSpace(this.x, this.z, nextX, nextZ, obs, this.radius)) return obs;
     }

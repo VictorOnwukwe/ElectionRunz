@@ -84,7 +84,7 @@ describe('pedestrian routes never cross walls or fixed obstacles', () => {
     it(`entrance route from road point (${spawn.x}, ${spawn.z}) to the queue approach uses the gate and stays clear`, () => {
       const route = getEntranceRouteTo(spawn, getQueueApproachPoint());
       expectClear('route', [spawn, ...route]);
-      expect(route.some((p) => Math.abs(p.z - 15) < 0.01 && Math.abs(p.x) < 0.5)).toBe(true);
+      expect(route.some((p) => Math.abs(p.z - 15) < 0.01 && p.x < -0.5 && p.x > -1.3)).toBe(true);
     });
 
     for (const [i, spot] of LOITER_SPOTS.entries()) {
