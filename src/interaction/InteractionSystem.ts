@@ -14,6 +14,11 @@ export interface InteractionPoint {
    * reaches this step") live with the caller, not in this class.
    */
   readonly enabled?: () => boolean;
+  /**
+   * Runs when the player uses this point. New interaction kinds (e.g. in later acts) bring their own
+   * handler here instead of adding a branch to a central switch. The `interacted` event fires as well.
+   */
+  readonly onInteract?: () => void;
 }
 
 export interface InteractionEvents {
@@ -70,7 +75,10 @@ export class InteractionSystem {
     }
 
     this.setFocus(best);
-    if (interactPressed && best) this.events.emit('interacted', { point: best });
+    if (interactPressed && best) {
+      best.onInteract?.();
+      this.events.emit('interacted', { point: best });
+    }
   }
 
   /** Clears focus (e.g. on Act 1 reset). Registered points stay. */

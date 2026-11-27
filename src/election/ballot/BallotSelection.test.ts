@@ -161,3 +161,38 @@ describe('BallotSelection', () => {
     expect(officials.events.listenerCount('reset')).toBe(before - 1);
   });
 });
+
+describe('ballot secrecy across the handoff to later acts', () => {
+  it('no event from the officials or the ballot ever carries the choice', () => {
+    const { officials, selection } = rig();
+    const payloads: unknown[] = [];
+    for (const k of ['accredited', 'ballotCollected', 'ballotMarked', 'voteCast', 'changed'] as const) {
+      officials.events.on(k, (p) => payloads.push(p));
+    }
+    for (const k of ['opened', 'confirmed', 'cancelled', 'changed'] as const) selection.events.on(k, (p) => payloads.push(p));
+    selection.open();
+    selection.select(ids[2]!);
+    selection.confirm();
+    officials.depositBallot();
+    expect(payloads.length).toBeGreaterThan(3);
+    for (const p of payloads) {
+      // ballotCollected carries the printed ballot (all options, none marked): allowed. Nothing may name the mark.
+      expect(JSON.stringify(p)).not.toMatch(new RegExp(`"(partyId|selectedPartyId)":"`));
+    }
+  });
+
+  it('after the deposit the choice is not kept anywhere the game can read it back', () => {
+    const { officials, selection } = rig();
+    selection.open();
+    selection.select(ids[1]!);
+    selection.confirm();
+    expect(officials.ballot?.selectedPartyId).toBe(ids[1]); // only while the marked paper is in hand
+    officials.depositBallot();
+    expect(officials.ballot?.selectedPartyId).toBeNull();
+    expect(selection.markedId).toBeNull();
+    expect(selection.hasLockedChoice).toBe(true);
+    // The ballot selection's own fields hold no party id at all.
+    const own = Object.entries(selection).filter(([k]) => k !== 'officials' && k !== 'events');
+    expect(JSON.stringify(own)).not.toContain(ids[1]!);
+  });
+});

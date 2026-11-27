@@ -12,6 +12,11 @@ import {
 } from '../../world/markers';
 import { PLAYER_OCCUPANT_ID, VoterQueue, type JoinResult } from './VoterQueue';
 
+/** Seconds a player outside the line may block a line member before they step past (see isPassingPlayer). */
+const PLAYER_BLOCK_GRACE_SECONDS = 3;
+/** Metres from the player at which a line member that stepped past them treats them as solid again. */
+const PLAYER_PASS_CLEAR_DISTANCE = 1.2;
+
 /** What the rest of the game may ask about the player and the queue. */
 export interface QueueMembership {
   readonly isPlayerQueued: boolean;
@@ -148,6 +153,8 @@ export class QueueSystem implements QueueMembership {
   private driftWarned = false;
   private atFront = false;
   private readonly obstacleBuffer: MovementObstacle[] = [];
+  /** Line members currently stepping past a player who is standing in the lane but is not in the line. */
+  private readonly passingPlayer = new Set<string>();
   /** Everyone except the player: what people ahead of the player in the line have to avoid. */
   private readonly civilianObstacleBuffer: MovementObstacle[] = [];
   private lastPlayerX = Number.POSITIVE_INFINITY;
@@ -510,6 +517,27 @@ export class QueueSystem implements QueueMembership {
     });
   }
 
+  /**
+   * A player who is not in the line (e.g. after voting, or in a later act) may stand in the lane, but
+   * cannot hold the line up for long: a line member they block for PLAYER_BLOCK_GRACE_SECONDS steps past
+   * them, and keeps ignoring them until clear of them again. People waiting in the line never do this to
+   * each other, and a player who is in the line is handled by the order rule above.
+   */
+  private isPassingPlayer(civilian: Civilian, playerX: number, playerZ: number): boolean {
+    const inLine = civilian.state === 'queued' || civilian.state === 'moving_forward';
+    if (this.passingPlayer.has(civilian.id)) {
+      const clear = Math.hypot(civilian.x - playerX, civilian.z - playerZ) > PLAYER_PASS_CLEAR_DISTANCE;
+      if (inLine && !clear) return true;
+      this.passingPlayer.delete(civilian.id);
+      return false;
+    }
+    if (inLine && civilian.blockedBy === PLAYER_OCCUPANT_ID && civilian.blockedSeconds > PLAYER_BLOCK_GRACE_SECONDS) {
+      this.passingPlayer.add(civilian.id);
+      return true;
+    }
+    return false;
+  }
+
   /** Advance the simulation. `playerX/Z` is where the player is standing. */
   update(dt: number, playerX: number, playerZ: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
@@ -536,7 +564,8 @@ export class QueueSystem implements QueueMembership {
       if (civilian.state === 'departed') continue;
       const place = playerPlace >= 0 ? this.queue.indexOf(civilian.id) : -1;
       const ahead = place >= 0 && place < playerPlace;
-      civilian.update(dt, this.settings.civilianSpeed, ahead ? civilianObstacles : obstacles, this.collision);
+      const passing = playerPlace < 0 && this.isPassingPlayer(civilian, playerX, playerZ);
+      civilian.update(dt, this.settings.civilianSpeed, ahead || passing ? civilianObstacles : obstacles, this.collision);
     }
 
     this.updateDrift(dt, playerX, playerZ);
@@ -551,6 +580,7 @@ export class QueueSystem implements QueueMembership {
    */
   reset(): void {
     this.stationOccupants.clear();
+    this.passingPlayer.clear();
     // Everyone who arrived after the scene started is gone; the opening line is rebuilt, including
     // anyone from it who had already left (and been unregistered).
     this._civilians.length = 0;

@@ -578,7 +578,9 @@ export class Game {
         spawnId: 'ballot_collection_point',
       });
     });
-    this.officials.events.on('ballotMarked', ({ partyId }) => {
+    this.officials.events.on('ballotMarked', () => {
+      // The only place the mark is read outside the ballot: so a reload in the booth keeps the paper as marked.
+      // It is dropped from the save at the deposit, and from memory too (see OfficialService.recordVoteCast).
       this.checkpoint.save({
         phase: 'voting',
         isAccredited: true,
@@ -586,7 +588,7 @@ export class Game {
         hasSelectedVote: true,
         hasVoted: false,
         spawnId: 'voting_booth_point',
-        pendingPartyId: partyId,
+        pendingPartyId: this.officials.ballot?.selectedPartyId ?? null,
       });
     });
     this.officials.events.on('voteCast', () => {
@@ -720,7 +722,7 @@ export class Game {
     for (const button of [restart, fullSetup]) {
       button.type = 'button';
       button.addEventListener('click', () => {
-        if (window.confirm(this.i18n.t('restart.confirm'))) this.restartAct1(button === fullSetup);
+        if (window.confirm(this.i18n.t('restart.confirm'))) this.restart(button === fullSetup);
       });
       this.restartMenu.append(button);
     }
@@ -803,7 +805,7 @@ export class Game {
       if (cp.hasVoted) {
         this.world.pollingUnit.depositPaper(true);
       }
-      this.progress.restorePhase(cp.phase);
+      this.progress.restore({ act: cp.act, phase: cp.phase });
       this.cameraRig.startFollow();
       this.languageScreen?.hide();
       this.customizationScreen?.hide();
@@ -839,9 +841,12 @@ export class Game {
     this.input.releaseAll();
   }
 
-  /** Replay with saved preferences, or explicitly restore setup defaults. */
-  restartAct1(fullSetup = false): void {
-    if (this.disposed || !this.progress.is('act1_vote')) return;
+  /**
+   * Replay from the start of Act 1 with saved preferences, or with setup defaults restored.
+   * Works from any act: every system clears its own state on the progress `reset` event.
+   */
+  restart(fullSetup = false): void {
+    if (this.disposed) return;
     if (fullSetup) {
       this.settings.reset();
       this.difficulty.setLevel(this.settings.getDifficulty(), { force: true });

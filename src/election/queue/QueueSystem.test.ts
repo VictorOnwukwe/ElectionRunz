@@ -647,3 +647,18 @@ describe('QueueSystem: service rhythm', () => {
     expect(() => make({ releaseJitter: -0.1 })).toThrow(/releaseJitter/);
   });
 });
+
+describe('QueueSystem: a player standing in the lane outside the line', () => {
+  it('cannot freeze the line: line members wait a moment, then step past', () => {
+    const q = make({ civilianCount: 3, autoAdvance: true, releaseIntervalSeconds: 4 });
+    // Stand right in front of the front slot, not in the line (e.g. after voting, or in a later act).
+    // Standing on the front slot itself: whoever moves up to the desk has to get past them.
+    const front = q.slotPose(0);
+    const player = { x: front.x, z: front.z };
+    let released = 0;
+    q.events.on('civilianReleased', () => released++);
+    run(q, 60, player);
+    expect(released).toBeGreaterThanOrEqual(3);
+  });
+
+});

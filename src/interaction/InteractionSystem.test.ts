@@ -102,3 +102,18 @@ describe('InteractionSystem', () => {
     expect(sys.focused).toBeNull();
   });
 });
+
+describe('InteractionSystem: points that bring their own handler', () => {
+  it('runs the point\'s own handler on use, and still fires interacted', () => {
+    const system = new InteractionSystem();
+    let used = 0;
+    const seen: string[] = [];
+    system.events.on('interacted', ({ point }) => seen.push(point.id));
+    system.register({ id: 'report_issue', x: 0, z: 0, radius: 1, labelKey: 'x', onInteract: () => used++ });
+    system.update(0, 0, false);
+    expect(used).toBe(0);
+    system.update(0, 0, true);
+    expect(used).toBe(1);
+    expect(seen).toEqual(['report_issue']);
+  });
+});

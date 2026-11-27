@@ -2,7 +2,8 @@
  * Top-level act and phase definitions. Pure data and types: no Three.js, no DOM.
  *
  * Acts follow the full game arc (see PRD.md). Only Act 1 has phases so far;
- * later acts get their phase lists when they are built, not before.
+ * later acts get their phase lists when they are built, not before. Everything
+ * the state machine needs about an act lives in the tables below.
  */
 
 export const ACT_IDS = [
@@ -36,12 +37,33 @@ export const FIRST_ACT = 'act1_vote' satisfies ActId;
 export const FIRST_PHASE = 'setup' satisfies Act1Phase;
 
 /**
- * Where the game is. `phase` is only meaningful for acts that define phases;
- * for the others it is `null` until those acts are implemented.
+ * Every act's phases, in order. An act with an empty list has not been built yet: while
+ * the game is in it, `phase` is null. To give a later act phases, list them here and add
+ * the act's rows to ACT_PHASE_TRANSITIONS and ACT_FINAL_PHASE; the state machine reads
+ * these tables and needs no change.
  */
-export type ProgressState =
-  | { readonly act: 'act1_vote'; readonly phase: Act1Phase }
-  | { readonly act: Exclude<ActId, 'act1_vote'>; readonly phase: null };
+export const ACT_PHASES = {
+  act1_vote: ACT1_PHASES,
+  act2_polling: [],
+  act3_count: [],
+  act4_follow: [],
+  act5_collation: [],
+  act6_higher_collation: [],
+  act7_declaration: [],
+} as const satisfies Readonly<Record<ActId, readonly string[]>>;
+
+/** The phases of one act (never, for an act with no phases yet). */
+export type PhaseOf<A extends ActId> = (typeof ACT_PHASES)[A][number];
+/** Any phase of any act. */
+export type AnyPhase = PhaseOf<ActId>;
+/** What `phase` holds while the game is in act A: one of its phases, or null if it has none yet. */
+export type PhaseSlot<A extends ActId> = [PhaseOf<A>] extends [never] ? null : PhaseOf<A>;
+
+/**
+ * Where the game is. `phase` is one of the current act's phases, or `null` for an
+ * act that has no phases yet.
+ */
+export type ProgressState = { [A in ActId]: { readonly act: A; readonly phase: PhaseSlot<A> } }[ActId];
 
 /** Phases that can follow each Act 1 phase. Anything not listed is invalid. */
 export const ACT1_TRANSITIONS: Readonly<Record<Act1Phase, readonly Act1Phase[]>> = {
@@ -54,6 +76,17 @@ export const ACT1_TRANSITIONS: Readonly<Record<Act1Phase, readonly Act1Phase[]>>
   voting: ['ballot_cast'],
   ballot_cast: ['complete'],
   complete: [],
+};
+
+/** Phase-to-phase transitions for every act. Acts without phases have no rows. */
+export const ACT_PHASE_TRANSITIONS: { readonly [A in ActId]: Readonly<Record<PhaseOf<A>, readonly PhaseOf<A>[]>> } = {
+  act1_vote: ACT1_TRANSITIONS,
+  act2_polling: {},
+  act3_count: {},
+  act4_follow: {},
+  act5_collation: {},
+  act6_higher_collation: {},
+  act7_declaration: {},
 };
 
 /**
@@ -71,8 +104,8 @@ export const ACT_TRANSITIONS: Readonly<Record<ActId, readonly ActId[]>> = {
   act7_declaration: [],
 };
 
-/** The phase an act must have reached before the player can move on from it. */
-export const ACT_FINAL_PHASE: Readonly<Record<ActId, Act1Phase | null>> = {
+/** The phase an act must have reached before the player can move on from it (null: the act cannot be completed yet). */
+export const ACT_FINAL_PHASE: { readonly [A in ActId]: PhaseOf<A> | null } = {
   act1_vote: 'complete',
   // Later acts will declare their own final phase when they get phases.
   act2_polling: null,
@@ -82,3 +115,15 @@ export const ACT_FINAL_PHASE: Readonly<Record<ActId, Act1Phase | null>> = {
   act6_higher_collation: null,
   act7_declaration: null,
 };
+
+/** The phase an act starts in: its first listed phase, or null if it has none yet. */
+export function firstPhaseOf(act: ActId): AnyPhase | null {
+  const phases: readonly AnyPhase[] = ACT_PHASES[act];
+  return phases[0] ?? null;
+}
+
+/** Whether `phase` is one of `act`'s phases (null is valid only for an act with no phases). */
+export function isPhaseOf(act: ActId, phase: unknown): boolean {
+  const phases: readonly string[] = ACT_PHASES[act];
+  return phase === null ? phases.length === 0 : typeof phase === 'string' && phases.includes(phase);
+}

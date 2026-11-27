@@ -1,24 +1,32 @@
 import { TypedEmitter } from '../core/TypedEmitter';
 import {
-  ACT1_TRANSITIONS,
   ACT_FINAL_PHASE,
+  ACT_PHASE_TRANSITIONS,
   ACT_TRANSITIONS,
   FIRST_ACT,
   FIRST_PHASE,
+  firstPhaseOf,
+  isPhaseOf,
   type ActId,
   type Act1Phase,
+  type AnyPhase,
+  type PhaseOf,
   type ProgressState,
 } from './acts';
 
-export interface PhaseChangedEvent {
-  readonly act: 'act1_vote';
-  readonly from: Act1Phase;
-  readonly to: Act1Phase;
-}
+/**
+ * A phase change within one act. `from` is null when the act had no phase before
+ * (e.g. a restore into an act from outside it).
+ */
+export type PhaseChangedEvent = {
+  [A in ActId]: { readonly act: A; readonly from: PhaseOf<A> | null; readonly to: PhaseOf<A> };
+}[ActId];
 
 export interface ActChangedEvent {
   readonly from: ActId;
   readonly to: ActId;
+  /** The phase the new act starts in (null for an act with no phases yet). */
+  readonly phase: AnyPhase | null;
 }
 
 export interface ResetEvent {
@@ -86,37 +94,34 @@ export class ActStateMachine {
   }
 
   /** Current phase, or null if the current act has no phases yet. */
-  get phase(): Act1Phase | null {
+  get phase(): AnyPhase | null {
     return this.current.phase;
   }
 
   /** True when the act is `act` and (optionally) the phase is `phase`. */
-  is(act: ActId, phase?: Act1Phase): boolean {
+  is<A extends ActId>(act: A, phase?: PhaseOf<A>): boolean {
     return this.current.act === act && (phase === undefined || this.current.phase === phase);
   }
 
   // ---------------------------------------------------------------- phases
 
-  canTransitionToPhase(to: Act1Phase): boolean {
-    const s = this.current;
-    return s.act === 'act1_vote' && ACT1_TRANSITIONS[s.phase].includes(to);
+  canTransitionToPhase(to: AnyPhase): boolean {
+    return this.allowedPhases().includes(to);
   }
 
-  /** Moves to `to` if allowed. Returns whether the transition happened. */
-  transitionToPhase(to: Act1Phase): boolean {
+  /** Moves to `to` if it can follow the current phase of the current act. Returns whether it happened. */
+  transitionToPhase(to: AnyPhase): boolean {
     const s = this.current;
-    if (s.act !== 'act1_vote' || !ACT1_TRANSITIONS[s.phase].includes(to)) {
-      return this.reject(`phase ${to}`);
-    }
-    this.current = { act: 'act1_vote', phase: to };
-    this.enqueue(() => this.events.emit('phaseChanged', { act: 'act1_vote', from: s.phase, to }));
+    if (!this.allowedPhases().includes(to)) return this.reject(`phase ${to}`);
+    this.current = { act: s.act, phase: to } as ProgressState;
+    const event = { act: s.act, from: s.phase, to } as PhaseChangedEvent;
+    this.enqueue(() => this.events.emit('phaseChanged', event));
     return true;
   }
 
   /** Moves to the single next phase of the current act, if there is one. */
   advancePhase(): boolean {
-    const s = this.current;
-    const next = s.act === 'act1_vote' ? ACT1_TRANSITIONS[s.phase][0] : undefined;
+    const next = this.allowedPhases()[0];
     if (next === undefined) return this.reject('next phase');
     return this.transitionToPhase(next);
   }
@@ -127,7 +132,7 @@ export class ActStateMachine {
   canTransitionToAct(to: ActId): boolean {
     const s = this.current;
     if (!ACT_TRANSITIONS[s.act].includes(to)) return false;
-    const finalPhase = ACT_FINAL_PHASE[s.act];
+    const finalPhase: AnyPhase | null = ACT_FINAL_PHASE[s.act];
     // Acts with no declared final phase yet can't be completed, so can't be left.
     return finalPhase !== null && s.phase === finalPhase;
   }
@@ -135,9 +140,10 @@ export class ActStateMachine {
   transitionToAct(to: ActId): boolean {
     if (!this.canTransitionToAct(to)) return this.reject(`act ${to}`);
     const from = this.current.act;
-    // `to` is never act1_vote here (nothing transitions back to it), so phase is null.
-    this.current = { act: to, phase: null } as ProgressState;
-    this.enqueue(() => this.events.emit('actChanged', { from, to }));
+    // A new act starts in its first phase, or with no phase if it has none yet. The world is not touched.
+    const phase = firstPhaseOf(to);
+    this.current = { act: to, phase } as ProgressState;
+    this.enqueue(() => this.events.emit('actChanged', { from, to, phase }));
     return true;
   }
 
@@ -151,13 +157,30 @@ export class ActStateMachine {
   // ----------------------------------------------------------------- restore
 
   /**
-   * Resumes directly into a specific Act 1 phase when loading a checkpoint.
-   * Bypasses step-by-step transition checks and emits `phaseChanged`.
+   * Resumes directly into a saved act and phase when loading a checkpoint.
+   * Bypasses step-by-step transition checks. Emits `actChanged` if the act differs,
+   * then `phaseChanged` if the restored state has a phase.
    */
+  restore(to: ProgressState): void {
+    if (!isPhaseOf(to.act, to.phase)) {
+      this.reject(`restore ${to.act}/${to.phase ?? '-'}`);
+      return;
+    }
+    const prev = this.current;
+    this.current = to;
+    if (prev.act !== to.act) {
+      this.enqueue(() => this.events.emit('actChanged', { from: prev.act, to: to.act, phase: to.phase }));
+    }
+    if (to.phase !== null) {
+      const from = prev.act === to.act ? prev.phase : null;
+      const event = { act: to.act, from, to: to.phase } as PhaseChangedEvent;
+      this.enqueue(() => this.events.emit('phaseChanged', event));
+    }
+  }
+
+  /** Resumes directly into an Act 1 phase. Same as `restore({ act: 'act1_vote', phase })`. */
   restorePhase(to: Act1Phase): void {
-    const from = (this.current.phase ?? FIRST_PHASE) as Act1Phase;
-    this.current = { act: 'act1_vote', phase: to };
-    this.enqueue(() => this.events.emit('phaseChanged', { act: 'act1_vote', from, to }));
+    this.restore({ act: 'act1_vote', phase: to });
   }
 
   // ----------------------------------------------------------------- reset
@@ -177,6 +200,14 @@ export class ActStateMachine {
   }
 
   // -------------------------------------------------------------- internals
+
+  /** Phases that may follow the current one, from the current act's table. */
+  private allowedPhases(): readonly AnyPhase[] {
+    const s = this.current;
+    if (s.phase === null) return [];
+    const table = ACT_PHASE_TRANSITIONS[s.act] as Readonly<Record<string, readonly AnyPhase[]>>;
+    return table[s.phase] ?? [];
+  }
 
   private reject(requested: string): boolean {
     const error = new InvalidTransitionError(this.current, requested);

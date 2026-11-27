@@ -13,13 +13,11 @@ Before substantial changes, read:
 
 ## Current Status
 
-Prompts 1–28 of Act 1 are completed.
+Act 1 (Prompts 1–30) is complete, including the final architecture gate and the Act 1 → Act 2 handoff.
 
 Do not rerun them wholesale.
 
-Next task:
-
-> Prompt 29 — Act 1 polish, game feel, and cohesion.
+Next work: Act 2 systems, built on the handoff contract in `PROJECT_CONTEXT.md`.
 
 ## Project Identity
 
@@ -155,6 +153,8 @@ Use reusable definitions/categories and trigger conditions.
 
 Interactions must not freeze autonomous simulation unless the scenario logically affects the whole process.
 
+New interaction kinds register an `InteractionPoint` with their own `onInteract` handler. Do not add branches to the Act 1 `interacted` switch in `Game.ts`.
+
 ## INEC-Inspired Procedure
 
 Where official election procedure is represented:
@@ -174,6 +174,8 @@ Use fictional:
 - results.
 
 Never personalize political persuasion based on the player's fictional vote.
+
+The choice is readable only through `officials.ballot.selectedPartyId`, and only between marking and deposit (for the mid-booth checkpoint). No event carries it, and nothing keeps it after the deposit. Later systems use `officials.hasVoted` only.
 
 ## Civic Metrics
 
@@ -247,6 +249,8 @@ No:
 
 Difficulty-specific state must reset correctly.
 
+Reset works from any act: systems clear themselves on the `progress` `reset` event (`Game.restart()`).
+
 ## Save / Persistence
 
 Persist only what is needed.
@@ -258,6 +262,12 @@ Currently:
 - checkpoint data.
 
 Do not persist fictional political preference longer than required.
+
+Checkpoints record their `act`. A later act widens `act` and adds its own fields; saves with no `act` are Act 1, and saves from an unknown act are dropped, not misread.
+
+## Acts and Phases
+
+`src/election/acts.ts` holds every act's phases and transitions as tables. To give an act phases, add its rows there; `ActStateMachine` needs no change. Entering an act starts in its first phase (or `null` if it has none). Never gate a system's `update` on Act 1 phases unless it is Act 1 procedure.
 
 ## Agent Responsibilities
 

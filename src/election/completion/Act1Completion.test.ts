@@ -174,3 +174,43 @@ describe('Act1Completion', () => {
     expect(progress.events.listenerCount('reset')).toBe(r - 1);
   });
 });
+
+describe('Act1Completion: resuming from a checkpoint', () => {
+  function resumeAt(phase: 'ballot_cast' | 'complete') {
+    const r = rig();
+    // Game order: services exist, then the checkpoint is applied (no voteCast is emitted on resume).
+    r.officials.restoreState({ isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true });
+    r.progress.restorePhase(phase);
+    return r;
+  }
+
+  it('resumed just after the deposit: the confirmation finishes and Act 1 completes', () => {
+    const { completion, progress, tick } = resumeAt('ballot_cast');
+    expect(completion.status).toBe('confirming');
+    tick(3);
+    expect(progress.phase).toBe('complete');
+    expect(completion.isComplete).toBe(true);
+    expect(completion.handoffReady).toBe(true);
+  });
+
+  it('resumed at complete: the handoff is ready straight away and the card does not come back', () => {
+    const r = rig();
+    let completed = 0;
+    r.completion.events.on('completed', () => completed++);
+    r.officials.restoreState({ isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true });
+    r.progress.restorePhase('complete');
+    expect(r.completion.isComplete).toBe(true);
+    expect(r.completion.handoffReady).toBe(true);
+    expect(r.completion.isMessageVisible).toBe(false);
+    expect(completed).toBe(1);
+    r.tick(30);
+    expect(completed).toBe(1);
+  });
+
+  it('a phase restored before the vote does not start the confirmation', () => {
+    const r = rig();
+    r.progress.restorePhase('voting');
+    r.tick(5);
+    expect(r.completion.status).toBe('idle');
+  });
+});

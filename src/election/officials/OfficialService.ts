@@ -7,7 +7,8 @@ import type { QueueSystem } from '../queue/QueueSystem';
 export interface OfficialServiceEvents {
   accredited: { readonly at: number };
   ballotCollected: { readonly at: number; readonly ballot: BallotRecord };
-  ballotMarked: { readonly at: number; readonly partyId: string };
+  /** The ballot has been marked. Deliberately carries no choice: nothing that listens may learn it. */
+  ballotMarked: { readonly at: number };
   voteCast: { readonly at: number };
   reset: Record<string, never>;
   changed: Record<string, never>;
@@ -186,7 +187,7 @@ export class OfficialService {
       this.progress.transitionToPhase('voting');
     }
 
-    this.events.emit('ballotMarked', { at: Date.now(), partyId });
+    this.events.emit('ballotMarked', { at: Date.now() });
     this.events.emit('changed', {});
     return true;
   }

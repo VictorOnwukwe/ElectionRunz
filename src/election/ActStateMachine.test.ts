@@ -197,7 +197,7 @@ describe('events', () => {
     advanceTo(m, 'complete');
     expect(onAct).not.toHaveBeenCalled();
     m.advanceAct();
-    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling' });
+    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: null });
   });
 
   it('listeners see the already-updated state', () => {
@@ -308,5 +308,55 @@ describe('dispose', () => {
     m.dispose();
     expect(m.events.listenerCount('phaseChanged')).toBe(0);
     expect(m.events.listenerCount('reset')).toBe(0);
+  });
+});
+
+describe('act handoff and restore (table-driven)', () => {
+  it('Act 2 starts from Act 1 complete, with no phase until Act 2 defines some', () => {
+    const m = strict();
+    advanceTo(m, 'complete');
+    expect(m.canTransitionToAct('act2_polling')).toBe(true);
+    expect(m.advanceAct()).toBe(true);
+    expect(m.state).toEqual({ act: 'act2_polling', phase: null });
+    expect(m.is('act2_polling')).toBe(true);
+    // Act 1's phases mean nothing in Act 2, and Act 2 cannot be left until it has a final phase.
+    expect(m.canTransitionToPhase('queue')).toBe(false);
+    expect(m.canTransitionToAct('act3_count')).toBe(false);
+  });
+
+  it('an act cannot be left before its final phase', () => {
+    const m = lenient();
+    advanceTo(m, 'ballot_cast');
+    expect(m.advanceAct()).toBe(false);
+    expect(m.act).toBe('act1_vote');
+  });
+
+  it('restore() resumes into a saved act and phase and says what changed', () => {
+    const m = lenient();
+    const onAct = vi.fn();
+    const onPhase = vi.fn();
+    m.events.on('actChanged', onAct);
+    m.events.on('phaseChanged', onPhase);
+    m.restore({ act: 'act1_vote', phase: 'complete' });
+    expect(onAct).not.toHaveBeenCalled();
+    expect(onPhase).toHaveBeenCalledWith({ act: 'act1_vote', from: 'setup', to: 'complete' });
+    m.restore({ act: 'act2_polling', phase: null });
+    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: null });
+    expect(onPhase).toHaveBeenCalledTimes(1); // Act 2 has no phase yet
+  });
+
+  it('restore() refuses a phase that does not belong to the act', () => {
+    const m = lenient();
+    // @ts-expect-error: not a phase of Act 2
+    m.restore({ act: 'act2_polling', phase: 'queue' });
+    expect(m.state).toEqual({ act: 'act1_vote', phase: 'setup' });
+  });
+
+  it('reset works from any act', () => {
+    const m = lenient();
+    advanceTo(m, 'complete');
+    m.advanceAct();
+    m.reset();
+    expect(m.state).toEqual({ act: 'act1_vote', phase: 'setup' });
   });
 });

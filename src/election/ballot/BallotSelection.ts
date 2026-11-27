@@ -45,7 +45,8 @@ export class BallotSelection {
 
   private currentStatus: BallotSelectionStatus = 'idle';
   private pendingId: string | null = null;
-  private lockedId: string | null = null;
+  /** A choice was locked this run. The choice itself is not kept here: the official's ballot holds it until the deposit. */
+  private locked = false;
   private readonly unsubscribe: (() => void)[] = [];
 
   constructor(private readonly officials: OfficialService) {
@@ -95,7 +96,7 @@ export class BallotSelection {
    * readable here; the ballot-box step only needs to know that one is locked.
    */
   get hasLockedChoice(): boolean {
-    return this.lockedId !== null;
+    return this.locked;
   }
 
   open(): OpenResult {
@@ -123,8 +124,8 @@ export class BallotSelection {
   /** Locks the marked option for this run. Needs a mark. */
   confirm(): boolean {
     if (this.currentStatus !== 'open' || this.pendingId === null) return false;
-    this.lockedId = this.pendingId;
-    this.officials.markBallot(this.lockedId);
+    this.officials.markBallot(this.pendingId);
+    this.locked = true;
     this.pendingId = null;
     this.currentStatus = 'confirmed';
     this.events.emit('confirmed', {});
@@ -145,6 +146,7 @@ export class BallotSelection {
   /** Restores confirmed voting booth state when resuming from a checkpoint. */
   restoreConfirmed(): void {
     this.pendingId = null;
+    this.locked = true;
     this.currentStatus = 'confirmed';
     this.events.emit('changed', {});
   }
@@ -152,7 +154,7 @@ export class BallotSelection {
   /** A new run: forget everything. */
   reset(): void {
     this.pendingId = null;
-    this.lockedId = null;
+    this.locked = false;
     this.currentStatus = 'idle';
     this.events.emit('changed', {});
   }
@@ -161,7 +163,7 @@ export class BallotSelection {
     for (const off of this.unsubscribe) off();
     this.unsubscribe.length = 0;
     this.pendingId = null;
-    this.lockedId = null;
+    this.locked = false;
     this.events.clear();
   }
 }

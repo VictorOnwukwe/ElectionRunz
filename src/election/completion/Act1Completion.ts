@@ -17,7 +17,10 @@ export interface Act1CompletionSettings {
 }
 
 export interface Act1CompletionEvents {
-  /** Fires exactly once per run, when the phase moves to `complete`. Carries no vote information. */
+  /**
+   * Fires once per session when Act 1 is complete: when the phase moves to `complete`, or when a run is
+   * resumed already complete (then without the card). Carries no vote information.
+   */
   completed: Record<string, never>;
   /** The completion card was closed (by the player or by timeout). */
   messageDismissed: Record<string, never>;
@@ -54,6 +57,11 @@ export class Act1Completion {
       officials.events.on('voteCast', () => this.onVoteCast()),
       officials.events.on('reset', () => this.reset()),
       progress.events.on('reset', () => this.reset()),
+      // Resuming from a checkpoint sets the phase directly, without a new voteCast. Pick up from there.
+      progress.events.on('phaseChanged', ({ to }) => {
+        if (to === 'ballot_cast' && officials.hasVoted) this.onVoteCast();
+        else if (to === 'complete') this.restoreComplete();
+      }),
     );
     // If the vote was somehow already cast when this is created, start from there.
     if (officials.hasVoted) this.onVoteCast();
@@ -117,6 +125,16 @@ export class Act1Completion {
     if (this.currentStatus !== 'idle') return;
     this.currentStatus = 'confirming';
     this.confirmElapsed = 0;
+    this.events.emit('changed', {});
+  }
+
+  /** The run was resumed at `complete`: mark it done (so the handoff is ready) without showing the card again. */
+  private restoreComplete(): void {
+    if (this.currentStatus === 'complete') return;
+    this.currentStatus = 'complete';
+    this.confirmElapsed = 0;
+    this.showMessage = false;
+    this.events.emit('completed', {});
     this.events.emit('changed', {});
   }
 

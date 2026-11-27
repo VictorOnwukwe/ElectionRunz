@@ -174,6 +174,28 @@ describe('CheckpointStore', () => {
       expect(s.state).toBeNull();
     });
 
+    it('records the act, and reads saves written before the act was recorded as Act 1', () => {
+      const s = new CheckpointStore({ storage });
+      s.save({ phase: 'complete', isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, spawnId: 'ballot_deposit_point' });
+      expect(JSON.parse(storage.getItem(CHECKPOINT_STORAGE_KEY)!).gameplay.act).toBe('act1_vote');
+
+      storage.setItem(
+        CHECKPOINT_STORAGE_KEY,
+        JSON.stringify({ version: 1, gameplay: { phase: 'complete', isAccredited: true, hasVoted: true, spawnId: 'ballot_deposit_point' } }),
+      );
+      const old = new CheckpointStore({ storage });
+      expect(old.state?.act).toBe('act1_vote');
+      expect(old.state?.phase).toBe('complete');
+    });
+
+    it('drops a save from an act this build does not know, instead of misreading it as Act 1', () => {
+      storage.setItem(
+        CHECKPOINT_STORAGE_KEY,
+        JSON.stringify({ version: 1, gameplay: { act: 'act2_polling', phase: 'complete', isAccredited: true } }),
+      );
+      expect(new CheckpointStore({ storage }).state).toBeNull();
+    });
+
     it('safely handles invalid phase in stored data', () => {
       storage.setItem(
         CHECKPOINT_STORAGE_KEY,

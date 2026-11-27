@@ -14,6 +14,11 @@ export type CheckpointSpawnId = 'player_spawn' | 'accreditation_point' | 'ballot
  * Never stores Three.js object references, DOM nodes, or party choices after ballot deposit.
  */
 export interface PersistedGameplayState {
+  /**
+   * The act the checkpoint belongs to. Only Act 1 saves exist so far; a later act widens this
+   * (and adds its own fields) without a schema bump. Saves written before this field existed are Act 1.
+   */
+  readonly act: 'act1_vote';
   readonly phase: Act1Phase;
   readonly isAccredited: boolean;
   readonly hasBallot: boolean;
@@ -90,11 +95,12 @@ export class CheckpointStore {
     return this.currentSave.gameplay ? { ...this.currentSave.gameplay } : null;
   }
 
-  save(gameplay: Omit<PersistedGameplayState, 'timestamp'>): boolean {
+  save(gameplay: Omit<PersistedGameplayState, 'timestamp' | 'act'> & { readonly act?: 'act1_vote' }): boolean {
     // Political privacy guarantee: if vote is cast/deposited, never store party ID
     const pendingPartyId = gameplay.hasVoted ? null : (gameplay.pendingPartyId ?? null);
 
     const validated: PersistedGameplayState = {
+      act: 'act1_vote',
       phase: gameplay.phase,
       isAccredited: !!gameplay.isAccredited,
       hasBallot: !!gameplay.hasBallot,
@@ -147,11 +153,14 @@ export class CheckpointStore {
       if (parsed && typeof parsed === 'object') {
         if (parsed.version === 1 && parsed.gameplay && typeof parsed.gameplay === 'object') {
           const g = parsed.gameplay;
-          if (isValidCheckpointPhase(g.phase) && typeof g.isAccredited === 'boolean') {
+          // A save from an act this build does not know is dropped, not misread as Act 1.
+          const actOk = g.act === undefined || g.act === 'act1_vote';
+          if (actOk && isValidCheckpointPhase(g.phase) && typeof g.isAccredited === 'boolean') {
             const hasVoted = !!g.hasVoted;
             return {
               version: 1,
               gameplay: {
+                act: 'act1_vote',
                 phase: g.phase,
                 isAccredited: g.isAccredited,
                 hasBallot: !hasVoted && !!g.hasBallot,
