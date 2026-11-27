@@ -29,6 +29,11 @@ export interface CheckpointFields {
   readonly spawnId: CheckpointSpawnId;
   /** Transient selection retained only between voting booth and deposit. Cleared once deposited or run ends. */
   readonly pendingPartyId?: string | null;
+  /**
+   * Act 2 only: Polling Unit Readiness per dimension (plain numbers). Absent in Act 1 saves and in
+   * saves written before readiness existed; the readiness service validates and clamps it on restore.
+   */
+  readonly readiness?: Readonly<Record<string, number>>;
   readonly timestamp: number;
 }
 
@@ -124,6 +129,7 @@ export class CheckpointStore {
       hasVoted: voted,
       spawnId: isValidSpawnId(gameplay.spawnId) ? gameplay.spawnId : 'player_spawn',
       pendingPartyId: voted ? null : (gameplay.pendingPartyId ?? null),
+      ...(act === 'act2_polling' && gameplay.readiness ? { readiness: numbersOnly(gameplay.readiness) } : {}),
       timestamp: Date.now(),
     } as PersistedGameplayState;
 
@@ -187,6 +193,7 @@ export class CheckpointStore {
                 spawnId: isValidSpawnId(g.spawnId) ? g.spawnId : 'player_spawn',
                 // Privacy: if hasVoted, ensure no partyId is kept
                 pendingPartyId: hasVoted ? null : (typeof g.pendingPartyId === 'string' ? g.pendingPartyId : null),
+                ...(act === 'act2_polling' && g.readiness && typeof g.readiness === 'object' ? { readiness: numbersOnly(g.readiness) } : {}),
                 timestamp: typeof g.timestamp === 'number' ? g.timestamp : Date.now(),
               },
             };
@@ -199,4 +206,11 @@ export class CheckpointStore {
 
     return { version: CURRENT_SAVE_SCHEMA_VERSION, gameplay: null };
   }
+}
+
+/** Keeps only finite numeric entries, so a save can never carry anything else under `readiness`. */
+function numbersOnly(o: Readonly<Record<string, unknown>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(o)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  return out;
 }

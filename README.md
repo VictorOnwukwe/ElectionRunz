@@ -151,6 +151,8 @@ Without a profile, each system behaves as it did before.
 
 **Saving:** the level lives in the settings record (`election_day_settings_v1`), so a resumed checkpoint gets it back. An Act reset keeps it (the setup screen reopens on the saved choice); a missing or unknown saved value falls back to Medium.
 
+**Readiness (Act 2):** `readinessRecoveryMultiplier` and `readinessDegradationMultiplier` scale how far each Polling Unit Readiness change moves it (Easy 1.25 / 0.75, Medium 1 / 1, Hard 0.85 / 1.25). Readiness starts at the same values at every level, so choosing Hard costs nothing up front.
+
 **Later Acts:** `threatDetectionAssistance` and `futureReadinessPressure` are in the profile for misinformation, suspicious-person and readiness systems. Nothing reads them yet.
 
 **Dev:** the scenario debug panel has E / M / H buttons that switch level mid-run (dev only); the debug overlay shows the level.

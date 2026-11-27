@@ -205,6 +205,22 @@ describe('CheckpointStore', () => {
       expect(back).toMatchObject({ act: 'act2_polling', phase: 'pressure_building', isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, pendingPartyId: null });
     });
 
+    it('keeps Polling Unit Readiness in Act 2 saves only, as plain numbers', () => {
+      const s = new CheckpointStore({ storage });
+      const base = { isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, spawnId: 'ballot_deposit_point' } as const;
+      s.save({ ...base, act: 'act2_polling', phase: 'observe_polling', readiness: { crowd_stability: 41, junk: Number.NaN } as Record<string, number> });
+      expect(new CheckpointStore({ storage }).state!.readiness).toEqual({ crowd_stability: 41 });
+      s.save({ ...base, phase: 'complete', readiness: { crowd_stability: 41 } });
+      expect(new CheckpointStore({ storage }).state!.readiness).toBeUndefined();
+      // Act 2 saves written before readiness existed still load.
+      storage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify({ version: 1, gameplay: { ...base, act: 'act2_polling', phase: 'stabilization' } }));
+      const old = new CheckpointStore({ storage }).state!;
+      expect(old.phase).toBe('stabilization');
+      expect(old.readiness).toBeUndefined();
+      storage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify({ version: 1, gameplay: { ...base, act: 'act2_polling', phase: 'stabilization', readiness: { crowd_stability: '<script>' } } }));
+      expect(new CheckpointStore({ storage }).state!.readiness).toEqual({});
+    });
+
     it('refuses a phase that belongs to a different act, on save and on load', () => {
       const s = new CheckpointStore({ storage });
       // @ts-expect-error: queue is an Act 1 phase

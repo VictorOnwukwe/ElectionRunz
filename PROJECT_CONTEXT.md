@@ -21,9 +21,9 @@ The current milestone is:
 
 Do not rerun them unless a regression specifically requires it.
 
-**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompt 31 (Act 2 phase architecture) is done; the next task is:
+**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompts 31 (Act 2 phases) and 32 (Polling Unit Readiness foundation) are done; the next task is:
 
-> **Prompt 32 — Add Polling Unit Readiness Foundation**
+> **Prompt 33 — Add Observation and Situational Awareness**
 
 Build on the handoff contract below.
 
@@ -40,7 +40,8 @@ Build on the handoff contract below.
 - **Phone / messages:** there is no phone module yet; the HUD message line stays available (Act 2's start uses it). The phone arrives as its own service whose messages are i18n keys, with its own HUD zone.
 - **Save:** checkpoints carry `act`. Act 2 saves on entry and on every phase change, always as a voted save with no party id; reloading resumes the same Act 2 phase (spawning by the ballot box). A completed Act 1 is `{ act: 'act1_vote', phase: 'complete' }`.
 - **Reset:** `game.restart()` works from any act; every new system must clear itself on `progress` `reset`.
-- **Readiness inputs (later):** civic value/events, `scenarios.snapshot().active`, `population.getSnapshot()` (observers, crowd), queue snapshot. All readable without the UI.
+- **Polling Unit Readiness (`game.readiness`, `src/election/readiness/`):** separate from Civic Trust; neither feeds the other. Five dimensions (`crowd_stability`, `access_awareness`, `observation_coverage`, `incident_resolution`, `information_quality`), each 0–100, starting at 60 at every difficulty, with a weighted overall `score` and a `band` (fragile < 30 ≤ strained < 50 ≤ steady < 75 ≤ strong). Weights, start values and bands live in `config.readiness`. The only way to change it is `improve(dimension, amount, reason, { once? })` / `degrade(...)`, called by the system that owns the cause; nothing decays or recovers on its own. Difficulty scales each change (`readinessRecoveryMultiplier` / `readinessDegradationMultiplier`) but never moves readiness by itself. Events: `changed`, `bandChanged`, `reset`, `restored`. Saved in Act 2 checkpoints (`readiness` field) on every change; reset with the run. Dev builds show a panel with +/- buttons. No consequences read it yet: infiltration risk, disruption severity, ballot-box-snatching risk and response effectiveness come later, from `snapshot()`.
+- **Readiness inputs (to wire in later prompts):** `scenarios.snapshot().active` (unresolved cases → incident_resolution), `population.getSnapshot()` (observers → observation_coverage; crowd → crowd_stability), the queue snapshot, and future rumour/suspicious-activity systems (information_quality, access_awareness). All readable without the UI.
 
 ### Known gaps for Act 2 to design (not blockers)
 - HUD cards use fixed pixel offsets, and `InteractionPrompt` is a single message slot on `setTimeout`. Act 2 needs layout zones and a priority notice queue before adding incident UI.

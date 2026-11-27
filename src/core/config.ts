@@ -161,6 +161,32 @@ export const config = {
    * Civic Courage: how willing people are to stay engaged. A single small number, nudged by help
    * the player gives or civic discipline. Rewards are deliberately small and capped so nothing can be farmed.
    */
+  /**
+   * Polling Unit Readiness (Act 2): the unit's organisation and resilience, separate from Civic Trust.
+   * Every dimension starts at the same neutral value at every difficulty; difficulty only scales how
+   * far each later change moves it (see the readiness* fields of the difficulty profiles).
+   */
+  readiness: {
+    min: 0,
+    max: 100,
+    start: {
+      crowd_stability: 60,
+      access_awareness: 60,
+      observation_coverage: 60,
+      incident_resolution: 60,
+      information_quality: 60,
+    },
+    /** Crowd order and resolving problems matter most; normalised, so they need not sum to 1. */
+    weights: {
+      crowd_stability: 0.25,
+      access_awareness: 0.15,
+      observation_coverage: 0.2,
+      incident_resolution: 0.25,
+      information_quality: 0.15,
+    },
+    bands: { fragileBelow: 30, strainedBelow: 50, steadyBelow: 75 },
+  },
+
   civic: {
     start: 50,
     min: 0,

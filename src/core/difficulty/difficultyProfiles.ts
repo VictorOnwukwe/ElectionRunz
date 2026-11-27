@@ -72,7 +72,13 @@ export interface DifficultyProfile {
   /** Scales how often two voters arrive close together. */
   readonly arrivalBurstMultiplier: number;
 
-  // ---- 8. Later Acts (read by nothing in Act 1 yet) ------------------------------------
+  // ---- 8. Polling Unit Readiness rates (Act 2) ------------------------------------------
+  /** Scales how far an improvement moves readiness (> 1 = recovers faster). Never moves it by itself. */
+  readonly readinessRecoveryMultiplier: number;
+  /** Scales how far a setback moves readiness (> 1 = degrades faster). Never moves it by itself. */
+  readonly readinessDegradationMultiplier: number;
+
+  // ---- 9. Later Acts (read by nothing yet) ----------------------------------------------
   /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
   readonly threatDetectionAssistance: number;
   /** Scales how severe poor polling-unit readiness will be in later crises. */
@@ -101,6 +107,8 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalPressureMultiplier: 0.85,
     longPauseMultiplier: 1.3,
     arrivalBurstMultiplier: 0.6,
+    readinessRecoveryMultiplier: 1.25,
+    readinessDegradationMultiplier: 0.75,
     threatDetectionAssistance: 1,
     futureReadinessPressure: 0.75,
   },
@@ -126,6 +134,8 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalPressureMultiplier: 1,
     longPauseMultiplier: 1,
     arrivalBurstMultiplier: 1,
+    readinessRecoveryMultiplier: 1,
+    readinessDegradationMultiplier: 1,
     threatDetectionAssistance: 0.6,
     futureReadinessPressure: 1,
   },
@@ -150,6 +160,8 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalPressureMultiplier: 1.2,
     longPauseMultiplier: 0.6,
     arrivalBurstMultiplier: 1.5,
+    readinessRecoveryMultiplier: 0.85,
+    readinessDegradationMultiplier: 1.25,
     threatDetectionAssistance: 0.3,
     futureReadinessPressure: 1.3,
   },

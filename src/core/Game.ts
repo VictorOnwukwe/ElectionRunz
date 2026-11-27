@@ -20,6 +20,8 @@ import { AssistancePanel } from '../ui/AssistancePanel';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
 import { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
 import { CivicMetric } from '../election/civic/CivicMetric';
+import { PollingUnitReadiness } from '../election/readiness/PollingUnitReadiness';
+import { ReadinessDebugPanel } from '../ui/ReadinessDebugPanel';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
@@ -107,6 +109,11 @@ export class Game {
   readonly assistance: VoterAssistance;
   /** Civic standing gained by helping; read-only for the HUD later. Never reduced. */
   readonly civic: CivicMetric;
+  /**
+   * Polling Unit Readiness: the unit's organisation and resilience (Act 2). Separate from Civic Trust;
+   * changed only through `improve` / `degrade` by the systems that own the cause.
+   */
+  readonly readiness: PollingUnitReadiness;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
   readonly scenarios: ProceduralScenarioDirector;
   readonly officials: OfficialService;
@@ -133,6 +140,7 @@ export class Game {
   private readonly assistanceView: AssistanceView;
   private readonly assistancePanel: AssistancePanel;
   private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
+  private readonly readinessDebugPanel: ReadinessDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -250,6 +258,11 @@ export class Game {
       ...this.config.civic,
       recoveryMultiplier: () => profile().trustRecoveryMultiplier,
       lossMultiplier: () => profile().trustLossMultiplier,
+    });
+    this.readiness = new PollingUnitReadiness({
+      settings: this.config.readiness,
+      // Difficulty scales how far each change moves readiness; it never moves it by itself.
+      rates: profile,
     });
     this.scenarios = new ProceduralScenarioDirector({
       queue: this.queue,
@@ -427,6 +440,8 @@ export class Game {
     this.progress.events.on('phaseChanged', (e) => {
       if (e.act === 'act2_polling') this.saveAct2Checkpoint();
     });
+    // Readiness changes are discrete events (never per frame), so each one is saved while in Act 2.
+    this.readiness.events.on('changed', () => this.saveAct2Checkpoint());
 
     this.tutorial = new TutorialProgression({
       machine: this.progress,
@@ -538,6 +553,10 @@ export class Game {
     this.scenarioDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
         ? new ScenarioDebugPanel({ parent: options.hud, director: this.scenarios, difficulty: this.difficulty })
+        : null;
+    this.readinessDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled
+        ? new ReadinessDebugPanel({ parent: options.hud, readiness: this.readiness })
         : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
@@ -810,6 +829,8 @@ export class Game {
           yaw: Math.PI,
         });
       }
+      // Readiness first: entering Act 2 below saves a checkpoint, which must carry the restored values.
+      if (cp.act === 'act2_polling') this.readiness.restore(cp.readiness);
       this.officials.restoreState(cp);
       if (cp.hasBallot) {
         this.world.player.setHasBallot(true);
@@ -883,6 +904,8 @@ export class Game {
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
     this.scenarioDebugPanel?.dispose();
+    this.readinessDebugPanel?.dispose();
+    this.readiness.dispose();
     this.scenarios.dispose();
     this.assistance.dispose();
     this.chatterBubble.dispose();
@@ -985,6 +1008,7 @@ export class Game {
       hasSelectedVote: true,
       hasVoted: true,
       spawnId: 'ballot_deposit_point',
+      readiness: this.readiness.toSave(),
     });
   }
 
@@ -1034,6 +1058,7 @@ export class Game {
     this.scenarios.reset();
     this.queueDisruptionCount = 0;
     this.civic.reset();
+    this.readiness.reset();
     this.population.reset(); // Also resets the queue before reseeding civilians.
     this.chatter.reset();
     this.assistance.reset();
@@ -1088,7 +1113,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
-      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
+      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option

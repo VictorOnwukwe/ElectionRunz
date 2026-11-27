@@ -17,7 +17,7 @@ Act 1 (Prompts 1–30) is complete, including the final architecture gate and th
 
 Do not rerun them wholesale.
 
-Act 2 is in progress: follow `ACT_2_IMPLEMENTATION_PROMPTS.md` (Prompt 31 done; next is Prompt 32), built on the handoff contract in `PROJECT_CONTEXT.md`.
+Act 2 is in progress: follow `ACT_2_IMPLEMENTATION_PROMPTS.md` (Prompts 31–32 done; next is Prompt 33), built on the handoff contract in `PROJECT_CONTEXT.md`.
 
 ## Project Identity
 
@@ -183,9 +183,9 @@ Current/near-term:
 
 - Civic Trust / Civic Courage.
 
-Future:
+Act 2:
 
-- Polling Unit Readiness.
+- Polling Unit Readiness (`PollingUnitReadiness`), separate from Civic Trust. Change it only with `improve` / `degrade` and a reason, from the system that owns the cause. No automatic decay, and difficulty only scales changes: it must never lower readiness by itself.
 
 Readiness should later influence:
 - infiltration risk,
