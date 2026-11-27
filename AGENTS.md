@@ -13,13 +13,13 @@ Before substantial changes, read:
 
 ## Current Status
 
-Prompts 1–24 of Act 1 are completed.
+Prompts 1–28 of Act 1 are completed.
 
 Do not rerun them wholesale.
 
 Next task:
 
-> Prompt 25 — difficulty system.
+> Prompt 29 — Act 1 polish, game feel, and cohesion.
 
 ## Project Identity
 
@@ -262,19 +262,51 @@ Do not persist fictional political preference longer than required.
 ## Agent Responsibilities
 
 ### Claude Sonnet
-Architect/reviewer/diagnostician.
+Default architect/reviewer/diagnostician.
+
+Use for normal architecture, code review, root-cause analysis, and acceptance work.
 
 ### Gemini 3.8 Flash
 Primary implementation engineer.
 
+Use Medium for routine feature work and High for multi-file/gameplay systems.
+
 ### GPT-6.2 Sol
 Strong implementation/rescue.
 
+Use for difficult cross-system implementation or when Gemini fails meaningfully.
+
+### Claude Opus
+Rare highest-level architecture/review model.
+
+Use only for:
+- final architecture gates,
+- deeply coupled system review,
+- high-risk design decisions,
+- resolving difficult ambiguity across several systems.
+
+Do not use Opus for routine reviews.
+
+### GPT-6 Astra
+Rare highest-level implementation/reasoning model.
+
+Use only for:
+- exceptionally difficult cross-system bugs,
+- high-risk refactors,
+- implementation failures that remain unresolved after Sol,
+- second-opinion reasoning where the risk justifies it.
+
+Do not use Astra for routine coding.
+
 ### Gemini 4 Hydrogen
-Selective spatial/3D reasoning.
+Selective spatial/3D specialist.
+
+Use for scene layout, camera/geometry relationships, and spatial reasoning when useful.
 
 ### GPT-6 Luna
 Micro-edits only.
+
+Use for small mechanical changes, tiny helpers, simple tests, and docs.
 
 ## Agent Behavior
 
@@ -294,3 +326,42 @@ Agents must:
 ### Behavior
 ### Verification
 ### Remaining
+
+
+## Highest-Level Escalation Rule
+
+Do not escalate based on task size alone.
+
+Escalate based on **risk and uncertainty**.
+
+Use Claude Opus or GPT-6 Astra only when at least one is true:
+
+- a wrong architectural choice would create significant downstream rework,
+- multiple core systems are tightly coupled,
+- lower-tier models disagree materially,
+- a difficult implementation has failed repeatedly,
+- preserving current behavior through a large refactor is unusually risky.
+
+Preferred order:
+
+```text
+Routine implementation
+→ Gemini 3.8 Flash Medium
+
+Complex implementation
+→ Gemini 3.8 Flash High
+
+Architecture / diagnosis
+→ Claude Sonnet
+
+Hard implementation rescue
+→ GPT-6.2 Sol
+
+Highest-level architecture / review
+→ Claude Opus
+
+Highest-level implementation / second expert
+→ GPT-6 Astra
+```
+
+Opus and Astra are exceptional tools, not defaults.

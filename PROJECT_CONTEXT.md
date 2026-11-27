@@ -17,13 +17,13 @@ The current milestone is:
 
 > **Act 1 — Arrive and Vote**
 
-**Prompts 1–24 are already completed and committed.**
+**Prompts 1–28 are already completed and committed.**
 
 Do not rerun them unless a regression specifically requires it.
 
 The next implementation task is:
 
-> **Prompt 25 — Add Game Difficulty Profiles and Difficulty-Aware Act 1 Systems**
+> **Prompt 29 — Act 1 Polish, Game Feel, and Cohesion Pass**
 
 ## Product Identity
 
@@ -227,6 +227,12 @@ Gemini 3.8 Flash Medium/High via Antigravity
 ### Difficult implementation / rescue
 GPT-6.2 Sol via Codex
 
+### Rare highest-level architecture/review
+Claude Opus
+
+### Rare highest-level implementation/reasoning
+GPT-6 Astra
+
 ### Spatial/3D specialist
 Gemini 4 Hydrogen selectively
 
@@ -248,3 +254,26 @@ When a task arrives:
 ## Most Important Product Principle
 
 > The process is the game.
+
+
+## Premium Model Escalation
+
+Claude Opus and GPT-6 Astra are available, but should be used selectively.
+
+### Claude Opus
+Reserve for rare, high-stakes architecture and review tasks.
+
+Examples:
+- final Act architecture gates,
+- deeply coupled system reviews,
+- resolving major design ambiguity.
+
+### GPT-6 Astra
+Reserve for rare, high-complexity implementation/reasoning tasks.
+
+Examples:
+- cross-system bugs unresolved by lower tiers,
+- risky refactors,
+- difficult second-opinion reasoning.
+
+The goal is professional reliability, not maximum model usage.

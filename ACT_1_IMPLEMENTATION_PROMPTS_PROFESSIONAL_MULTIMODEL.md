@@ -20,13 +20,13 @@ Do not implement later acts unless a prompt explicitly says to prepare an interf
 
 ## Current Implementation Status
 
-**Prompts 1–24 are already completed and committed.**
+**Prompts 1–28 are already completed and committed.**
 
 Do not rerun or rewrite Prompts 1–24 unless a regression specifically requires it.
 
 The next implementation task is:
 
-> **Prompt 25 — Add Game Difficulty Profiles and Difficulty-Aware Act 1 Systems**
+> **Prompt 29 — Act 1 Polish, Game Feel, and Cohesion Pass**
 
 All new Act 1 work should proceed from the repository state produced by Prompt 24.
 
@@ -3724,319 +3724,1072 @@ FINAL REPORT
 
 ---
 
-# Prompt 29 — Act 1 Polish Pass
+# Prompt 29 — Act 1 Polish, Game Feel, and Cohesion Pass
 
-**Model:** Claude Sonnet via Claude Code
+**Primary model:** Claude Sonnet via Claude Code
 
-**Implementation escalation:** GPT-6.2 Sol via Codex only if review finds difficult multi-system changes.
+**Implementation model:** Gemini 3.8 Flash High via Antigravity
 
-**Commit message:** `polish: refine act 1 voting experience`
+**Escalation options:**
+- **Claude Opus** — use only if the polish review uncovers deep cross-system design problems, contradictory gameplay systems, or architectural decisions that require the strongest reasoning/review available.
+- **GPT-6.2 Sol via Codex** — use for difficult implementation fixes that Gemini cannot complete reliably.
+- **GPT-6 Astra** — use only for rare, highest-complexity implementation/debugging work where the issue spans multiple systems, repeated attempts have failed, and preserving behavior during a substantial refactor is critical.
 
-```text
-Read the Act 1 acceptance report. Do not add new systems.
-
-POLISH OPENING
-Concise, clear, not preachy, not action-movie-like.
-
-POLISH MOVEMENT
-Responsive, no obvious acceleration/deceleration problems, mobile-friendly.
-
-POLISH CAMERA
-Stable, no major clipping, smooth voting transition.
-
-POLISH QUEUE
-Not too slow, believable spacing, less robotic synchronization.
-
-POLISH OFFICIALS
-Readable roles and clear interaction timing.
-
-POLISH ACCREDITATION
-Short, understandable, not over-simulated.
-
-POLISH BALLOT
-Neutral, readable, mobile-friendly, confirmation clear.
-
-POLISH DEPOSIT
-Satisfying but restrained.
-
-POLISH LOCALIZATION
-Natural English, restrained Nigerian Pidgin, no awkward literal translations.
-
-POLISH AMBIENCE / UI
-Alive but subdued, no clutter, no unnecessary instructions after mastery.
-
-DO NOT
-- add combat,
-- add misinformation,
-- add Act 2 incidents,
-- add voice acting,
-- add cinematic systems.
-
-VERIFICATION
-Run full Act 1 after polishing and report what changed, why, and remaining rough edges.
-```
-
----
-
-# Prompt 30 — Prepare Act 1 Systems for Act 2 Handoff
-
-**Model:** Claude Sonnet via Claude Code
-
-**Commit message:** `refactor: prepare act 1 systems for post-vote gameplay`
+**Commit message:**  
+`polish: refine act 1 game feel and cohesion`
 
 ```text
-Read ELECTION_DAY_EXTENDED_GAME_VISION.md and current Act 1 implementation.
+Read:
 
-Refactor only what is necessary so Act 1 hands off cleanly into Act 2. Do not implement Act 2 content.
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+- the current Act 1 prompt file
 
-ACT 2 DIRECTION
-Remaining at polling unit, observation, voter confidence, misinformation, non-combat disruption, optional physical disruption, civic decisions.
+Then inspect the repository as it exists after Prompt 28.
 
-HANDOFF REQUIREMENTS
-PLAYER: remains in world and retains control.
-ACT STATE: Act 1 complete; next Act can begin explicitly.
-VOTE STATE: future systems know player voted without exposing which party.
-POLLING UNIT: remains active; civilians/officials remain; state can evolve.
-PHONE: remains available for later messages.
-CIVIC METRIC: remains available.
-SAVE: can distinguish completed Act 1.
+Prompt 28 completed the Act 1 acceptance audit.
 
-ARCHITECTURE GUARDRAILS
-Do not create speculative generic systems for every future act. Do not build Act 2 incidents, result recording, collation, or transport. Only expose clean seams.
+Do not add new core gameplay systems in this prompt.
 
-VERIFICATION
-Run entire Act 1 acceptance flow. Confirm no unexpected behavior changes, reset still works, mobile still works, Act completion fires once.
+Your task is to refine the existing Act 1 experience so that it feels cohesive, deliberate, professional, and enjoyable from start to finish.
 
-DEVELOPER NOTE
-Add a short note explaining exact Act 1 → Act 2 handoff event/state and what Act 2 should subscribe to or call next.
+## Recommended workflow
 
-FINAL REPORT
-### Refactor Summary
-### Handoff Contract
-### Regression Verification
-### Next Recommended Prompt
-```
+### Phase 1 — Review with Claude Sonnet
 
----
-# Optional Review Prompt — Copy / Localization
+First inspect the complete Act 1 implementation.
 
-**Model:** Claude Haiku via Claude Code
-
-```text
-Review only the English and Nigerian Pidgin copy changed in the latest diff.
-
-Do not modify architecture.
-
-Check natural wording, restrained Pidgin, clarity, consistency, political neutrality, repetition, and UI length on mobile. Suggest only necessary changes. Do not rewrite every line merely for style.
-```
-
----
-
-# Optional Review Prompt — Difficult Bug Diagnosis
-
-**Model:** Claude Sonnet via Claude Code
-
-```text
-Read AGENTS.md and inspect the current bug.
-
-Do not edit code yet.
+Do not edit immediately.
 
 Identify:
-1. exact observed symptom,
-2. likely root cause,
-3. affected modules,
-4. smallest safe fix,
-5. regression risks,
-6. verification steps.
 
-Avoid broad refactoring unless the root cause genuinely requires it. Then provide a concise implementation plan that Gemini 3.8 Flash High can execute. If that implementation fails meaningfully, escalate to GPT-6.2 Sol.
+- awkward pacing,
+- inconsistent game feel,
+- excessive friction,
+- unclear player feedback,
+- overly tutorial-like moments,
+- robotic NPC behavior,
+- UI clutter,
+- poor mobile ergonomics,
+- difficulty inconsistencies,
+- abrupt transitions,
+- audio/visual mismatches,
+- immersion-breaking bugs,
+- unnecessary waiting,
+- areas where the polling unit feels staged rather than alive.
+
+Produce a short prioritized polish plan.
+
+### Escalate review to Claude Opus only if necessary
+
+Use Claude Opus only if the review uncovers issues such as:
+
+- several systems pulling the game in conflicting directions,
+- difficulty architecture causing systemic contradictions,
+- interaction framework and autonomous population interfering in complex ways,
+- major ambiguity about what should be refactored vs preserved,
+- an architectural problem that cannot be resolved confidently with Sonnet.
+
+Do not use Opus simply because it is available.
+
+If Sonnet can clearly identify and prioritize the issues, stay with Sonnet.
+
+### Phase 2 — Implement with Gemini 3.8 Flash High
+
+After the polish plan is clear, use Gemini 3.8 Flash High to implement the approved improvements.
+
+Gemini must:
+
+- inspect actual current files,
+- adapt to the current repository,
+- preserve working behavior,
+- complete each approved polish item,
+- run tests/build,
+- fix regressions it introduces.
+
+If Gemini encounters a difficult cross-system implementation failure:
+
+1. let it make one serious repair attempt,
+2. if still unresolved, move to GPT-6.2 Sol,
+3. escalate to GPT-6 Astra only for genuinely high-complexity rescue/refactor work.
+
+## Polish goals
+
+Act 1 should feel like one coherent experience rather than a sequence of separately implemented prompts.
+
+Review and improve the following.
+
+---
+
+## 1. Opening and setup pacing
+
+Check:
+
+- language selection,
+- difficulty selection,
+- character appearance,
+- opening motivation,
+- transition into the world.
+
+The setup should feel efficient.
+
+Avoid forcing the player through too many screens before gameplay starts.
+
+Ensure:
+
+- Medium is clearly recommended/default,
+- difficulty descriptions are understandable,
+- setup works on mobile,
+- opening narrative remains concise.
+
+Do not remove meaningful player choices merely to reduce clicks.
+
+---
+
+## 2. Player movement
+
+Review:
+
+- walking speed,
+- acceleration/deceleration,
+- turning,
+- stopping,
+- collision response,
+- interaction positioning.
+
+Movement should feel responsive without becoming arcade-like.
+
+Fix:
+
+- sliding,
+- abrupt velocity changes,
+- awkward stopping at interaction markers,
+- collision jitter.
+
+Do not overhaul the player controller unless clearly necessary.
+
+---
+
+## 3. Camera
+
+Review:
+
+- normal follow camera,
+- collision/clipping,
+- queue readability,
+- polling-unit visibility,
+- voting interaction transition,
+- mobile camera dragging.
+
+Fix:
+
+- camera clipping through walls,
+- abrupt transitions,
+- camera ending in bad orientation after UI closes,
+- excessive closeness,
+- poor visibility of important spaces.
+
+Do not build a cinematic camera framework.
+
+---
+
+## 4. Autonomous polling-unit life
+
+The polling unit must continue to feel active independently of the player.
+
+Review:
+
+- arrival pacing,
+- queue length,
+- voter throughput,
+- post-vote observers,
+- people leaving,
+- social groups,
+- solo civilians,
+- outer-area activity.
+
+Look for:
+
+- obvious cycles,
+- identical NPC timing,
+- unnatural synchronization,
+- overcrowding,
+- empty periods that feel broken,
+- excessive arrivals.
+
+Keep performance caps intact.
+
+---
+
+## 5. NPC movement and collision
+
+Verify that previous collision/queue fixes remain solid.
+
+NPCs should:
+
+- use entrances,
+- respect walls,
+- respect the player,
+- respect queue positions,
+- avoid obvious overlap,
+- transition between voting stages cleanly.
+
+Fix visible:
+
+- clipping,
+- stacking,
+- jitter,
+- route hesitation,
+- abrupt teleport-like correction.
+
+Do not introduce a heavy navigation system.
+
+---
+
+## 6. Queue experience
+
+The queue should feel natural, not mechanical.
+
+Review:
+
+- spacing,
+- progression rate,
+- player insertion,
+- NPCs joining behind player,
+- queue pressure on each difficulty.
+
+Avoid:
+
+- excessively long passive waiting,
+- overly fast throughput,
+- identical idle loops,
+- queue order instability.
+
+The player must remain one participant among many.
+
+---
+
+## 7. Accreditation
+
+Keep accreditation:
+
+- understandable,
+- short,
+- readable,
+- believable,
+- clearly fictionalized.
+
+Review:
+
+- prompt timing,
+- UI duration,
+- official behavior,
+- transition to ballot collection.
+
+Avoid making it feel like a loading screen.
+
+---
+
+## 8. Ballot receipt and voting privacy
+
+Review:
+
+- ballot handoff feedback,
+- transition to voting mode,
+- ballot UI,
+- selected-state clarity,
+- confirmation,
+- exit from voting mode.
+
+Ensure:
+
+- neutral presentation,
+- no accidental disclosure of selected fictional party,
+- touch targets work,
+- camera transition is smooth.
+
+---
+
+## 9. Ballot deposit
+
+Review:
+
+- approach,
+- prompt,
+- deposit feedback,
+- sound/animation,
+- state transition.
+
+It should feel meaningful without becoming overdramatic.
+
+The player should clearly understand:
+
+> vote cast successfully.
+
+Then the game should continue naturally.
+
+---
+
+## 10. Civic interactions
+
+Review all implemented interaction types.
+
+Check:
+
+- timing,
+- frequency,
+- repetition,
+- clarity,
+- interruption/resume behavior,
+- localization.
+
+Interactions should feel like situations encountered in the world, not pop-up tutorials.
+
+Reduce repetition where needed.
+
+---
+
+## 11. INEC-inspired procedural edge cases
+
+Verify that these feel integrated rather than forced.
+
+Examples may include:
+
+- wrong polling unit,
+- fingerprint fallback,
+- accessibility/priority assistance,
+- spoiled ballot,
+- voting privacy/device issue,
+- queue cutoff,
+- equipment delay.
+
+Ensure:
+
+- ordinary voting remains dominant,
+- edge cases are occasional,
+- NPC autonomy continues,
+- the player does not become an election official,
+- guidance remains simplified and clearly game-based.
+
+---
+
+## 12. Civic Trust / Civic Courage
+
+Review:
+
+- how often the value changes,
+- magnitude of changes,
+- UI visibility,
+- difficulty multipliers.
+
+Avoid:
+
+- score spam,
+- farming,
+- punishing harmless choices,
+- making mandatory progression feel like an achievement farm.
+
+The metric should reflect civic handling quality.
+
+---
+
+## 13. Difficulty cohesion
+
+Verify that all three profiles feel noticeably different.
+
+### Easy
+Should feel:
+- guided,
+- forgiving,
+- calmer.
+
+### Medium
+Should feel:
+- balanced,
+- intended,
+- naturally pressured.
+
+### Hard
+Should feel:
+- less guided,
+- more demanding,
+- more overlapping,
+- less forgiving.
+
+Do not change election rules between difficulties.
+
+If Hard merely increases numbers without changing the experience, improve the profile integration.
+
+If Easy removes meaningful gameplay, restore enough pressure to remain interesting.
+
+---
+
+## 14. UI / HUD
+
+Review:
+
+- tutorial prompts,
+- interaction prompts,
+- civic metric display,
+- setup screens,
+- voting UI,
+- procedural interactions.
+
+Remove unnecessary persistent UI.
+
+Important information should be readable without cluttering the 3D view.
+
+---
+
+## 15. Localization
+
+Review English and Nigerian Pidgin.
+
+Pidgin should be:
+
+- natural,
+- restrained,
+- readable,
+- not exaggerated.
+
+Avoid mechanically translating every English phrase.
+
+Use Claude Haiku for a lightweight final copy review if useful.
+
+---
+
+## 16. Audio and ambience
+
+Review:
+
+- crowd ambience,
+- traffic,
+- generator,
+- footsteps,
+- UI feedback,
+- interaction sounds,
+- deposit feedback.
+
+Avoid:
+
+- excessive repetition,
+- competing audio layers,
+- overly cinematic scoring.
+
+The soundscape should support the polling-unit atmosphere.
+
+---
+
+## 17. Quiet moments
+
+Do not eliminate every pause.
+
+The game should have short periods where the player can simply observe:
+
+- queue flow,
+- conversations,
+- people leaving,
+- voters approaching,
+- ambient life.
+
+Polish should improve pacing, not turn the game into nonstop events.
+
+---
+
+## 18. Mobile
+
+Run the full flow on mobile-sized viewports.
+
+Check:
+
+- touch controls,
+- camera,
+- modal conflicts,
+- text size,
+- button targets,
+- orientation,
+- overlays.
+
+Do not sacrifice mobile usability for desktop polish.
+
+---
+
+## 19. Performance
+
+Do not undo performance work from Prompt 26.
+
+After polish:
+
+- profile FPS,
+- inspect active NPC count,
+- check memory across resets,
+- verify Hard-mode event overlap does not exceed caps.
+
+---
+
+## 20. Reset / replay
+
+After all polish changes:
+
+- replay Act 1 several times,
+- reset from multiple phases,
+- confirm no stale state remains.
+
+---
+
+## Acceptance criteria
+
+Prompt 29 is complete when:
+
+- Act 1 feels like a coherent experience,
+- no major system feels obviously bolted on,
+- movement/camera are comfortable,
+- NPC activity feels natural,
+- queue behavior remains reliable,
+- interactions are not excessively repetitive,
+- procedural edge cases feel contextual,
+- Easy/Medium/Hard are noticeably different,
+- mobile remains usable,
+- performance remains acceptable,
+- reset still works,
+- production build succeeds,
+- no obvious console errors remain.
+
+## Do not implement
+
+Do not add:
+
+- Act 2 incidents,
+- misinformation system if absent,
+- thugs,
+- ballot-box snatching,
+- counting,
+- result recording,
+- driving,
+- collation.
+
+This is a polish pass, not a scope-expansion pass.
+
+## Final response format
+
+### Review Findings
+### Polish Changes
+### Game Feel
+### Difficulty Verification
+### Mobile / Performance
+### Verification
+### Remaining Rough Edges
 ```
 
 ---
 
-# Optional Escalation Prompt — Difficult Implementation
+# Prompt 30 — Final Act 1 Architecture, Quality Gate, and Act 2 Handoff
 
-**Model:** GPT-6.2 Sol via Codex
+**Primary review model:** Claude Opus via Claude Code
 
-Use Medium reasoning by default; use High for difficult cross-system failures.
+**Secondary review option:** GPT-6 Astra
+
+**Implementation model for ordinary fixes:** Gemini 3.8 Flash High via Antigravity
+
+**Implementation escalation:** GPT-6.2 Sol → GPT-6 Astra only if required
+
+**Commit message:**  
+`refactor: finalize act 1 and prepare act 2 handoff`
 
 ```text
-Read AGENTS.md, the current code, and the approved diagnosis.
+Read:
 
-Implement only the approved fix. Preserve architecture, avoid unrelated refactors, run relevant tests and production build, and exercise the affected flow where possible.
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+- the full current Act 1 implementation prompt file
 
-Final response:
-### Root Cause Addressed
-### Changed
-### Verification
-### Remaining Risk
+Then inspect the entire repository as it exists after Prompt 29.
+
+## Why this prompt uses a highest-level model
+
+This is the final Act 1 architecture and quality gate before the project begins building Act 2 systems that will add:
+
+- misinformation,
+- voter confidence pressure,
+- suspicious activity,
+- incidents,
+- Polling Unit Readiness,
+- future infiltration risk,
+- eventual counting and major disruption.
+
+This is one of the rare points where a highest-capability review is justified because a poor architecture decision here can compound across every later Act.
+
+Use Claude Opus as the primary reviewer.
+
+Do not use Opus to rewrite code simply for style.
+
+Its job is to evaluate whether the existing system boundaries are strong enough for the next phase.
+
+## Optional GPT-6 Astra second review
+
+Use GPT-6 Astra only if one of the following is true:
+
+- Opus identifies a deep architectural risk and a second independent review would materially reduce risk,
+- the proposed refactor is large and touches several critical systems,
+- there is unresolved disagreement between earlier model recommendations,
+- a difficult cross-system bug remains after Prompt 29,
+- the next-step architecture for Act 2 remains genuinely ambiguous.
+
+Do not use Astra merely to duplicate Opus's review.
+
+If Opus produces a clear, convincing architecture assessment, continue without a second premium review.
+
+## Review scope
+
+Perform a final architecture and quality audit of:
+
+- game act/phase state,
+- player state,
+- difficulty,
+- autonomous population,
+- voter lifecycle,
+- queue,
+- NPC movement,
+- interactions,
+- procedural edge cases,
+- civic metrics,
+- save/checkpoint,
+- reset,
+- mobile input,
+- performance,
+- debug tooling.
+
+## Key question
+
+The review must answer:
+
+> Can we add Act 2 pressure/incident systems without rewriting Act 1?
+
+If the answer is no, identify the smallest structural fixes required now.
+
+## Act 2 requirements that architecture must support
+
+Act 2 will introduce systems such as:
+
+- voter confidence,
+- misinformation,
+- suspicious activity,
+- minor/medium incidents,
+- incident escalation,
+- player prioritization,
+- coordination,
+- Polling Unit Readiness.
+
+Act 3 will later introduce:
+
+- polling close,
+- counting,
+- readiness evaluation,
+- threat buildup,
+- possible ballot-box-snatching crisis.
+
+Act 4+ will later introduce:
+
+- result transport,
+- driving,
+- collation,
+- verification.
+
+Do not implement these systems now.
+
+Only make sure Act 1 exposes clean seams for them.
+
+## Architecture checks
+
+### 1. Game progression
+
+Verify:
+
+- Act state is authoritative,
+- Act 1 completion is explicit,
+- Act 2 can begin without resetting the world,
+- phase transitions are event-driven or otherwise clean.
+
+### 2. Polling-unit world continuity
+
+After Act 1:
+
+- player remains in world,
+- NPCs remain active,
+- voters continue behaving naturally,
+- officials remain available,
+- population director continues.
+
+Act transition must not destroy and rebuild the entire polling unit unnecessarily.
+
+### 3. Difficulty continuity
+
+Difficulty must remain available after Act 1.
+
+Future systems must be able to read the same profile for:
+
+- incident pressure,
+- misinformation,
+- readiness,
+- threat detection,
+- later chase difficulty.
+
+Do not create separate difficulty systems per Act.
+
+### 4. Civic metric continuity
+
+Civic Trust / Civic Courage must remain available.
+
+Future readiness should be able to consume relevant signals without directly coupling to UI.
+
+### 5. Interaction extensibility
+
+Verify that future interaction categories can be added:
+
+- misinformation,
+- intimidation,
+- suspicious behavior,
+- incident reporting,
+- counting,
+- result verification.
+
+If current interaction code is too specific to voter assistance, fix the boundary now.
+
+### 6. NPC extensibility
+
+Verify NPCs can later respond to:
+
+- panic,
+- misinformation,
+- suspicious activity,
+- crowd pressure,
+- poll closing,
+- counting,
+- observation.
+
+Do not implement those behaviors.
+
+Only ensure current state architecture does not block them.
+
+### 7. Population director
+
+Verify the population director can later respond to:
+
+- time,
+- poll closing,
+- incidents,
+- difficulty,
+- pressure.
+
+Do not build Election Director yet.
+
+### 8. Event / signal architecture
+
+Future incident chains will require systems to communicate.
+
+Verify there is a clean mechanism for events such as:
+
+- voter helped,
+- queue delayed,
+- trust changed,
+- procedural issue resolved,
+- NPC left,
+- player voted,
+- Act changed.
+
+If communication currently depends on arbitrary module imports or UI callbacks, improve it minimally.
+
+Do not introduce an enterprise event bus unless justified.
+
+### 9. Polling Unit Readiness seam
+
+Do not implement readiness yet.
+
+But identify the inputs later readiness may consume:
+
+- civic trust,
+- unresolved incidents,
+- crowd stability,
+- suspicious-activity response,
+- observation coverage.
+
+Ensure future implementation can gather these signals without rewriting Act 1.
+
+### 10. Major-incident seam
+
+Do not implement ballot-box snatching.
+
+Verify only that future major incidents can:
+
+- pause/alter ordinary NPC behaviors,
+- introduce hostile NPCs,
+- change objectives,
+- trigger pursuit,
+- later resume/resolve world state.
+
+Do not add hostile code now.
+
+### 11. Save evolution
+
+Verify checkpoint/versioning can later expand to:
+
+- Act 2,
+- readiness,
+- incidents,
+- result recording.
+
+Do not prematurely persist every runtime state.
+
+### 12. Mobile future-proofing
+
+Ensure future incident UI can coexist with:
+
+- movement controls,
+- camera controls,
+- phone UI,
+- interaction prompts.
+
+### 13. Performance headroom
+
+Act 2 will add more active logic.
+
+Assess whether Act 1 currently leaves reasonable headroom.
+
+Identify any system that already scales poorly.
+
+Do not optimize hypothetical problems without evidence.
+
+## Highest-level review output
+
+Claude Opus should first produce:
+
+### Architecture Strengths
+### Architecture Risks
+### Must-Fix Before Act 2
+### Safe to Defer
+### Recommended Handoff Contract
+
+Do not edit until this review is complete.
+
+## Implementation
+
+For ordinary approved fixes:
+use Gemini 3.8 Flash High.
+
+For difficult approved refactors:
+use GPT-6.2 Sol.
+
+Escalate implementation to GPT-6 Astra only when:
+
+- the refactor spans several tightly coupled core systems,
+- earlier implementation attempts fail,
+- preserving current behavior while restructuring is unusually difficult,
+- or the highest-level reviewer explicitly identifies the task as high risk.
+
+Astra should not be used for trivial cleanup.
+
+## Required Act 1 → Act 2 handoff
+
+Define a clear handoff contract.
+
+At minimum:
+
+### Act state
+Act 1 becomes complete.
+
+### Player
+Remains controllable in the polling-unit world.
+
+### Voting state
+Future systems can know:
+- player has voted.
+
+They cannot access:
+- player's fictional party choice for persuasion/gameplay.
+
+### Difficulty
+Remains active.
+
+### Civic metric
+Remains active.
+
+### Population
+Continues autonomously.
+
+### Interactions
+Can continue and accept new Act 2 categories.
+
+### Phone
+Can receive future Act 2 messages.
+
+### Save
+Can distinguish completed Act 1.
+
+## Final regression run
+
+After any approved fixes:
+
+Run the full Act 1 flow:
+
+- Easy targeted checks,
+- complete Medium playthrough,
+- Hard targeted checks,
+- mobile,
+- reset/replay,
+- save/resume,
+- autonomous NPC activity,
+- procedural edge cases.
+
+## Acceptance criteria
+
+Act 1 is officially complete when:
+
+- no must-fix architecture blockers remain,
+- the full flow works,
+- Easy/Medium/Hard work,
+- autonomous simulation continues,
+- interactions remain extensible,
+- save/reset work,
+- mobile works,
+- performance is acceptable,
+- Act 2 can begin without rewriting Act 1,
+- build/tests pass,
+- documentation matches implementation.
+
+## Documentation update
+
+If architecture or naming changed during this prompt:
+
+update:
+
+- PROJECT_CONTEXT.md,
+- AGENTS.md,
+- PRD.md,
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+
+only where necessary to keep them aligned with the actual repository.
+
+## Do not implement
+
+Do not build:
+
+- Act 2 incidents,
+- misinformation,
+- hostile NPCs,
+- combat,
+- ballot-box snatching,
+- counting,
+- result recording,
+- driving,
+- collation.
+
+This is the final Act 1 gate and handoff.
+
+## Final response format
+
+### Highest-Level Architecture Review
+### Must-Fix Items
+### Changes Implemented
+### Act 1 → Act 2 Handoff Contract
+### Regression Verification
+### Documentation Updated
+### Act 1 Completion Status
 ```
 
 ---
 
-# Recommended Commit Discipline
+# Model Escalation Guide Going Forward
 
-After each prompt:
-1. Review the diff.
-2. Run the game.
-3. Manually test the affected flow.
-4. Run automated tests if available.
-5. Fix blockers.
-6. Commit using the provided message.
-7. Start the next prompt only after the current step is stable.
+Use models based on the level of risk, not prestige.
 
-Do not batch many prompts into one commit.
+## Level 1 — Routine implementation
 
----
-
-# Recommended Agent Roles
-
-## Antigravity / Gemini 3.8 Flash
-
-Role:
-**Primary implementation engineer**
-
-Default instruction:
-
-> Read the current repository before editing. Follow the existing architecture. Adapt to the current file contents rather than assuming earlier versions still apply. Complete the requested feature end-to-end, run the build/tests, and fix recoverable issues you introduce. Do not stop at the first patch mismatch. Do not refactor unrelated systems.
-
-Default:
 **Gemini 3.8 Flash Medium**
 
-Escalate within Gemini to:
+Use for:
+- ordinary UI,
+- config,
+- small feature wiring,
+- straightforward interactions.
+
+## Level 2 — Complex implementation
+
 **Gemini 3.8 Flash High**
-for complex or multi-file features.
-
----
-
-## Claude Code / Claude Sonnet
-
-Role:
-**Architect, reviewer, diagnostician**
-
-Default instruction:
-
-> Inspect the repository and actual implementation first. Prefer precise diagnosis and targeted recommendations. Preserve working systems unless there is a concrete reason to change them. Identify the smallest safe implementation path.
-
----
-
-## Codex / GPT-6.2 Sol
-
-Role:
-**Strong implementation and rescue engineer**
-
-Use when:
-- Gemini cannot complete a feature reliably,
-- a bug spans several systems,
-- implementation requires careful refactoring,
-- repeated build/test cycles are needed.
-
-Default:
-**Sol Medium**
-
-Use:
-**Sol High**
-for difficult debugging.
-
----
-
-## Codex / GPT-6 Luna
-
-Role:
-**Micro-task editor only**
 
 Use for:
-- trivial edits,
-- docs,
-- tiny helpers,
-- simple tests,
-- mechanical changes with an obvious expected result.
+- multi-file systems,
+- NPC behavior,
+- Three.js integration,
+- save/reset,
+- performance-sensitive gameplay.
 
-Do not use Luna as the owner of a complete gameplay feature.
+## Level 3 — Architecture / diagnosis
 
----
+**Claude Sonnet**
 
-## Gemini 4 Hydrogen
+Use for:
+- architecture planning,
+- reviews,
+- root-cause analysis,
+- acceptance audits.
 
-Role:
-**Optional spatial/3D specialist**
+## Level 4 — Strong implementation / rescue
+
+**GPT-6.2 Sol**
+
+Use for:
+- hard cross-system bugs,
+- difficult refactors,
+- implementation after Gemini fails.
+
+## Level 5A — Highest-level architecture / review
+
+**Claude Opus**
+
+Use rarely for:
+- major architectural gates,
+- deeply coupled system reviews,
+- high-risk design decisions,
+- resolving ambiguity across several subsystems.
+
+## Level 5B — Highest-level implementation / reasoning
+
+**GPT-6 Astra**
+
+Use rarely for:
+- extremely difficult cross-system implementation,
+- deep debugging after lower tiers fail,
+- high-risk refactors where preserving behavior is critical,
+- a second independent expert view when it materially reduces risk.
+
+## Specialist
+
+**Gemini 4 Hydrogen**
 
 Use selectively for:
-- scene layout,
-- spatial reasoning,
+- spatial/3D reasoning,
+- layout,
 - camera/geometry relationships,
-- environment interpretation.
+- environment analysis.
 
-Do not make it the default coding agent without evidence that it performs better on this repository.
+## Micro-task
 
-# Act 1 Completion Gate
+**GPT-6 Luna**
 
-Do not begin Act 2 until all are true:
-- language selection works,
-- customization works,
-- opening works,
-- movement works,
-- camera works,
-- tutorial works,
-- polling unit is readable,
-- queue is reliable,
-- accreditation works,
-- ballot receipt works,
-- private fictional vote selection works,
-- ballot deposit works,
-- selected party remains private,
-- Act 1 completes correctly,
-- player understands election day continues,
-- mobile flow works,
-- checkpoint/resume works at intended scope,
-- reset works without reload,
-- performance is acceptable,
-- no major state leaks remain.
+Use only for:
+- mechanical edits,
+- tiny helpers,
+- simple docs/tests,
+- very bounded changes.
 
-Only then proceed to:
+## Governing rule
 
-> **Act 2 — Remain Engaged at the Polling Unit**
+> **Use the least expensive model that is still professionally reliable for the risk level of the task.**
 
----
+Do not use Opus or Astra simply because they are available.
 
-# Practical Model Usage Target
-
-A quality-first Act 1 split should look roughly like:
-
-```text
-Gemini 3.8 Flash Medium / Antigravity
-≈ 35–45%
-
-Gemini 3.8 Flash High / Antigravity
-≈ 20–30%
-
-Claude Sonnet / Claude Code
-≈ 20–30%
-
-GPT-6.2 Sol / Codex
-≈ 5–15%
-
-Gemini 4 Hydrogen / Antigravity
-≈ 0–5%
-
-GPT-6 Luna / Codex
-≈ 0–5%
-
-Claude Haiku / Claude Code
-≈ 0–5%
-```
-
-These are not quotas.
-
-The governing principle is:
-
-> **Use the least expensive model that is still professionally reliable for the task — not the cheapest model available.**
-
-For feature ownership, reliability matters more than raw model cost.
-
-For this project:
-- Claude Sonnet should shape architecture and diagnose.
-- Gemini 3.8 Flash should implement most features.
-- GPT-6.2 Sol should handle hard implementation and rescue work.
-- Hydrogen is optional for spatial/3D-specific tasks.
-- Luna should remain limited to micro-edits.
+Use them where a wrong answer would be expensive.
