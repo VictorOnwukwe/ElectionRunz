@@ -277,6 +277,9 @@ describe('OfficialService: eligibility', () => {
     expect(progress.phase).toBe('ballot_cast');
     expect(service.canEnterBooth()).toBe(false);
     expect(service.canDepositBallot()).toBe(false);
+    // Privacy: the paper is in the box, so the mark is no longer readable from the record.
+    expect(service.ballot?.isCast).toBe(true);
+    expect(service.ballot?.selectedPartyId).toBeNull();
 
     // 5. Duplicate deposit is prevented
     expect(service.depositBallot()).toBe(false);

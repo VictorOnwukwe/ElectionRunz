@@ -180,6 +180,31 @@ describe('pedestrian simulation (real colliders, queue and director)', () => {
     }
   });
 
+  it('a player who walks past the line and stands still never freezes it: people ahead of them in the line keep moving', () => {
+    const rig = build();
+    const player: Player = { x: 0, z: 21 };
+    rig.queue.joinPlayer();
+    // The player has no body-collision with the line, so they can end up standing at the very front of the lane
+    // while their place in the order is still at the back.
+    const front = rig.queue.slotPose(0);
+    player.x = front.x;
+    player.z = front.z + 0.2;
+    const placeAtStart = rig.queue.playerSlotIndex;
+    expect(placeAtStart).toBeGreaterThan(0);
+    let stuckSeconds = 0;
+    let longestStuck = 0;
+    run(rig, 90, player, {
+      playerSlowness: 0, // standing still the whole time
+      tick: () => {
+        const stuck = rig.queue.civilians.some((c) => c.blockedBy === 'player' && rig.queue.order.indexOf(c.id) < rig.queue.playerSlotIndex);
+        stuckSeconds = stuck ? stuckSeconds + DT : 0;
+        longestStuck = Math.max(longestStuck, stuckSeconds);
+      },
+    });
+    expect(longestStuck).toBeLessThan(4); // nobody ahead of the player waits on the player for long
+    expect(rig.queue.playerSlotIndex).toBeLessThan(placeAtStart); // the line moved up
+  });
+
   it('a voter who joins the line walks to the slot they were given and waits there, right behind the previous one', () => {
     const rig = build();
     const approach = rig.queue.approachPoint();

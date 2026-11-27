@@ -140,6 +140,8 @@ export class QueueSystem implements QueueMembership {
   private driftWarned = false;
   private atFront = false;
   private readonly obstacleBuffer: MovementObstacle[] = [];
+  /** Everyone except the player: what people ahead of the player in the line have to avoid. */
+  private readonly civilianObstacleBuffer: MovementObstacle[] = [];
   private lastPlayerX = Number.POSITIVE_INFINITY;
   private lastPlayerZ = Number.POSITIVE_INFINITY;
 
@@ -482,13 +484,24 @@ export class QueueSystem implements QueueMembership {
 
     // One shared list of everyone who takes up space: all civilians plus the player.
     const obstacles = this.obstacleBuffer;
+    const civilianObstacles = this.civilianObstacleBuffer;
     obstacles.length = 0;
+    civilianObstacles.length = 0;
     for (const civilian of this.civilians) {
-      if (civilian.state !== 'departed') obstacles.push(civilian);
+      if (civilian.state !== 'departed') {
+        obstacles.push(civilian);
+        civilianObstacles.push(civilian);
+      }
     }
     obstacles.push({ id: PLAYER_OCCUPANT_ID, x: playerX, z: playerZ, radius: PLAYER_RADIUS });
+    // The player can walk past people in the lane. Anyone who is ahead of the player in the line has priority over
+    // the player's body, so a player standing out of place can never freeze the line; people behind still wait.
+    const playerPlace = this.playerSlotIndex;
     for (const civilian of this.civilians) {
-      if (civilian.state !== 'departed') civilian.update(dt, this.settings.civilianSpeed, obstacles, this.collision);
+      if (civilian.state === 'departed') continue;
+      const place = playerPlace >= 0 ? this.queue.indexOf(civilian.id) : -1;
+      const ahead = place >= 0 && place < playerPlace;
+      civilian.update(dt, this.settings.civilianSpeed, ahead ? civilianObstacles : obstacles, this.collision);
     }
 
     this.updateDrift(dt, playerX, playerZ);

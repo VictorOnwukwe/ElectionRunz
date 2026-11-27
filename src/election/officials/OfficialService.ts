@@ -207,7 +207,8 @@ export class OfficialService {
     this.hasPlayerVoted = true;
     this.hasPlayerBallot = false;
     if (this.currentBallot) {
-      this.currentBallot = { ...this.currentBallot, isCast: true };
+      // Once the paper is in the box it is anonymous: the mark is not kept anywhere the game can read it back.
+      this.currentBallot = { ...this.currentBallot, isCast: true, selectedPartyId: null };
     }
 
     if (this.progress.is('act1_vote', 'voting')) {
