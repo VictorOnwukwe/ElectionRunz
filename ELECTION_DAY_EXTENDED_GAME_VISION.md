@@ -1,242 +1,306 @@
 # Election Day — Extended Game Vision
 
-## Purpose
+## Central Idea
 
-This document captures the current extended understanding of the game.
+Election Day is a civic-action game about participating in, coordinating, protecting, and following an election process from voting through final declaration.
 
-It supersedes earlier interpretations of the project as primarily an action game about fighting thugs across polling units.
+The process is the game.
 
-The game may still contain action, confrontation, driving, crowd disruption, and tense encounters, but these are supporting mechanics.
+## Player Fantasy
 
-The larger experience is about following the democratic process from arrival at the polling unit until the final result is announced.
+The player is not a superhero or police officer.
 
-## Central Fantasy
+The fantasy is:
 
-> Cast your vote. Stay engaged. Protect the process. Follow the result. Remain until the outcome is declared.
+> I understand what is happening, notice problems, help people, coordinate effectively, protect the process when necessary, and follow the result until the outcome is declared.
 
-## Core Theme
+## Core Journey
 
-The election is a chain.
-
-A ballot contributes to a polling-unit result.
-
-Polling-unit results move into collation.
-
-Collated figures become higher-level totals.
-
-Those totals eventually produce the declared result.
-
-The player follows that chain.
-
-## Pillars
-
-### Participate
-The player votes.
-
-### Observe
-The player remains present and watches the process.
-
-### Protect
-The player helps preserve safe participation and election continuity.
-
-### Verify
-The player records and compares results.
-
-### Follow
-The player follows the movement of the result beyond the polling unit.
-
-### Stay
-The game ends only after final declaration.
-
-## Full Journey
-
+```text
 Arrive
-↓
-Accreditation
-↓
-Vote
-↓
-Remain engaged
-↓
-Observe polling
-↓
-Respond to disruption
-↓
-Observe counting
-↓
-Record PU result
-↓
-Follow official transport / result movement
-↓
-Reach collation
-↓
-Verify figures
-↓
-Continue through higher collation
-↓
-Wait for declaration
-↓
-Final result announced
+→ Vote
+→ Remain Engaged
+→ Observe
+→ Help / Coordinate
+→ Manage Pressure
+→ Count
+→ Record Result
+→ Follow Transport
+→ Verify Collation
+→ Remain Until Declaration
+```
 
-## Player Role
+## Living Polling Unit
 
-The player is a patriotic citizen.
+The polling unit must feel alive without the player.
 
-For later collation access inside the fictional game, the player may also have a recognized observer role.
+People:
+- arrive,
+- queue,
+- vote,
+- leave,
+- observe,
+- socialize,
+- stand alone,
+- become confused,
+- ask for help,
+- respond to pressure.
 
-The player is not a party operative.
+The player enters an existing system rather than activating it.
 
-## Combat
+## Interaction Philosophy
 
-Combat exists, but is not the game.
+Interactions should be contextual micro-stories.
 
-It should be rare, contextual, non-lethal where possible, and consequential.
+Examples:
+- wrong queue,
+- wrong PU,
+- first-time voter,
+- fingerprint fallback,
+- elderly voter,
+- spoiled ballot,
+- privacy/device issue,
+- small argument,
+- procedural confusion.
 
-The better action may often be:
-- protect civilians
-- verify information
-- alert security
-- help maintain order
-- avoid escalation
+Teach through gameplay, not lectures.
 
-## Misinformation
+## Difficulty
 
-Misinformation is a core threat.
+### Easy — Guided
+- clear hints,
+- slower escalation,
+- more cooperation,
+- faster recovery.
 
-The player should sometimes need to:
-- verify claims
-- avoid forwarding rumors
-- correct false information
-- distinguish reliable updates from emotionally persuasive misinformation
+### Medium — Standard
+- balanced intended experience.
 
-## Civic Courage / Participation
+### Hard — High Pressure
+- weaker hints,
+- faster pressure,
+- more overlap,
+- less cooperation,
+- persistent consequences.
 
-The world should visibly react to fear and confidence.
+The election rules do not change.
 
-NPCs may:
-- queue
-- become confused
-- become frustrated
-- panic
-- flee
-- return
-- celebrate
-- become exhausted
+The context around them does.
 
-The player can influence whether people remain engaged.
+## Stimulation Model
 
-## Phone
+The game should continuously alternate between different forms of engagement.
 
-The phone is a major game system.
+### Ambient life
+Queue movement, chatter, arrivals, departures, social groups.
 
-Modules may include:
-- polling status
-- observer-friend messages
-- recorded results
-- verification
-- incident reporting
-- rumor verification
+### Micro-events
+Confusion, accessibility, process questions, small disputes.
 
-## Result Verification
+### Medium incidents
+Misinformation, intimidation, equipment delay, suspicious people.
 
-The player records a polling-unit result.
+### Major crises
+Ballot-box snatching, coordinated disruption, convoy threat.
 
-Later, when the same PU appears in collation, the player compares the figure.
+### Quiet periods
+Waiting, heat, dusk, counting, fatigue.
 
-Possible states:
-- Match
-- Pending
-- Discrepancy
-- Unverified
+### Intellectual tension
+Tally watching, result recording, discrepancy verification.
 
-The player should verify before reacting.
+This prevents both boredom and constant-action fatigue.
 
-## Follow Your Vote
+## Pressure and Causality
 
-The player does not literally trace an individual secret ballot.
+Problems should connect.
 
-The concept is:
-Your ballot becomes part of an aggregate PU result, and the player follows that result through the system.
+Example:
 
-Visual chain:
+```text
+Accreditation delay
+→ longer queue
+→ frustration
+→ argument
+→ attention shifts
+→ access weakens
+→ suspicious actors exploit gap
+```
 
+The player should feel that earlier management decisions matter later.
+
+## Civic Trust
+
+Represents public confidence/cooperation.
+
+Good handling:
+- stabilizes crowd,
+- keeps voters engaged,
+- improves cooperation.
+
+Poor handling:
+- increases frustration,
+- increases rumor sensitivity,
+- reduces willingness to remain.
+
+## Polling Unit Readiness
+
+A later system representing organizational resilience.
+
+Potential dimensions:
+- crowd stability,
+- access awareness,
+- observation coverage,
+- incident resolution,
+- suspicious-activity detection,
+- security coordination.
+
+Readiness helps determine later major-incident severity.
+
+## Ballot-Box Snatching
+
+Ballot-box snatching belongs in the game.
+
+It should not be guaranteed.
+
+Its probability/severity depends on:
+- readiness,
+- difficulty,
+- unresolved pressure,
+- player coordination.
+
+Possible progression:
+
+### Excellent readiness
+Threat detected; attack abandoned/prevented.
+
+### Good readiness
+Attempt reaches polling area but is interrupted.
+
+### Poor readiness
+Box is seized.
+
+### Very poor readiness
+Coordinated distraction + snatch + blockers/getaway.
+
+If snatched:
+
+```text
+Immediate Pursuit
+→ Obstacles / Blockers
+→ Interception
+→ Possible Handoff
+→ Recovery
+→ Return
+→ Integrity Assessment
+```
+
+Recovery does not automatically mean the process is unharmed.
+
+Possible box state:
+- seal intact/broken,
+- box intact/damaged,
+- ballots present,
+- chain of custody interrupted.
+
+Good players must still receive satisfying content.
+
+Prevention should feel as rewarding as recovery.
+
+## Threat Buildup
+
+Before major disruption, the player may notice:
+- suspicious loitering,
+- repeated motorcycle passes,
+- unusual phone coordination,
+- unfamiliar people watching officials,
+- distraction behavior.
+
+Easy highlights warning signs.
+Medium gives partial clues.
+Hard may rely on observation and incidental NPC comments.
+
+## Counting
+
+Counting becomes a new gameplay mode.
+
+Potential elements:
+- observe ballot call-outs,
+- watch tally,
+- monitor crowd access,
+- notice distractions,
+- track rejected ballots,
+- compare final tally.
+
+This gives emotional value to the result before transport.
+
+## Follow the Result
+
+The player follows the aggregate result, not an individual secret ballot.
+
+```text
 Your Ballot
-↓
-Your PU Result
-↓
-Local/Ward Collation
-↓
-Higher Collation
-↓
-Final Result
+→ PU Result
+→ Local Collation
+→ Higher Collation
+→ Final Result
+```
 
-## Waiting
+## Collation
 
-Waiting must remain interactive.
+Collation should feel more investigative than physical.
 
-During delays, the player can:
-- observe
-- verify
-- talk to NPCs
-- help voters
-- inspect result boards
-- handle misinformation
-- respond to small incidents
+Player may:
+- compare saved figures,
+- detect discrepancy,
+- verify records,
+- talk to observers,
+- flag inconsistency.
 
-## Time and Fatigue
+Different Acts should create different kinds of challenge.
 
-Represent time through:
-- morning → afternoon → evening → night
-- tired NPCs
-- generators
-- plastic chairs
-- lower crowd density
-- quieter ambience
+## Election Director
 
-Do not build survival meters.
+Planned later.
 
-## Final Objective
+Inputs:
+- difficulty,
+- time,
+- trust,
+- readiness,
+- crowd state,
+- recent incidents,
+- unresolved pressure,
+- fatigue.
 
-The true final objective is:
+Outputs:
+- quiet,
+- micro-event,
+- procedural event,
+- misinformation,
+- social incident,
+- threat buildup,
+- major crisis.
 
-> REMAIN UNTIL DECLARATION
+Do not introduce it before individual systems are stable.
 
-The game ends only after the result is announced.
+## Tone
 
-## Ending
+- grounded,
+- tense when appropriate,
+- hopeful,
+- locally familiar,
+- lightly humorous,
+- respectful.
 
-A final timeline should summarize the player's journey, e.g.:
-
-7:42 AM — Arrived
-9:11 AM — Vote cast
-3:56 PM — Polling closed
-5:18 PM — PU result announced
-5:26 PM — PU result recorded
-6:14 PM — Departed for collation
-7:03 PM — Local result verified
-10:42 PM — Higher collation completed
-1:38 AM — Final result declared
-
-Final emotional message:
+## Final Message
 
 > You did not only cast your vote. You stayed with the process until the result was declared.
 
-## Product Identity
+## Design Test
 
-The game should not become:
-- GTA during an election
-- a dry election simulator
+For every new feature ask:
 
-It should be:
-
-> A Nigerian civic-action game where the player experiences the full journey of an election, responds to threats and misinformation, protects participation, follows the result through collation, and remains until the final declaration.
-
-## Most Important Design Principle
-
-When deciding whether to add a feature, ask:
-
-> Does this help the player understand, experience, protect, verify, or follow the election process?
+> Does this help the player understand, experience, coordinate, protect, verify, or follow the election process?
 
 If not, postpone it.
-
-The process is the game.

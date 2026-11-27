@@ -2,270 +2,295 @@
 
 This file defines how AI coding agents should work in this repository.
 
-## Project Identity
-
-Election Day is a browser-based 3D civic-action game built with Three.js and TypeScript.
-
-The project is NOT primarily an action game.
-
-The process is the game.
-
-Core journey:
-Participate → Observe → Protect → Verify → Follow → Stay until declaration.
-
 ## Required Reading
 
-Before any substantial change, read:
-- PROJECT_CONTEXT.md
-- PRD.md
-- ELECTION_DAY_EXTENDED_GAME_VISION.md
+Before substantial changes, read:
 
-If implementing Act 1, also read:
-- ACT_1_IMPLEMENTATION_PROMPTS_CHATGPT_CLAUDE.md
+1. `PROJECT_CONTEXT.md`
+2. `PRD.md`
+3. `ELECTION_DAY_EXTENDED_GAME_VISION.md`
+4. the relevant section of `ACT_1_IMPLEMENTATION_PROMPTS_CURRENT.md`
+
+## Current Status
+
+Prompts 1–24 of Act 1 are completed.
+
+Do not rerun them wholesale.
+
+Next task:
+
+> Prompt 25 — difficulty system.
+
+## Project Identity
+
+Election Day is a browser-based Nigerian civic-action game.
+
+It is not primarily an action game.
+
+Core philosophy:
+
+> The process is the game.
 
 ## Core Stack
 
 Prefer:
+
 - TypeScript
 - Three.js
 - Vite
-- GLTF / GLB
+- GLTF/GLB
 - Web Audio API
-- local browser storage
-- Rapier only where it clearly helps
+- browser persistence
+- lightweight collision
 
-Do not add large frameworks without strong justification.
+Do not introduce large dependencies without clear need.
 
-## Current Development Priority
+## Architecture Principles
 
-The current milestone is Act 1: Arrive and Vote.
+### One source of truth
 
-Act 1 must establish:
-- language selection
-- basic character customization
-- opening motivation
-- movement/camera
-- polling-unit environment
-- queue
-- election officials
-- accreditation
-- ballot receipt
-- private voting
-- ballot deposit
-- handoff into continued civic engagement
+Gameplay state must not be inferred from:
+- mesh positions alone,
+- UI state,
+- animation state.
 
-Do not prematurely build Act 2+ unless explicitly asked.
+Use explicit state.
 
-## Engineering Principles
+### State separate from rendering
 
-### Build reusable systems, not one-off scenes
-Prefer abstractions for:
-- GameAct
-- ElectionPhase
-- PollingUnit
-- NPC
-- Player
-- Interaction
-- Phone
-- ResultRecord
-- Verification
-- Trust / Civic Courage
-- Incident
-- GameClock
+Three.js objects reflect state.
 
-### Separate rendering from state
-Three.js objects should reflect game state, not define it.
+They do not own core election/business logic.
 
-### Prefer explicit state machines
-Use enums/state machines for:
-- act progression
-- tutorial
-- queue
-- NPC behavior
-- incident behavior
-- player interaction state
-- voting state
+### Reusable systems
 
-Avoid scattered booleans when one explicit state is clearer.
+Prefer reusable modules for:
 
-### Avoid premature ECS
-Use simple TypeScript modules/classes unless real scale demands more.
+- Act/phase state,
+- polling-unit configuration,
+- population director,
+- NPC voter lifecycle,
+- queue,
+- interaction framework,
+- civic metrics,
+- difficulty profile,
+- phone,
+- result record,
+- verification,
+- incident framework.
 
-## Suggested Structure
+### Avoid premature abstraction
 
-src/
-├── app/
-├── core/
-├── world/
-├── player/
-├── camera/
-├── npc/
-├── interaction/
-├── election/
-├── phone/
-├── results/
-├── input/
-├── ui/
-├── audio/
-├── assets/
-└── debug/
+Do not build:
+- generic workflow engines,
+- giant ECS architecture,
+- city-wide simulation,
+unless actual requirements demand it.
+
+## Difficulty
+
+Difficulty must be configuration-driven.
+
+Levels:
+
+- Easy
+- Medium
+- Hard
+
+Difficulty may influence:
+
+- hint strength,
+- escalation speed,
+- incident rate,
+- event overlap,
+- NPC cooperation,
+- trust loss/recovery,
+- timing,
+- future threat/readiness pressure.
+
+Difficulty must NOT change factual election procedure.
+
+Avoid scattered:
+
+```ts
+if (difficulty === "hard")
+```
+
+through unrelated systems.
+
+Use a typed profile/service.
+
+## Autonomous NPC Rule
+
+NPC polling activity must not depend on player actions.
+
+The world continues if the player:
+- waits,
+- leaves queue,
+- has not yet voted,
+- already voted.
+
+## NPC Movement Rule
+
+NPCs must:
+- respect walls,
+- use configured entrances,
+- respect queue order,
+- treat player as queue occupant,
+- avoid visible overlap/clipping where practical.
+
+Prefer:
+- waypoints,
+- simple collision,
+- slot reservation,
+over heavy navigation.
+
+## Interaction Rule
+
+Interactions are extensible.
+
+Do not hard-code every interaction inside NPC classes.
+
+Use reusable definitions/categories and trigger conditions.
+
+Interactions must not freeze autonomous simulation unless the scenario logically affects the whole process.
+
+## INEC-Inspired Procedure
+
+Where official election procedure is represented:
+
+- keep it simplified,
+- use current official guidance,
+- do not invent certainty where guidance is unclear,
+- let fictional officials make procedural decisions,
+- do not expose/store sensitive voter data.
 
 ## Political Neutrality
 
 Use fictional:
-- parties
-- candidates
-- slogans
-- logos
-- results
+- parties,
+- candidates,
+- logos,
+- results.
 
-Do not encode political persuasion.
+Never personalize political persuasion based on the player's fictional vote.
 
-Do not personalize political messaging based on the player's fictional ballot choice.
+## Civic Metrics
 
-## Player Role
+Current/near-term:
 
-The player is:
-- a patriotic citizen,
-- politically neutral,
-- not a party operative,
-- not a police officer.
+- Civic Trust / Civic Courage.
 
-Later acts may grant fictional observer access where needed.
+Future:
 
-## Input Rules
+- Polling Unit Readiness.
 
-Gameplay consumes abstract actions, not raw keyboard keys.
+Readiness should later influence:
+- infiltration risk,
+- severity of disruption,
+- ballot-box crisis probability,
+- prevention success.
 
-Good:
-input.wasPressed("interact")
+Do not implement future systems before their prompt.
 
-Avoid raw key handling inside gameplay systems.
+## Major Incident Design
 
-This is required for desktop + mobile parity.
+Ballot-box snatching is intended later.
 
-## Mobile Rules
+It should be:
+- conditional,
+- consequence-driven,
+- preventable by good coordination,
+- more severe under poor readiness / higher difficulty.
+
+Do not randomly guarantee it.
+
+## Input
+
+Gameplay consumes semantic actions.
+
+Avoid raw keyboard checks inside gameplay logic.
+
+## Mobile
 
 Always consider:
-- touch target size
-- camera drag
-- virtual movement controls
-- narrow viewport layouts
-- accidental browser gestures
-- performance
 
-## Performance Rules
+- touch target size,
+- virtual controls,
+- camera drag,
+- modal/input conflicts,
+- orientation,
+- performance.
 
-Required:
-- reuse geometry/materials
-- cap active NPC counts
-- avoid per-frame allocations
-- avoid unnecessary raycasts
-- throttle AI where possible
-- simple colliders
-- limited dynamic shadows
-- proper resource disposal
+## Performance
 
-## UI Rules
+Prefer:
 
-Keep UI minimal and functional.
+- shared geometry/materials,
+- bounded populations,
+- low-frequency directors,
+- event-driven logic,
+- limited shadows,
+- object reuse,
+- proper disposal.
 
-Act 1 should only expose what is needed:
-- tutorial prompts
-- interaction prompts
-- language/customization screens
-- queue/voting interactions
-- basic civic metric if used
-- phone/message UI where needed
+## Reset / Replay
 
-## Testing Expectations
+Every system must support clean reset.
 
-For each meaningful system:
-1. test state transitions
-2. test reset/restart
-3. verify no duplicate listeners
-4. verify mobile path where relevant
-5. verify resize
-6. verify tab blur/focus
-7. verify cleanup
+No:
+- duplicate listeners,
+- duplicate timers,
+- stale reservations,
+- leaked Three.js resources,
+- stranded NPC state.
 
-Good unit-test candidates:
-- phase transitions
-- queue progression
-- trust changes
-- save/checkpoint validation
-- result verification
-- timer logic
+Difficulty-specific state must reset correctly.
 
-## Debug Tooling
+## Save / Persistence
 
-Useful dev-only controls:
-- show markers
-- show NPC state
-- show act/phase
-- force next phase
-- reset Act 1
-- modify trust/civic courage
-- force accreditation
-- spawn/remove test NPCs
+Persist only what is needed.
 
-## Change Discipline
+Currently:
+- language,
+- appearance,
+- difficulty,
+- checkpoint data.
 
-Agents should:
-1. read relevant files
-2. make the smallest coherent change
-3. avoid unrelated refactors
-4. run build/tests
-5. summarize changed files
-6. state assumptions
-7. preserve working architecture
+Do not persist fictional political preference longer than required.
 
-## Agent Roles
+## Agent Responsibilities
 
-### Codex
-Implementation engineer.
-Follow existing architecture.
-Make the smallest coherent change.
-Run build/tests.
-Do not refactor unrelated systems.
+### Claude Sonnet
+Architect/reviewer/diagnostician.
 
-### Claude Code
-Reviewer / architect.
-Inspect first.
-Prefer diagnosis and targeted recommendations.
-Preserve working systems unless there is a concrete reason to change them.
+### Gemini 3.8 Flash
+Primary implementation engineer.
 
-## Definition of Done for Act 1
+### GPT-6.2 Sol
+Strong implementation/rescue.
 
-Act 1 is complete when:
-- language selection works
-- character customization works
-- movement/camera feel acceptable
-- polling unit is readable
-- queue works
-- accreditation works
-- ballot receipt works
-- vote selection is private and neutral
-- ballot deposit works
-- Act 1 completes
-- player understands election day continues
-- mobile controls work
-- restart works without reload
-- performance is acceptable
-- no major state leaks remain
+### Gemini 4 Hydrogen
+Selective spatial/3D reasoning.
 
-## Response Format
+### GPT-6 Luna
+Micro-edits only.
 
-When implementing a task, conclude with:
+## Agent Behavior
+
+Agents must:
+
+1. inspect actual current files,
+2. adapt to repository changes,
+3. not stop at recoverable patch mismatch,
+4. make smallest coherent change,
+5. run build/tests,
+6. fix introduced errors,
+7. report remaining limitations.
+
+## Completion Report Format
 
 ### Changed
-- files/modules changed
-
 ### Behavior
-- what now works
-
 ### Verification
-- tests/builds run
-
 ### Remaining
-- known limitations / next recommended step

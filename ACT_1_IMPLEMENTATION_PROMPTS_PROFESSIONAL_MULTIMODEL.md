@@ -17,6 +17,21 @@ Do not implement later acts unless a prompt explicitly says to prepare an interf
 
 ---
 
+
+## Current Implementation Status
+
+**Prompts 1–24 are already completed and committed.**
+
+Do not rerun or rewrite Prompts 1–24 unless a regression specifically requires it.
+
+The next implementation task is:
+
+> **Prompt 25 — Add Game Difficulty Profiles and Difficulty-Aware Act 1 Systems**
+
+All new Act 1 work should proceed from the repository state produced by Prompt 24.
+
+---
+
 # Required Reading Before Any Prompt
 
 Before executing any prompt in this file, read:
@@ -3089,7 +3104,444 @@ Document tested/simulated viewports, issues found/fixed, and remaining limitatio
 ```
 
 ---
-# Prompt 25 — Performance Pass for Act 1
+
+# Prompt 25 — Add Game Difficulty Profiles and Difficulty-Aware Act 1 Systems
+
+**Model:** Claude Sonnet via Claude Code for design review, then Gemini 3.8 Flash High via Antigravity for implementation.
+
+**Recommended workflow:**
+1. Claude Sonnet inspects the current repository and validates the smallest architecture for difficulty.
+2. Gemini 3.8 Flash High implements the approved design.
+3. Use GPT-6.2 Sol only if implementation becomes a difficult cross-system refactor.
+
+**Commit message:**  
+`feat: add easy medium and hard gameplay profiles`
+
+```text
+Read:
+
+- PROJECT_CONTEXT.md
+- AGENTS.md
+- PRD.md
+- ELECTION_DAY_EXTENDED_GAME_VISION.md
+- the current Act 1 prompt file
+
+Then inspect the repository as it exists after Prompt 24.
+
+Do not modify completed Act 1 systems blindly. First identify which systems currently own:
+
+- game settings,
+- civic trust / civic courage,
+- polling-unit population,
+- arrival pacing,
+- interaction hints,
+- procedural edge cases,
+- queue logic,
+- tutorial guidance,
+- NPC cooperation,
+- checkpoint/save state,
+- mobile UI.
+
+## Product goal
+
+Introduce three selectable difficulty levels:
+
+- Easy
+- Medium
+- Hard
+
+Difficulty must create noticeably different gameplay experiences.
+
+It must NOT simply change enemy health, movement speed, or arbitrary numeric multipliers.
+
+For this civic-action game, difficulty should primarily affect:
+
+1. how much information/help the player receives,
+2. how quickly problems escalate,
+3. how cooperative NPCs are,
+4. how frequently procedural/social incidents occur,
+5. how forgiving civic-trust losses and recovery are,
+6. how much overlap exists between problems,
+7. how demanding timing windows are,
+8. how severe later threat/readiness consequences may become.
+
+Act 1 contains no major thug/ballot-box crisis yet, but the difficulty architecture must be designed so later Acts can read the same profile.
+
+## Difficulty selection
+
+Add a difficulty choice during setup.
+
+Required choices:
+
+### Easy
+Label concept:
+“Guided”
+
+Description concept:
+- clearer guidance,
+- slower escalation,
+- more cooperative voters,
+- more forgiving recovery.
+
+### Medium
+Label concept:
+“Standard”
+
+Description concept:
+- intended/default experience,
+- moderate guidance,
+- believable pressure,
+- normal consequences.
+
+### Hard
+Label concept:
+“High Pressure”
+
+Description concept:
+- limited guidance,
+- faster escalation,
+- less cooperative crowds,
+- more overlapping problems,
+- slower recovery from mistakes.
+
+Use localized English/Pidgin copy.
+
+The default should be Medium unless project docs/settings already specify otherwise.
+
+Persist the selected difficulty.
+
+## Architecture
+
+Create one authoritative typed difficulty profile system.
+
+Do not scatter logic such as:
+
+if (difficulty === "hard")
+
+through dozens of modules.
+
+Prefer a configuration shape conceptually similar to:
+
+```ts
+type DifficultyLevel = "easy" | "medium" | "hard";
+
+interface DifficultyProfile {
+  hintStrength: number;
+  tutorialAssistance: number;
+  incidentRateMultiplier: number;
+  escalationSpeedMultiplier: number;
+  npcCooperation: number;
+  trustLossMultiplier: number;
+  trustRecoveryMultiplier: number;
+  proceduralEventOverlap: number;
+  arrivalPressureMultiplier: number;
+  interactionTimeAllowance: number;
+  threatDetectionAssistance: number;
+  futureReadinessPressure: number;
+}
+```
+
+Exact fields may differ based on existing systems.
+
+Use named values/configuration rather than unexplained magic numbers.
+
+## Required behavior differences
+
+### Easy
+
+The player should notice:
+
+- clearer objective guidance,
+- stronger tutorial/hint support,
+- slower procedural-event frequency,
+- slower escalation,
+- fewer simultaneous issues,
+- more cooperative NPC responses,
+- smaller civic-trust penalties,
+- faster trust recovery,
+- more generous interaction timing,
+- easier recognition of important problems.
+
+Easy must still contain meaningful gameplay.
+
+Do not turn it into an automatic win mode.
+
+### Medium
+
+This is the intended baseline.
+
+Use approximately current Act 1 balancing unless current balancing is obviously too easy/hard.
+
+Medium should contain:
+
+- normal hints,
+- normal incident rate,
+- normal NPC cooperation,
+- normal trust loss/recovery,
+- occasional overlapping problems,
+- believable election-day pressure.
+
+### Hard
+
+The player should notice:
+
+- fewer explicit hints,
+- less highlighting,
+- faster escalation,
+- more procedural/social event overlap,
+- lower NPC cooperation,
+- stronger trust consequences,
+- slower recovery,
+- less generous timing,
+- more ambiguous warning information,
+- higher probability that unresolved small issues create secondary problems.
+
+Hard must remain fair.
+
+Do not make required election procedure itself different.
+
+The rules remain the same; pressure and assistance change.
+
+## Important rule: election procedure does not change by difficulty
+
+Do NOT change:
+
+- who is eligible to vote,
+- the conceptual accreditation flow,
+- ballot secrecy,
+- queue eligibility,
+- how the player casts a ballot,
+- correct INEC-inspired procedural outcomes.
+
+Difficulty affects context and pressure, not factual election rules.
+
+## Hint system integration
+
+Inspect how tutorial prompts and contextual guidance currently work.
+
+Difficulty should influence guidance.
+
+Examples:
+
+Easy:
+- explicit prompt,
+- stronger visual indicator,
+- clearer next action.
+
+Medium:
+- ordinary contextual prompt.
+
+Hard:
+- minimal prompt,
+- rely more on observation and NPC dialogue.
+
+Do not make Hard opaque to the point of being unfair.
+
+## Procedural edge-case integration
+
+Prompt 21 introduced INEC-inspired procedural edge cases.
+
+Difficulty should influence:
+
+- how frequently these occur,
+- whether two can overlap,
+- how obvious the correct resolution is,
+- how quickly NPC frustration increases.
+
+Do not make every Hard-mode voter encounter a problem.
+
+Ordinary voting must still dominate.
+
+## NPC cooperation
+
+Integrate difficulty with existing NPC behavior without rewriting the entire state machine.
+
+Examples:
+
+Easy:
+- confused voters accept guidance quickly,
+- social groups calm more easily,
+- queue behavior remains highly orderly.
+
+Medium:
+- mixed cooperation.
+
+Hard:
+- some NPCs take longer to respond,
+- some remain frustrated,
+- small social pressure spreads faster.
+
+Do not make NPCs irrational.
+
+## Civic metric integration
+
+Difficulty should alter consequences through configuration.
+
+Example philosophy:
+
+Easy:
+- trust loss reduced,
+- trust recovery increased.
+
+Medium:
+- baseline.
+
+Hard:
+- mistakes cost more,
+- recovery is slower.
+
+Do not directly award or remove trust solely because the player chose a difficulty.
+
+## Arrival/population integration
+
+Do not simply spawn more NPCs on Hard.
+
+Difficulty may moderately affect pressure, but preserve the natural pacing introduced earlier.
+
+Possible Hard changes:
+
+- slightly more arrival overlap,
+- slightly less long-pause frequency,
+- higher chance of a queue becoming temporarily pressured.
+
+Easy may create more breathing room.
+
+Respect performance caps on every difficulty.
+
+## Event overlap
+
+Create a controlled mechanism for how many optional problems may be active at once.
+
+Example design target:
+
+Easy:
+- usually one problem at a time.
+
+Medium:
+- occasional overlap.
+
+Hard:
+- two concurrent issues can occur more often.
+
+Do not allow uncontrolled event spam.
+
+## Future compatibility
+
+The same profile must later support systems such as:
+
+- misinformation spread,
+- suspicious-person detection,
+- polling-unit readiness,
+- infiltration probability,
+- ballot-box-snatching risk/severity,
+- chase difficulty,
+- transport/collation pressure.
+
+Do not implement those future systems in this prompt.
+
+Expose clean fields/hooks only where justified.
+
+Avoid speculative giant configuration objects.
+
+## Save/checkpoint integration
+
+Persist:
+
+- selected difficulty.
+
+Resume must restore it.
+
+Act reset should normally preserve difficulty selection unless the user chooses a full new game/setup reset.
+
+Invalid saved difficulty should fall back to Medium.
+
+## UI
+
+Add a clean difficulty-selection screen/card group during setup.
+
+Requirements:
+
+- concise description,
+- visually equal choices,
+- Medium clearly marked as recommended/default,
+- keyboard usable,
+- touch usable,
+- mobile readable,
+- localized.
+
+Do not use language that insults Easy players or glorifies Hard players.
+
+## Debug support
+
+In development, show current difficulty in existing debug state.
+
+If practical, support changing difficulty during development only.
+
+Production difficulty should normally remain fixed for the run after Act 1 begins.
+
+## Verification matrix
+
+Test the same scenarios across all three difficulties.
+
+At minimum verify:
+
+1. setup selection,
+2. persistence/reload,
+3. tutorial hint difference,
+4. procedural-event rate difference,
+5. civic trust loss/recovery difference,
+6. interaction timing difference if applicable,
+7. NPC cooperation difference,
+8. event-overlap difference,
+9. reset preserves difficulty,
+10. invalid save falls back to Medium.
+
+## Acceptance criteria
+
+Complete only when:
+
+- Easy, Medium, and Hard are selectable,
+- differences are visibly noticeable in Act 1,
+- difficulty is configuration-driven,
+- election procedure remains identical across difficulties,
+- current autonomous polling still works,
+- INEC-inspired edge cases still work,
+- civic metric remains coherent,
+- save/resume works,
+- mobile UI works,
+- production build succeeds,
+- no obvious console errors are introduced.
+
+## Do not implement
+
+Do not implement yet:
+
+- thug attacks,
+- ballot-box snatching,
+- combat difficulty,
+- chase difficulty,
+- misinformation system if it does not yet exist,
+- full adaptive difficulty,
+- dynamic Election Director,
+- Act 2 incidents.
+
+This prompt establishes the shared difficulty foundation.
+
+## Final response format
+
+### Changed
+### Difficulty Architecture
+### Easy
+### Medium
+### Hard
+### Existing-System Integration
+### Verification
+### Future Hooks
+```
+
+---
+
+# Prompt 26 — Performance Pass for Act 1
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -3152,7 +3604,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 26 — Harden Act 1 Reset and Replay
+# Prompt 27 — Harden Act 1 Reset and Replay
 
 **Model:** Gemini 3.8 Flash High via Antigravity
 
@@ -3200,7 +3652,7 @@ Run build/tests and report remaining reset limitation.
 ```
 
 ---
-# Prompt 27 — Act 1 Acceptance Audit
+# Prompt 28 — Act 1 Acceptance Audit
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -3272,7 +3724,7 @@ FINAL REPORT
 
 ---
 
-# Prompt 28 — Act 1 Polish Pass
+# Prompt 29 — Act 1 Polish Pass
 
 **Model:** Claude Sonnet via Claude Code
 
@@ -3326,7 +3778,7 @@ Run full Act 1 after polishing and report what changed, why, and remaining rough
 
 ---
 
-# Prompt 29 — Prepare Act 1 Systems for Act 2 Handoff
+# Prompt 30 — Prepare Act 1 Systems for Act 2 Handoff
 
 **Model:** Claude Sonnet via Claude Code
 
