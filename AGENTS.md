@@ -17,7 +17,7 @@ Act 1 (Prompts 1–30) is complete, including the final architecture gate and th
 
 Do not rerun them wholesale.
 
-Next work: Act 2 systems, built on the handoff contract in `PROJECT_CONTEXT.md`.
+Act 2 is in progress: follow `ACT_2_IMPLEMENTATION_PROMPTS.md` (Prompt 31 done; next is Prompt 32), built on the handoff contract in `PROJECT_CONTEXT.md`.
 
 ## Project Identity
 
@@ -267,7 +267,7 @@ Checkpoints record their `act`. A later act widens `act` and adds its own fields
 
 ## Acts and Phases
 
-`src/election/acts.ts` holds every act's phases and transitions as tables. To give an act phases, add its rows there; `ActStateMachine` needs no change. Entering an act starts in its first phase (or `null` if it has none). Never gate a system's `update` on Act 1 phases unless it is Act 1 procedure.
+`src/election/acts.ts` holds every act's phases and transitions as tables (Acts 1 and 2 have phases). To give an act phases, add its rows there; `ActStateMachine` needs no change. Phase names repeat across acts (`complete`), so `phaseChanged` listeners check `e.act`. Act 2 phases describe what is dominant; incidents are not phases and may happen in any of them. Entering an act starts in its first phase (or `null` if it has none). Never gate a system's `update` on Act 1 phases unless it is Act 1 procedure.
 
 ## Agent Responsibilities
 

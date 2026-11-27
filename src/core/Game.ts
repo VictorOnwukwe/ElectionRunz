@@ -48,6 +48,7 @@ import { InteractionPrompt } from '../ui/InteractionPrompt';
 import { TutorialDebugPanel } from '../ui/TutorialDebugPanel';
 import { AccreditationPanel } from '../ui/AccreditationPanel';
 import { Act1Completion } from '../election/completion/Act1Completion';
+import { Act2Entry } from '../election/act2/Act2Entry';
 import { Act1CompletionPanel } from '../ui/Act1CompletionPanel';
 import { BallotSelection } from '../election/ballot/BallotSelection';
 import { BallotSelectionPanel } from '../ui/BallotSelectionPanel';
@@ -116,6 +117,8 @@ export class Game {
   readonly ballotSelection: BallotSelection;
   /** The end of Act 1: confirmation -> `complete` phase -> short message. Later acts read `completion.handoffReady`. */
   readonly completion: Act1Completion;
+  /** Starts Act 2 once Act 1 is complete and its card has closed. Act 2 phases live on `progress`. */
+  readonly act2: Act2Entry;
   readonly tutorial: TutorialProgression;
 
   private world: DevScene;
@@ -275,6 +278,7 @@ export class Game {
     this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
     this.ballotSelection = new BallotSelection(this.officials);
     this.completion = new Act1Completion(this.officials, this.progress, this.config.completion);
+    this.act2 = new Act2Entry(this.progress, this.completion);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
     this.queueDebugView = import.meta.env.DEV && this.config.debug.enabled && this.config.debug.showQueue ? new QueueDebugView(this.queue) : null;
@@ -415,6 +419,15 @@ export class Game {
     });
     this.progress.events.on('reset', () => this.resetWorldState());
 
+    // Act 2: same world, same people, same difficulty and civic metric. Only the act and its save change.
+    this.act2.events.on('started', () => {
+      this.interactionPrompt.showMessage(this.i18n.t('act2.started'));
+      this.saveAct2Checkpoint();
+    });
+    this.progress.events.on('phaseChanged', (e) => {
+      if (e.act === 'act2_polling') this.saveAct2Checkpoint();
+    });
+
     this.tutorial = new TutorialProgression({
       machine: this.progress,
       signals: () => this.readTutorialSignals(),
@@ -456,6 +469,8 @@ export class Game {
     });
     // The confirmation note gives way to the completion card; control is never locked.
     this.completion.events.on('completed', () => {
+      // Also fired when a run resumes in a later act: that run's own save must not be overwritten.
+      if (!this.progress.is('act1_vote')) return;
       this.interactionPrompt.clearMessage();
       this.checkpoint.save({
         phase: 'complete',
@@ -805,7 +820,7 @@ export class Game {
       if (cp.hasVoted) {
         this.world.pollingUnit.depositPaper(true);
       }
-      this.progress.restore({ act: cp.act, phase: cp.phase });
+      this.progress.restore(cp);
       this.cameraRig.startFollow();
       this.languageScreen?.hide();
       this.customizationScreen?.hide();
@@ -875,6 +890,7 @@ export class Game {
     this.accreditationDebugPanel?.dispose();
     this.accreditationPanel.dispose();
     this.completionPanel.dispose();
+    this.act2.dispose();
     this.completion.dispose();
     this.ballotSelectionPanel.dispose();
     this.ballotSelection.dispose();
@@ -955,6 +971,21 @@ export class Game {
     this.cameraRig.update(dt);
     this.debug?.update(frame);
     this.input.endFrame();
+  }
+
+  /** Act 2 saves only where the act stands; the player has voted, so nothing about the ballot is kept. */
+  private saveAct2Checkpoint(): void {
+    const s = this.progress.state;
+    if (s.act !== 'act2_polling') return;
+    this.checkpoint.save({
+      act: 'act2_polling',
+      phase: s.phase,
+      isAccredited: true,
+      hasBallot: false,
+      hasSelectedVote: true,
+      hasVoted: true,
+      spawnId: 'ballot_deposit_point',
+    });
   }
 
   /** The player has control once Act 1 is past setup (language, appearance, opening). */

@@ -22,6 +22,7 @@ import { OfficialService } from './officials/OfficialService';
 import { QueueSystem } from './queue/QueueSystem';
 import { ProceduralScenarioDirector } from './scenarios/ProceduralScenarioDirector';
 import { TutorialProgression } from './tutorial/TutorialProgression';
+import { Act2Entry } from './act2/Act2Entry';
 
 /**
  * The Act 1 -> Act 2 handoff contract, end to end on the real services (no rendering):
@@ -80,6 +81,7 @@ function buildPollingUnit() {
   const officials = new OfficialService(queue, progress);
   const selection = new BallotSelection(officials);
   const completion = new Act1Completion(officials, progress, config.completion);
+  const act2 = new Act2Entry(progress, completion);
   const tutorial = new TutorialProgression({
     machine: progress,
     signals: () => ({ travelled: 0, looked: 0, inArrivalZone: false, queued: queue.isPlayerQueued }),
@@ -101,7 +103,7 @@ function buildPollingUnit() {
       tutorial.update(DT);
     }
   };
-  return { progress, difficulty, queue, population, scenarios, civic, officials, selection, completion, tutorial, step };
+  return { progress, difficulty, queue, population, scenarios, civic, officials, selection, completion, act2, tutorial, step };
 }
 
 /** Plays Act 1 through the real services: arrive, queue, accredit, collect, mark, deposit, completion. */
@@ -130,17 +132,23 @@ describe('Act 1 -> Act 2 handoff', () => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(11));
     const pu = buildPollingUnit();
     playAct1(pu);
-    const { progress, difficulty, queue, population, scenarios, civic, officials, completion, tutorial } = pu;
+    const { progress, difficulty, queue, population, scenarios, civic, officials, completion, act2, tutorial } = pu;
 
-    // Handoff point.
+    // Handoff point: Act 1 is complete, but Act 2 waits while the completion card is up.
     expect(progress.is('act1_vote', 'complete')).toBe(true);
     expect(completion.handoffReady).toBe(true);
+    expect(completion.isMessageVisible).toBe(true);
+    expect(progress.act).toBe('act1_vote');
     const actChanges: unknown[] = [];
+    let started = 0;
     progress.events.on('actChanged', (e) => actChanges.push(e));
+    act2.events.on('started', () => started++);
     const before = { civic: civic.value, level: difficulty.level, civilians: population.civilians.length };
-    expect(progress.advanceAct()).toBe(true);
-    expect(actChanges).toEqual([{ from: 'act1_vote', to: 'act2_polling', phase: null }]);
-    expect(progress.state).toEqual({ act: 'act2_polling', phase: null });
+    completion.dismissMessage(); // the player taps OK (or the card times out)
+    expect(started).toBe(1);
+    expect(actChanges).toEqual([{ from: 'act1_vote', to: 'act2_polling', phase: 'observe_polling' }]);
+    expect(progress.state).toEqual({ act: 'act2_polling', phase: 'observe_polling' });
+    expect(completion.isComplete).toBe(true); // Act 1 stays complete
 
     // Nothing was torn down by the act change.
     expect(population.civilians.length).toBe(before.civilians);
@@ -162,7 +170,11 @@ describe('Act 1 -> Act 2 handoff', () => {
     population.events.on('civilianArrived', () => arrived++);
     population.events.on('civilianDeparted', () => departed++);
     queue.events.on('civilianReleased', () => released++);
-    pu.step(240);
+    pu.step(120);
+    // An Act 2 system moves the dominant phase; the world does not care which one it is.
+    expect(progress.transitionToPhase('pressure_building')).toBe(true);
+    expect(progress.transitionToPhase('incident_response')).toBe(true);
+    pu.step(120);
     expect(arrived).toBeGreaterThan(3);
     expect(departed).toBeGreaterThan(0);
     // Including a player who stands still in the lane in front of the desk (where the voting left them).
@@ -179,6 +191,35 @@ describe('Act 1 -> Act 2 handoff', () => {
     progress.reset();
     expect(progress.state).toEqual({ act: 'act1_vote', phase: 'setup' });
     expect(completion.status).toBe('idle');
+  });
+
+  it('the card timing out also starts Act 2', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seeded(5));
+    const pu = buildPollingUnit();
+    playAct1(pu);
+    expect(pu.progress.act).toBe('act1_vote');
+    pu.step(config.completion.messageSeconds + 0.5);
+    expect(pu.progress.state).toEqual({ act: 'act2_polling', phase: 'observe_polling' });
+  });
+
+  it('a run saved in Act 2 resumes in Act 2, in the same phase, with Act 1 complete', () => {
+    const storage = new MemoryStorage();
+    new CheckpointStore({ storage }).save({
+      act: 'act2_polling', phase: 'stabilization', isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, spawnId: 'ballot_deposit_point',
+    });
+    const pu = buildPollingUnit();
+    let started = 0;
+    pu.act2.events.on('started', () => started++);
+    const cp = new CheckpointStore({ storage }).state!;
+    pu.officials.restoreState(cp);
+    pu.progress.restore(cp);
+    expect(pu.progress.state).toEqual({ act: 'act2_polling', phase: 'stabilization' });
+    expect(pu.completion.isComplete).toBe(true);
+    expect(pu.completion.isMessageVisible).toBe(false);
+    expect(pu.officials.hasVoted).toBe(true);
+    expect(started).toBe(1);
+    pu.step(5);
+    expect(pu.progress.state).toEqual({ act: 'act2_polling', phase: 'stabilization' }); // nothing re-runs Act 1 or re-enters Act 2
   });
 
   it('a reloaded, completed run can still hand off to Act 2', () => {
@@ -200,9 +241,9 @@ describe('Act 1 -> Act 2 handoff', () => {
     expect(cp.pendingPartyId).toBeNull();
     // Same order as Game: services exist, then the checkpoint is applied.
     pu.officials.restoreState(cp);
-    pu.progress.restore({ act: cp.act, phase: cp.phase });
-    expect(pu.completion.handoffReady).toBe(true);
-    expect(pu.progress.advanceAct()).toBe(true);
-    expect(pu.progress.is('act2_polling')).toBe(true);
+    pu.progress.restore(cp);
+    // Resumed at complete there is no card, so Act 2 starts straight away.
+    expect(pu.progress.state).toEqual({ act: 'act2_polling', phase: 'observe_polling' });
+    expect(pu.completion.isComplete).toBe(true);
   });
 });

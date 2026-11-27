@@ -191,9 +191,28 @@ describe('CheckpointStore', () => {
     it('drops a save from an act this build does not know, instead of misreading it as Act 1', () => {
       storage.setItem(
         CHECKPOINT_STORAGE_KEY,
-        JSON.stringify({ version: 1, gameplay: { act: 'act2_polling', phase: 'complete', isAccredited: true } }),
+        JSON.stringify({ version: 1, gameplay: { act: 'act3_count', phase: 'complete', isAccredited: true } }),
       );
       expect(new CheckpointStore({ storage }).state).toBeNull();
+    });
+
+    it('saves and reloads Act 2, always as a voted save with no ballot and no party id', () => {
+      const s = new CheckpointStore({ storage });
+      expect(
+        s.save({ act: 'act2_polling', phase: 'pressure_building', isAccredited: false, hasBallot: true, hasSelectedVote: false, hasVoted: false, spawnId: 'ballot_deposit_point', pendingPartyId: 'x' }),
+      ).toBe(true);
+      const back = new CheckpointStore({ storage }).state!;
+      expect(back).toMatchObject({ act: 'act2_polling', phase: 'pressure_building', isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, pendingPartyId: null });
+    });
+
+    it('refuses a phase that belongs to a different act, on save and on load', () => {
+      const s = new CheckpointStore({ storage });
+      // @ts-expect-error: queue is an Act 1 phase
+      expect(s.save({ act: 'act2_polling', phase: 'queue', isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, spawnId: 'player_spawn' })).toBe(false);
+      storage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify({ version: 1, gameplay: { act: 'act2_polling', phase: 'queue', isAccredited: true } }));
+      expect(new CheckpointStore({ storage }).state).toBeNull();
+      storage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify({ version: 1, gameplay: { phase: 'stabilization', isAccredited: true } }));
+      expect(new CheckpointStore({ storage }).state).toBeNull(); // no act = Act 1, and that is not an Act 1 phase
     });
 
     it('safely handles invalid phase in stored data', () => {

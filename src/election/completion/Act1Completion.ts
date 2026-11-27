@@ -58,9 +58,14 @@ export class Act1Completion {
       officials.events.on('reset', () => this.reset()),
       progress.events.on('reset', () => this.reset()),
       // Resuming from a checkpoint sets the phase directly, without a new voteCast. Pick up from there.
-      progress.events.on('phaseChanged', ({ to }) => {
-        if (to === 'ballot_cast' && officials.hasVoted) this.onVoteCast();
-        else if (to === 'complete') this.restoreComplete();
+      progress.events.on('phaseChanged', (e) => {
+        if (e.act !== 'act1_vote') return; // later acts reuse names such as 'complete'
+        if (e.to === 'ballot_cast' && officials.hasVoted) this.onVoteCast();
+        else if (e.to === 'complete') this.restoreComplete();
+      }),
+      // Being in any later act (e.g. resumed straight into Act 2) means Act 1 is done.
+      progress.events.on('actChanged', ({ from }) => {
+        if (from === 'act1_vote') this.restoreComplete();
       }),
     );
     // If the vote was somehow already cast when this is created, start from there.
@@ -130,7 +135,11 @@ export class Act1Completion {
 
   /** The run was resumed at `complete`: mark it done (so the handoff is ready) without showing the card again. */
   private restoreComplete(): void {
-    if (this.currentStatus === 'complete') return;
+    if (this.currentStatus === 'complete') {
+      // Leaving Act 1 closes the card if it is still up; nothing else changes.
+      if (!this.progress.is('act1_vote')) this.dismissMessage();
+      return;
+    }
     this.currentStatus = 'complete';
     this.confirmElapsed = 0;
     this.showMessage = false;

@@ -60,7 +60,7 @@ describe('Act 1 Checkpoint and Resume Integration', () => {
     expect(restoredCP.phase).toBe('accreditation');
     expect(restoredCP.isAccredited).toBe(true);
 
-    progress.restorePhase(restoredCP.phase);
+    progress.restore(restoredCP);
     officials.restoreState(restoredCP);
 
     // Verify system states
@@ -90,7 +90,7 @@ describe('Act 1 Checkpoint and Resume Integration', () => {
 
     // 2. Reconstruct in a new session
     const cp = checkpointStore.state!;
-    progress.restorePhase(cp.phase);
+    progress.restore(cp);
     officials.restoreState(cp);
 
     // Verify system states
@@ -117,7 +117,7 @@ describe('Act 1 Checkpoint and Resume Integration', () => {
 
     // 2. Reconstruct
     const cp = checkpointStore.state!;
-    progress.restorePhase(cp.phase);
+    progress.restore(cp);
     officials.restoreState(cp);
     ballotSelection.restoreConfirmed();
 

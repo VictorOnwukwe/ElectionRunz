@@ -8,7 +8,7 @@ const lenient = () => new ActStateMachine({ strict: false });
 /** Advance a machine through Act 1 up to (and including) `phase`. */
 function advanceTo(m: ActStateMachine, phase: Act1Phase): void {
   const target = ACT1_PHASES.indexOf(phase);
-  while (ACT1_PHASES.indexOf(m.phase!) < target) m.advancePhase();
+  while (ACT1_PHASES.indexOf(m.phase as Act1Phase) < target) m.advancePhase();
 }
 
 afterEach(() => {
@@ -53,7 +53,7 @@ describe('initial state', () => {
 describe('valid phase transitions', () => {
   it('walks the whole of Act 1 in order', () => {
     const m = strict();
-    const seen: Act1Phase[] = [m.phase!];
+    const seen = [m.phase!];
     for (let i = 1; i < ACT1_PHASES.length; i++) {
       expect(m.advancePhase()).toBe(true);
       seen.push(m.phase!);
@@ -145,13 +145,13 @@ describe('act transitions', () => {
     expect(m.act).toBe('act1_vote');
   });
 
-  it('moves to Act 2 once Act 1 is complete, with no phase yet', () => {
+  it('moves to Act 2 once Act 1 is complete, starting in Act 2\'s first phase', () => {
     const m = strict();
     advanceTo(m, 'complete');
     expect(m.canTransitionToAct('act2_polling')).toBe(true);
     expect(m.advanceAct()).toBe(true);
     expect(m.act).toBe('act2_polling');
-    expect(m.phase).toBeNull();
+    expect(m.phase).toBe('observe_polling');
   });
 
   it('cannot skip acts', () => {
@@ -166,7 +166,7 @@ describe('act transitions', () => {
     advanceTo(m, 'complete');
     m.advanceAct();
     expect(m.canTransitionToPhase('setup')).toBe(false);
-    expect(() => m.advancePhase()).toThrow(InvalidTransitionError);
+    expect(() => m.transitionToPhase('queue')).toThrow(InvalidTransitionError);
   });
 
   it('cannot go back to Act 1', () => {
@@ -197,12 +197,12 @@ describe('events', () => {
     advanceTo(m, 'complete');
     expect(onAct).not.toHaveBeenCalled();
     m.advanceAct();
-    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: null });
+    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: 'observe_polling' });
   });
 
   it('listeners see the already-updated state', () => {
     const m = strict();
-    let seen: Act1Phase | null = null;
+    let seen: string | null = null;
     m.events.on('phaseChanged', () => (seen = m.phase));
     m.advancePhase();
     expect(seen).toBe('arrival');
@@ -312,14 +312,14 @@ describe('dispose', () => {
 });
 
 describe('act handoff and restore (table-driven)', () => {
-  it('Act 2 starts from Act 1 complete, with no phase until Act 2 defines some', () => {
+  it('Act 2 starts from Act 1 complete, in its first phase', () => {
     const m = strict();
     advanceTo(m, 'complete');
     expect(m.canTransitionToAct('act2_polling')).toBe(true);
     expect(m.advanceAct()).toBe(true);
-    expect(m.state).toEqual({ act: 'act2_polling', phase: null });
-    expect(m.is('act2_polling')).toBe(true);
-    // Act 1's phases mean nothing in Act 2, and Act 2 cannot be left until it has a final phase.
+    expect(m.state).toEqual({ act: 'act2_polling', phase: 'observe_polling' });
+    expect(m.is('act2_polling', 'observe_polling')).toBe(true);
+    // Act 1's phases mean nothing in Act 2, and Act 2 cannot be left until it is complete.
     expect(m.canTransitionToPhase('queue')).toBe(false);
     expect(m.canTransitionToAct('act3_count')).toBe(false);
   });
@@ -340,9 +340,11 @@ describe('act handoff and restore (table-driven)', () => {
     m.restore({ act: 'act1_vote', phase: 'complete' });
     expect(onAct).not.toHaveBeenCalled();
     expect(onPhase).toHaveBeenCalledWith({ act: 'act1_vote', from: 'setup', to: 'complete' });
-    m.restore({ act: 'act2_polling', phase: null });
-    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: null });
-    expect(onPhase).toHaveBeenCalledTimes(1); // Act 2 has no phase yet
+    m.restore({ act: 'act2_polling', phase: 'stabilization' });
+    expect(onAct).toHaveBeenCalledWith({ from: 'act1_vote', to: 'act2_polling', phase: 'stabilization' });
+    expect(onPhase).toHaveBeenLastCalledWith({ act: 'act2_polling', from: null, to: 'stabilization' });
+    m.restore({ act: 'act3_count', phase: null });
+    expect(onPhase).toHaveBeenCalledTimes(2); // Act 3 has no phase yet
   });
 
   it('restore() refuses a phase that does not belong to the act', () => {
@@ -358,5 +360,78 @@ describe('act handoff and restore (table-driven)', () => {
     m.advanceAct();
     m.reset();
     expect(m.state).toEqual({ act: 'act1_vote', phase: 'setup' });
+  });
+});
+
+describe('Act 2 phases', () => {
+  function inAct2() {
+    const m = strict();
+    advanceTo(m, 'complete');
+    m.advanceAct();
+    return m;
+  }
+
+  it('the natural forward path runs observe -> assist -> pressure -> incident -> stabilize -> pre-close -> complete', () => {
+    const m = inAct2();
+    const seen = [m.phase];
+    while (m.canTransitionToPhase('complete') === false && m.advancePhase()) seen.push(m.phase);
+    m.advancePhase();
+    seen.push(m.phase);
+    expect(seen).toEqual(['observe_polling', 'civic_assistance', 'pressure_building', 'incident_response', 'stabilization', 'pre_close', 'complete']);
+  });
+
+  it('is not linear: the unit can calm down, heat up again, or have an incident from a quiet phase', () => {
+    const m = inAct2();
+    expect(m.transitionToPhase('incident_response')).toBe(true); // an incident straight out of quiet observation
+    expect(m.transitionToPhase('stabilization')).toBe(true);
+    expect(m.transitionToPhase('civic_assistance')).toBe(true);
+    expect(m.transitionToPhase('observe_polling')).toBe(true);
+    expect(m.transitionToPhase('pressure_building')).toBe(true);
+    expect(m.transitionToPhase('observe_polling')).toBe(true); // pressure eased without an incident
+    expect(m.transitionToPhase('pre_close')).toBe(true);
+    expect(m.transitionToPhase('incident_response')).toBe(true); // trouble near the close
+  });
+
+  it('keeps the rules that matter: no jumping from an incident to calm, and Act 2 ends only from pre-close', () => {
+    const m = lenient();
+    advanceTo(m, 'complete');
+    m.advanceAct();
+    m.transitionToPhase('incident_response');
+    expect(m.transitionToPhase('observe_polling')).toBe(false);
+    expect(m.transitionToPhase('complete')).toBe(false);
+    m.transitionToPhase('stabilization');
+    expect(m.transitionToPhase('complete')).toBe(false);
+    m.transitionToPhase('pre_close');
+    expect(m.transitionToPhase('complete')).toBe(true);
+    expect(m.canTransitionToAct('act3_count')).toBe(true);
+  });
+
+  it('every phase emits a phaseChanged event tagged with Act 2', () => {
+    const m = inAct2();
+    const events: unknown[] = [];
+    m.events.on('phaseChanged', (e) => events.push(e));
+    m.transitionToPhase('pressure_building');
+    expect(events).toEqual([{ act: 'act2_polling', from: 'observe_polling', to: 'pressure_building' }]);
+  });
+
+  it('every Act 2 phase can still reach complete', () => {
+    for (const start of ['observe_polling', 'civic_assistance', 'pressure_building', 'incident_response', 'stabilization', 'pre_close'] as const) {
+      const m = lenient();
+      m.restore({ act: 'act2_polling', phase: start });
+      const seen = new Set<string>([start]);
+      const frontier: string[] = [start];
+      while (frontier.length) {
+        const p = frontier.pop()!;
+        const probe = lenient();
+        probe.restore({ act: 'act2_polling', phase: p as never });
+        for (const next of ['observe_polling', 'civic_assistance', 'pressure_building', 'incident_response', 'stabilization', 'pre_close', 'complete'] as const) {
+          if (!seen.has(next) && probe.canTransitionToPhase(next)) {
+            seen.add(next);
+            frontier.push(next);
+          }
+        }
+      }
+      expect(seen.has('complete'), start).toBe(true);
+    }
   });
 });

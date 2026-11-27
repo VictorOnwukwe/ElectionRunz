@@ -100,7 +100,7 @@ At the voting booth (after collecting a ballot) the player marks one fictional p
 
 - The player is never locked; walking and looking continue throughout.
 - Later systems can detect completion through `progress.is('act1_vote', 'complete')`, the `phaseChanged` event, `completion.events 'completed'`, or `completion.handoffReady` (the Act 2 handoff point). Nothing here starts Act 2, incidents, or counting.
-- Act 2 begins with `game.progress.advanceAct()` once `handoffReady` is true; the world carries on untouched. A run reloaded at `complete` is handoff-ready straight away (no card); one reloaded just after the deposit finishes its confirmation. The full contract is in `PROJECT_CONTEXT.md`. `game.restart()` replays from any act.
+- Act 2 begins on its own once the completion card closes (`game.act2`, which calls `progress.advanceAct()`), in `observe_polling`; the world carries on untouched. Act 2 phases and saves are described in `PROJECT_CONTEXT.md`. A run reloaded at `complete` is handoff-ready straight away (no card); one reloaded just after the deposit finishes its confirmation. The full contract is in `PROJECT_CONTEXT.md`. `game.restart()` replays from any act.
 - Copy rule: no confrontation, no obligation to stay, no suggestion that voting needs follow-up. `act1CompletionUi.test.ts` checks both languages against a forbidden-wording list.
 - A reset cancels a pending completion and clears the card and handoff flag. Repeated deposits are refused by `OfficialService`, and a stray second `voteCast` event is ignored.
 

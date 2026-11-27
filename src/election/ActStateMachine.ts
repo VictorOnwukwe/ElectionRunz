@@ -167,7 +167,8 @@ export class ActStateMachine {
       return;
     }
     const prev = this.current;
-    this.current = to;
+    // Keep only where the game is: callers may pass a whole checkpoint.
+    this.current = { act: to.act, phase: to.phase } as ProgressState;
     if (prev.act !== to.act) {
       this.enqueue(() => this.events.emit('actChanged', { from: prev.act, to: to.act, phase: to.phase }));
     }

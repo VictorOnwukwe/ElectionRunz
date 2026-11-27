@@ -21,24 +21,24 @@ The current milestone is:
 
 Do not rerun them unless a regression specifically requires it.
 
-The next work is:
+**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompt 31 (Act 2 phase architecture) is done; the next task is:
 
-> **Act 2: polling-unit pressure (voter confidence, misinformation, suspicious activity, incidents, Polling Unit Readiness)**
+> **Prompt 32 — Add Polling Unit Readiness Foundation**
 
-Build it on the handoff contract below.
+Build on the handoff contract below.
 
 ## Act 1 → Act 2 Handoff Contract
 
-- **Act state:** Act 2 starts only by `game.progress.advanceAct()` once `game.completion.handoffReady` is true. That also holds after a reload; a resumed, completed run fires `completion.events.completed` once, without the card. The act change emits `actChanged` and touches nothing else.
-- **Phases:** add Act 2's phases, transitions and final phase to the tables in `src/election/acts.ts`. The state machine reads them; Act 1 code does not change.
+- **Act state:** `Act2Entry` (`game.act2`) starts Act 2 once Act 1 is complete and its card has closed (OK or timeout); a run resumed at Act 1 `complete` starts it straight away. It calls `progress.advanceAct()` and nothing else; `act2.events.started` fires once per entry (live or resumed). Act 1 stays `complete` in `game.completion`.
+- **Phases:** Act 2 has seven phases in `src/election/acts.ts`: `observe_polling`, `civic_assistance`, `pressure_building`, `incident_response`, `stabilization`, `pre_close`, `complete`. They say what is *dominant*, not a script: the transition table allows the unit to calm down, heat up again, or have an incident from most phases, and procedural cases keep running whatever the phase. Fixed rules: an incident is followed by stabilization or more pressure; Act 2 ends only from `pre_close`. The first entry of each row is the natural forward step (`advancePhase()`). Nothing moves these phases yet; Act 2 systems will, via `progress.transitionToPhase()`. Listeners must check `e.act`, since phase names such as `complete` repeat across acts.
 - **Player:** stays in the world and controllable; no screen covers the game.
 - **Voting:** read `officials.hasVoted` only. The fictional choice is unreachable after the deposit: not on any event, not in the save, not in memory.
 - **Difficulty:** the same `DifficultyService` and profile stay active and locked. Add Act 2 fields to `DifficultyProfile` (`threatDetectionAssistance` and `futureReadinessPressure` are already reserved). No per-act difficulty systems.
 - **Civic metric:** `game.civic` stays live (value, `changed` events with reasons). Its reward cap is per run today; Act 2 must give itself a budget rather than assume headroom.
 - **Population:** queue, voters, observers and the population director keep running. Steer them through `population.pause/resume`, `arrivalPressure`, `queue.close/reopen`, `civilian.hold/sendHome/walkTo`. A player standing in the lane cannot freeze the line.
 - **Interactions:** register new points with their own `onInteract` handler.
-- **Phone:** there is no phone module yet. Act 2 adds it as its own service whose messages are i18n keys, with its own HUD zone.
-- **Save:** checkpoints carry `act`; a completed Act 1 is `{ act: 'act1_vote', phase: 'complete' }`.
+- **Phone / messages:** there is no phone module yet; the HUD message line stays available (Act 2's start uses it). The phone arrives as its own service whose messages are i18n keys, with its own HUD zone.
+- **Save:** checkpoints carry `act`. Act 2 saves on entry and on every phase change, always as a voted save with no party id; reloading resumes the same Act 2 phase (spawning by the ballot box). A completed Act 1 is `{ act: 'act1_vote', phase: 'complete' }`.
 - **Reset:** `game.restart()` works from any act; every new system must clear itself on `progress` `reset`.
 - **Readiness inputs (later):** civic value/events, `scenarios.snapshot().active`, `population.getSnapshot()` (observers, crowd), queue snapshot. All readable without the UI.
 

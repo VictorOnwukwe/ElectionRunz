@@ -1,8 +1,8 @@
 import { TypedEmitter } from '../TypedEmitter';
 import type { StorageAdapter } from '../settings/SettingsStore';
 import { MemoryStorage, SafeLocalStorage } from '../settings/SettingsStore';
-import type { Act1Phase } from '../../election/acts';
-import { ACT1_PHASES } from '../../election/acts';
+import type { Act1Phase, Act2Phase } from '../../election/acts';
+import { ACT1_PHASES, isPhaseOf } from '../../election/acts';
 
 export const CHECKPOINT_STORAGE_KEY = 'election_day_checkpoint_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -13,13 +13,15 @@ export type CheckpointSpawnId = 'player_spawn' | 'accreditation_point' | 'ballot
  * Persistable gameplay state for Act 1 checkpoints.
  * Never stores Three.js object references, DOM nodes, or party choices after ballot deposit.
  */
-export interface PersistedGameplayState {
-  /**
-   * The act the checkpoint belongs to. Only Act 1 saves exist so far; a later act widens this
-   * (and adds its own fields) without a schema bump. Saves written before this field existed are Act 1.
-   */
-  readonly act: 'act1_vote';
-  readonly phase: Act1Phase;
+/** Acts a checkpoint can belong to, with their phases. A later act adds a row here, without a schema bump. */
+export type CheckpointProgress =
+  | { readonly act: 'act1_vote'; readonly phase: Act1Phase }
+  | { readonly act: 'act2_polling'; readonly phase: Act2Phase };
+
+export type CheckpointAct = CheckpointProgress['act'];
+const CHECKPOINT_ACTS: readonly CheckpointAct[] = ['act1_vote', 'act2_polling'];
+
+export interface CheckpointFields {
   readonly isAccredited: boolean;
   readonly hasBallot: boolean;
   readonly hasSelectedVote: boolean;
@@ -29,6 +31,18 @@ export interface PersistedGameplayState {
   readonly pendingPartyId?: string | null;
   readonly timestamp: number;
 }
+
+/**
+ * Persistable gameplay state for checkpoints.
+ * Never stores Three.js object references, DOM nodes, or party choices after ballot deposit.
+ * Saves written before `act` existed are Act 1; saves from an act this build does not know are dropped.
+ * Any save past Act 1 is a voted save (accredited, voted, no ballot in hand, no party id).
+ */
+export type PersistedGameplayState = CheckpointProgress & CheckpointFields;
+
+/** What callers pass to `save()`: `act` defaults to Act 1, and the timestamp is added here. */
+export type CheckpointInput = Omit<CheckpointFields, 'timestamp'> &
+  ({ readonly act?: 'act1_vote'; readonly phase: Act1Phase } | { readonly act: 'act2_polling'; readonly phase: Act2Phase });
 
 export interface SaveDataV1 {
   readonly version: 1;
@@ -95,21 +109,23 @@ export class CheckpointStore {
     return this.currentSave.gameplay ? { ...this.currentSave.gameplay } : null;
   }
 
-  save(gameplay: Omit<PersistedGameplayState, 'timestamp' | 'act'> & { readonly act?: 'act1_vote' }): boolean {
-    // Political privacy guarantee: if vote is cast/deposited, never store party ID
-    const pendingPartyId = gameplay.hasVoted ? null : (gameplay.pendingPartyId ?? null);
-
-    const validated: PersistedGameplayState = {
-      act: 'act1_vote',
+  save(gameplay: CheckpointInput): boolean {
+    const act: CheckpointAct = gameplay.act ?? 'act1_vote';
+    if (!isPhaseOf(act, gameplay.phase)) return false;
+    // Act 2 is only reached after voting, so its saves always say so. Political privacy guarantee:
+    // once the vote is cast, the party id is never stored.
+    const voted = act !== 'act1_vote' || !!gameplay.hasVoted;
+    const validated = {
+      act,
       phase: gameplay.phase,
-      isAccredited: !!gameplay.isAccredited,
-      hasBallot: !!gameplay.hasBallot,
-      hasSelectedVote: !!gameplay.hasSelectedVote,
-      hasVoted: !!gameplay.hasVoted,
+      isAccredited: (act !== 'act1_vote') || !!gameplay.isAccredited,
+      hasBallot: !voted && !!gameplay.hasBallot,
+      hasSelectedVote: (act !== 'act1_vote') || !!gameplay.hasSelectedVote,
+      hasVoted: voted,
       spawnId: isValidSpawnId(gameplay.spawnId) ? gameplay.spawnId : 'player_spawn',
-      pendingPartyId,
+      pendingPartyId: voted ? null : (gameplay.pendingPartyId ?? null),
       timestamp: Date.now(),
-    };
+    } as PersistedGameplayState;
 
     this.currentSave = {
       version: CURRENT_SAVE_SCHEMA_VERSION,
@@ -154,17 +170,19 @@ export class CheckpointStore {
         if (parsed.version === 1 && parsed.gameplay && typeof parsed.gameplay === 'object') {
           const g = parsed.gameplay;
           // A save from an act this build does not know is dropped, not misread as Act 1.
-          const actOk = g.act === undefined || g.act === 'act1_vote';
-          if (actOk && isValidCheckpointPhase(g.phase) && typeof g.isAccredited === 'boolean') {
-            const hasVoted = !!g.hasVoted;
+          const rawAct: unknown = g.act === undefined ? 'act1_vote' : g.act;
+          const act = (CHECKPOINT_ACTS as readonly unknown[]).includes(rawAct) ? (rawAct as CheckpointAct) : null;
+          if (act && isPhaseOf(act, g.phase) && typeof g.isAccredited === 'boolean') {
+            const hasVoted = act !== 'act1_vote' || !!g.hasVoted;
             return {
               version: 1,
               gameplay: {
-                act: 'act1_vote',
+                act,
                 phase: g.phase,
-                isAccredited: g.isAccredited,
+                // (act/phase pair validated just above)
+                isAccredited: act !== 'act1_vote' || g.isAccredited,
                 hasBallot: !hasVoted && !!g.hasBallot,
-                hasSelectedVote: !!g.hasSelectedVote,
+                hasSelectedVote: act !== 'act1_vote' || !!g.hasSelectedVote,
                 hasVoted,
                 spawnId: isValidSpawnId(g.spawnId) ? g.spawnId : 'player_spawn',
                 // Privacy: if hasVoted, ensure no partyId is kept
