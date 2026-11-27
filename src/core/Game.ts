@@ -156,6 +156,7 @@ export class Game {
   };
   private readonly lookDelta = { x: 0, y: 0 };
   private readonly resizeObserver: ResizeObserver;
+  private readonly restartMenu: HTMLDetailsElement;
   private disposed = false;
   /** True between start() and stop(); visibility pauses don't change it. */
   private wantsRunning = false;
@@ -710,6 +711,28 @@ export class Game {
     });
     this.openingScreen.hide();
 
+    this.restartMenu = document.createElement('details');
+    this.restartMenu.className = 'act-restart interactive';
+    const restartLabel = document.createElement('summary');
+    this.restartMenu.append(restartLabel);
+    const restart = document.createElement('button');
+    const fullSetup = document.createElement('button');
+    for (const button of [restart, fullSetup]) {
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (window.confirm(this.i18n.t('restart.confirm'))) this.restartAct1(button === fullSetup);
+      });
+      this.restartMenu.append(button);
+    }
+    const localizeRestart = () => {
+      restartLabel.textContent = this.i18n.t('restart.menu');
+      restart.textContent = this.i18n.t('restart.replay');
+      fullSetup.textContent = this.i18n.t('restart.fullSetup');
+    };
+    localizeRestart();
+    this.i18n.events.on('languageChanged', localizeRestart);
+    options.hud.append(this.restartMenu);
+
     // React to phase changes and reset
     this.progress.events.on('phaseChanged', ({ to }) => {
       // Difficulty is fixed for the run once Act 1 begins; going back to setup frees it again.
@@ -816,6 +839,16 @@ export class Game {
     this.input.releaseAll();
   }
 
+  /** Replay with saved preferences, or explicitly restore setup defaults. */
+  restartAct1(fullSetup = false): void {
+    if (this.disposed || !this.progress.is('act1_vote')) return;
+    if (fullSetup) {
+      this.settings.reset();
+      this.difficulty.setLevel(this.settings.getDifficulty(), { force: true });
+    }
+    this.progress.reset();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -823,6 +856,7 @@ export class Game {
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.restartMenu.remove();
     this.tutorialDebugPanel?.dispose();
     this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
@@ -951,24 +985,28 @@ export class Game {
   private resetWorldState(): void {
     this.playerController.resetToSpawn();
     this.cameraRig.stopFollow();
-    this.cameraRig.setPrivacyFraming(null);
     this.world.player.setHasBallot(false);
     this.world.pollingUnit.clearDepositedPaper();
     this.ballotSelection.reset();
     this.checkpoint.clear();
+    this.restartMenu.open = false;
+    this.i18n.setLanguage(this.settings.getLanguage());
+    this.world.player.setAppearance(this.settings.getAppearance());
+    this.atmosphereAudio.reset();
+    this.soundEffects.dispose();
     // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
     this.scenarios.reset();
     this.queueDisruptionCount = 0;
     this.civic.reset();
-    this.queue.reset();
-    this.population.reset();
+    this.population.reset(); // Also resets the queue before reseeding civilians.
     this.chatter.reset();
     this.assistance.reset();
+    this.assistancePanel.update();
     this.accreditation.reset();
     this.officials.reset();
     this.interactions.reset();
     this.interactionPrompt.clearMessage();
-    this.input.releaseAll();
+    this.input.reset();
   }
 
   private render(_frame: FrameInfo): void {

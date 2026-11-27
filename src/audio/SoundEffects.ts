@@ -21,7 +21,7 @@ export class SoundEffects {
       }
 
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+        void this.ctx.resume().catch(() => {});
       }
 
       const now = this.ctx.currentTime;
@@ -50,7 +50,7 @@ export class SoundEffects {
   dispose(): void {
     if (this.ctx && this.ctx.state !== 'closed') {
       void this.ctx.close().catch(() => {});
-      this.ctx = null;
     }
+    this.ctx = null;
   }
 }

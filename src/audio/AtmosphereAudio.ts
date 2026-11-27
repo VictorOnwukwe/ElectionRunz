@@ -80,7 +80,9 @@ export class AtmosphereAudio {
       }
 
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().then(() => {
+        const ctx = this.ctx;
+        void ctx.resume().then(() => {
+          if (this.ctx !== ctx) return;
           this.isUnlocked = true;
           this.updateMasterGain();
         }).catch(() => {});
@@ -321,6 +323,14 @@ export class AtmosphereAudio {
     this.masterGain.gain.setValueAtTime(targetGain, this.ctx.currentTime);
   }
 
+  reset(): void {
+    this.dispose();
+    this.footstepTimer = 0;
+    this.nextFootstepDelay = 6;
+    this.officialActivityTimer = 0;
+    this.nextOfficialActivityDelay = 14;
+  }
+
   dispose(): void {
     for (const source of this.activeSources) {
       try {
@@ -335,6 +345,8 @@ export class AtmosphereAudio {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
     }
+    this.ctx = null;
+    this.masterGain = this.murmurGain = this.trafficGain = this.generatorGain = null;
     this.isUnlocked = false;
   }
 }

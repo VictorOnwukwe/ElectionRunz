@@ -59,7 +59,10 @@ export class CivicIndicator {
 
     this.unsubscribe.push(
       this.civic.events.on('changed', ({ value: val, delta: d }) => this.onChanged(val, d)),
-      this.civic.events.on('reset', () => this.render()),
+      this.civic.events.on('reset', () => {
+        this.clearDelta();
+        this.render();
+      }),
       this.i18n.events.on('languageChanged', () => this.render()),
     );
 
@@ -94,8 +97,14 @@ export class CivicIndicator {
     this.valueEl.textContent = `${Math.round(value)}`;
   }
 
+  private clearDelta(): void {
+    if (this.deltaTimer !== null) clearTimeout(this.deltaTimer);
+    this.deltaTimer = null;
+    this.deltaEl.style.display = 'none';
+  }
+
   dispose(): void {
-    if (this.deltaTimer) clearTimeout(this.deltaTimer);
+    this.clearDelta();
     for (const off of this.unsubscribe) off();
     this.unsubscribe.length = 0;
     this.rootEl.remove();

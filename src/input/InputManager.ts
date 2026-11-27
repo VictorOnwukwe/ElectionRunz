@@ -7,6 +7,7 @@ import { INPUT_ACTIONS, type InputAction } from './actions';
 export interface InputSource {
   attach(sink: InputSink): void;
   detach(): void;
+  reset?(): void;
 }
 
 /** What sources write into. Sources never see gameplay code. */
@@ -121,6 +122,12 @@ export class InputManager implements InputSink {
     }
     this.lookX = 0;
     this.lookY = 0;
+  }
+
+  reset(): void {
+    for (const source of this.sources) source.reset?.();
+    this.releaseAll();
+    this.endFrame();
   }
 
   /** Clears edge-triggered state. Call once per frame after all updates. */

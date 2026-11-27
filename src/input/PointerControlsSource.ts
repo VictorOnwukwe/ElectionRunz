@@ -7,6 +7,7 @@ export interface PointerTargetLike {
   removeEventListener(type: string, listener: (e: PointerEvent) => void): void;
   getBoundingClientRect(): { left: number; top: number; width: number; height: number };
   setPointerCapture?(pointerId: number): void;
+  hasPointerCapture?(pointerId: number): boolean;
   releasePointerCapture?(pointerId: number): void;
 }
 
@@ -102,6 +103,10 @@ export class PointerControlsSource implements InputSource {
     this.sink = null;
   }
 
+  reset(): void {
+    this.endAll();
+  }
+
   private get blurTarget(): BlurTargetLike {
     return this.options.blurTarget ?? window;
   }
@@ -190,7 +195,9 @@ export class PointerControlsSource implements InputSource {
     const p = this.pointers.get(pointerId);
     if (!p) return;
     this.pointers.delete(pointerId);
-    this.options.target.releasePointerCapture?.(pointerId);
+    if (this.options.target.hasPointerCapture?.(pointerId) !== false) {
+      this.options.target.releasePointerCapture?.(pointerId);
+    }
     if (p.role === 'stick') {
       this.stickId = null;
       for (const a of MOVE_ACTIONS) this.set(a, false);

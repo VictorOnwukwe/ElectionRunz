@@ -39,10 +39,14 @@ if (import.meta.env.DEV && game) {
   (window as unknown as { game: Game }).game = game;
 }
 
-// Vite HMR: tear the old instance down so listeners and GL contexts don't pile up.
-if (import.meta.hot) {
-  import.meta.hot.dispose(() => game?.dispose());
-}
-
 // iOS Safari ignores user-scalable=no; stop pinch-zoom gestures from scaling the page under the game.
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+const preventGestureZoom = (event: Event) => event.preventDefault();
+document.addEventListener('gesturestart', preventGestureZoom);
+
+// Vite HMR: tear down listeners and GL resources before booting again.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    document.removeEventListener('gesturestart', preventGestureZoom);
+    game?.dispose();
+  });
+}

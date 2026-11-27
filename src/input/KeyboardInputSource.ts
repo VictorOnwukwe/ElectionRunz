@@ -48,6 +48,8 @@ export class KeyboardInputSource implements InputSource {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (isTypingTarget(e.target)) return;
+    if (e.code === 'Enter' && e.target instanceof HTMLElement &&
+        e.target.closest('button, summary, a[href]')) return;
     const action = this.bindings[e.code];
     if (!action) return;
     e.preventDefault(); // stop arrow keys / space from scrolling

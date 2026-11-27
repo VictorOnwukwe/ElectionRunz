@@ -82,7 +82,11 @@ export class QueueDebugView {
     });
 
     // 2. Update civilian floating lifecycle labels
-    this.queue.civilians.forEach((c, i) => {
+    const civilians = this.queue.civilians;
+    for (let i = civilians.length; i < this.civilianLabels.length; i++) {
+      this.civilianLabels[i]!.sprite.visible = false;
+    }
+    civilians.forEach((c, i) => {
       const label = this.civilianLabels[i];
       if (!label) return;
       label.sprite.visible = c.state !== 'departed';

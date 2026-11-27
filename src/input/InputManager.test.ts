@@ -63,3 +63,25 @@ describe('InputManager.tap', () => {
     expect(input.isDown('moveForward')).toBe(false);
   });
 });
+
+it('reset clears queued actions and resets attached input sources without reattaching them', () => {
+  const input = new InputManager();
+  let attachments = 0;
+  let resets = 0;
+  input.addSource({
+    attach: () => { attachments++; },
+    detach: () => {},
+    reset: () => { resets++; },
+  });
+  input.tap('interact');
+  input.setActionDown('moveForward', 'pointer', true);
+  input.addLook(0.2, 0.1);
+  input.reset();
+  expect(input.wasPressed('interact')).toBe(false);
+  expect(input.wasReleased('moveForward')).toBe(false);
+  expect(input.isDown('moveForward')).toBe(false);
+  const look = { x: 1, y: 1 };
+  input.consumeLook(look);
+  expect(look).toEqual({ x: 0, y: 0 });
+  expect({ attachments, resets }).toEqual({ attachments: 1, resets: 1 });
+});

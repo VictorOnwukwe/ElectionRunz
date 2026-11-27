@@ -630,3 +630,30 @@ html, body { touch-action: manipulation; }
   box-shadow: 0 0 0 2px rgba(126, 231, 135, 0.9), 0 0 14px rgba(126, 231, 135, 0.45);
   font-weight: 700;
 }
+
+.act-restart {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 101;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: #fff;
+  background: #202830;
+}
+
+.act-restart summary {
+  min-height: 44px;
+  padding-block: 11px;
+  cursor: pointer;
+}
+
+.act-restart button {
+  display: block;
+  min-height: 44px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  cursor: pointer;
+}
