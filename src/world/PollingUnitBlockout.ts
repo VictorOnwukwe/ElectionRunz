@@ -295,12 +295,14 @@ export class PollingUnitBlockout {
     // Veranda Pillars spaced every 5m along Z = -11
     const pillarGeo = new THREE.BoxGeometry(0.3, 3.8, 0.3);
     this.disposables.push(pillarGeo);
-    for (let x = -13; x <= 13; x += 5.2) {
-      const pillar = new THREE.Mesh(pillarGeo, trimMat);
-      pillar.position.set(x, 1.9, -11.1);
-      pillar.castShadow = true;
-      this.root.add(pillar);
+    const matrix = new THREE.Matrix4();
+    const pillars = new THREE.InstancedMesh(pillarGeo, trimMat, 6);
+    for (let i = 0; i < pillars.count; i++) {
+      pillars.setMatrixAt(i, matrix.makeTranslation(-13 + i * 5.2, 1.9, -11.1));
     }
+    pillars.castShadow = true;
+    this.root.add(pillars);
+    this.disposables.push(pillars);
 
     // Classroom Doors & Windows (Blockout visually indicating school frontage)
     const doorGeo = new THREE.BoxGeometry(1.2, 2.4, 0.1);
@@ -311,17 +313,16 @@ export class PollingUnitBlockout {
     const windowMat = new THREE.MeshStandardMaterial({ color: 0x243342, roughness: 0.5 });
     this.disposables.push(windowGeo, windowMat);
 
-    for (const x of [-9, -3, 3, 9]) {
-      const door = new THREE.Mesh(doorGeo, doorMat);
-      door.position.set(x, 1.2, -12.9);
-      this.root.add(door);
-
-      const winLeft = new THREE.Mesh(windowGeo, windowMat);
-      winLeft.position.set(x - 1.6, 2.0, -12.9);
-      const winRight = new THREE.Mesh(windowGeo, windowMat);
-      winRight.position.set(x + 1.6, 2.0, -12.9);
-      this.root.add(winLeft, winRight);
-    }
+    const classroomCenters = [-9, -3, 3, 9];
+    const doors = new THREE.InstancedMesh(doorGeo, doorMat, classroomCenters.length);
+    const windows = new THREE.InstancedMesh(windowGeo, windowMat, classroomCenters.length * 2);
+    classroomCenters.forEach((x, i) => {
+      doors.setMatrixAt(i, matrix.makeTranslation(x, 1.2, -12.9));
+      windows.setMatrixAt(2 * i, matrix.makeTranslation(x - 1.6, 2, -12.9));
+      windows.setMatrixAt(2 * i + 1, matrix.makeTranslation(x + 1.6, 2, -12.9));
+    });
+    this.root.add(doors, windows);
+    this.disposables.push(doors, windows);
 
     // Polling Unit Signboard above central veranda
     const signGeo = new THREE.BoxGeometry(6.5, 0.9, 0.12);

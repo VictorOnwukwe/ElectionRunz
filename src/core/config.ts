@@ -18,7 +18,8 @@ export const config = {
   debug: {
     enabled: flag('debug', isDev),
     showFps: flag('fps', isDev),
-    showMarkers: flag('markers', isDev),
+    showMarkers: flag('markers', false),
+    showQueue: flag('queue', false),
     /** Pedestrian debugging: collider boxes + body radii, and walking routes. Toggle live with F6 / F7. */
     showColliders: flag('colliders', false),
     showRoutes: flag('routes', false),
@@ -30,6 +31,7 @@ export const config = {
     antialias: true,
     /** Caps devicePixelRatio. High-DPI phones are the main fill-rate risk. */
     maxPixelRatio: 2,
+    smallScreenPixelRatio: 1.5,
     shadows: true,
     /** One modest shadow map; mobile performance matters from day one. */
     shadowMapSize: 1024,

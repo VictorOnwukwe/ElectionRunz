@@ -190,6 +190,8 @@ URL flags override the defaults in either mode:
 
 - `?debug=1` or `?debug=0`: enable or disable debug features
 - `?fps=1` or `?fps=0`: show or hide the FPS overlay
+- `?markers=1`: draw world markers. Off by default.
+- `?queue=1`: draw queue and civilian labels in dev with debug enabled. Off by default.
 - `?strict=1` or `?strict=0`: make invalid act/phase transitions throw (default in dev) or be ignored with a console warning (default in production)
 
 In dev, the console can drive the act/phase state: `game.progress.advancePhase()`, `game.progress.transitionToPhase('queue')`, `game.progress.reset()`. The overlay shows the current `act / phase`.

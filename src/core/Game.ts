@@ -276,7 +276,7 @@ export class Game {
     this.completion = new Act1Completion(this.officials, this.progress, this.config.completion);
     this.officialView = new OfficialView(this.officials);
     this.world.scene.add(this.officialView.root);
-    this.queueDebugView = import.meta.env.DEV && this.config.debug.enabled ? new QueueDebugView(this.queue) : null;
+    this.queueDebugView = import.meta.env.DEV && this.config.debug.enabled && this.config.debug.showQueue ? new QueueDebugView(this.queue) : null;
     if (this.queueDebugView) this.world.scene.add(this.queueDebugView.root);
     this.pedestrianDebugView = import.meta.env.DEV && this.config.debug.enabled
       ? new PedestrianDebugView(this.queue, this.world.collision, {

@@ -111,12 +111,12 @@ export class PointerControlsSource implements InputSource {
 
     let role: Role;
     let sensitivity: number;
-    if (e.pointerType === 'mouse') {
+    const rect = e.pointerType === 'mouse' ? null : this.options.target.getBoundingClientRect();
+    if (!rect) {
       if (e.button !== 0) return;
       role = 'look';
       sensitivity = this.options.mouseLookSensitivity;
     } else {
-      const rect = this.options.target.getBoundingClientRect();
       const inStickZone = e.clientX - rect.left < rect.width * this.options.stickZoneFraction;
       role = inStickZone ? 'stick' : 'look';
       sensitivity = this.options.touchLookSensitivity;
@@ -134,9 +134,8 @@ export class PointerControlsSource implements InputSource {
       lastY: e.clientY,
       sensitivity,
     });
-    if (role === 'stick') {
+    if (role === 'stick' && rect) {
       this.stickId = e.pointerId;
-      const rect = this.options.target.getBoundingClientRect();
       this.options.visual?.show(e.clientX - rect.left, e.clientY - rect.top);
     } else {
       this.lookId = e.pointerId;

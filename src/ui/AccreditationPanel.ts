@@ -140,14 +140,24 @@ export class AccreditationPanel {
     this.renderProgress();
   }
 
+  private lastProgressValue = '';
+  private lastProgressStep = '';
+
   private renderProgress(): void {
     const { accreditation } = this.options;
     const progress = accreditation.status === 'failed' ? 0 : accreditation.progress;
     const pct = Math.round(progress * 100);
-    this.fillEl!.style.width = `${pct}%`;
-    this.barEl!.setAttribute('aria-valuenow', String(pct));
+    const value = String(pct);
+    if (this.lastProgressValue !== value) {
+      this.lastProgressValue = value;
+      this.fillEl!.style.width = `${pct}%`;
+      this.barEl!.setAttribute('aria-valuenow', value);
+    }
     // A step is done once its third of the run has passed; the one in progress is "active".
     const done = accreditation.status === 'success' ? STEP_KEYS.length : Math.floor(progress * STEP_KEYS.length);
+    const step = `${accreditation.status}:${done}`;
+    if (step === this.lastProgressStep) return;
+    this.lastProgressStep = step;
     this.stepEls.forEach((el, i) => {
       el.setAttribute('data-state', i < done ? 'done' : i === done && accreditation.status === 'in_progress' ? 'active' : 'todo');
     });

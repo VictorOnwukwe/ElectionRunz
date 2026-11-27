@@ -16,7 +16,7 @@ export class DevScene {
   readonly pollingUnit: PollingUnitBlockout;
   readonly collision: CollisionWorld;
   readonly markers: readonly GameplayMarker[] = PU01_MARKERS;
-  readonly markerVisualizer: MarkerVisualizer;
+  readonly markerVisualizer: MarkerVisualizer | null;
 
   private readonly disposables: { dispose(): void }[] = [];
 
@@ -33,9 +33,8 @@ export class DevScene {
     this.collision = new CollisionWorld(this.pollingUnit.colliders);
 
     // 3. Gameplay Marker Visualizer (Development mode)
-    this.markerVisualizer = new MarkerVisualizer(PU01_MARKERS);
-    this.markerVisualizer.visible = !!settings.debug.showMarkers;
-    scene.add(this.markerVisualizer.root);
+    this.markerVisualizer = settings.debug.showMarkers ? new MarkerVisualizer(PU01_MARKERS) : null;
+    if (this.markerVisualizer) scene.add(this.markerVisualizer.root);
 
     // 4. Player character placed at player spawn marker
     this.player = new PlayerCharacter();
@@ -69,7 +68,7 @@ export class DevScene {
   dispose(): void {
     this.player.dispose();
     this.pollingUnit.dispose();
-    this.markerVisualizer.dispose();
+    this.markerVisualizer?.dispose();
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
     this.scene.clear();
