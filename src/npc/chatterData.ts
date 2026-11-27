@@ -1,6 +1,6 @@
 import type { LanguageId } from '../core/i18n/types';
 
-export type ChatterCategory = 'waiting' | 'heat' | 'queue_movement' | 'first_timer' | 'small_talk';
+export type ChatterCategory = 'waiting' | 'heat' | 'queue_movement' | 'first_timer' | 'small_talk' | 'observation';
 
 export interface ChatterItem {
   readonly id: string;

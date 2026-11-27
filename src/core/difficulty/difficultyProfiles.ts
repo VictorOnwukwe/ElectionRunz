@@ -78,7 +78,21 @@ export interface DifficultyProfile {
   /** Scales how far a setback moves readiness (> 1 = degrades faster). Never moves it by itself. */
   readonly readinessDegradationMultiplier: number;
 
-  // ---- 9. Later Acts (read by nothing yet) ----------------------------------------------
+  // ---- 9. Observation cues (Act 2) -------------------------------------------------------
+  // How loudly the polling unit points out trouble. The trouble itself is the same at every level;
+  // people nearby always speak up about it. Harder levels simply add fewer overlays on top.
+  /** Metres within which the player can notice a situation. */
+  readonly observationNoticeRadius: number;
+  /** Seconds the player must keep a situation in view to notice it. */
+  readonly observationDwellSeconds: number;
+  /** How wide the player's view is, either side of straight ahead. */
+  readonly observationConeDegrees: number;
+  /** 'strong': a marker whenever near. 'brief': a short marker once noticed. 'none': clues from people and surroundings only. */
+  readonly observationMarker: 'strong' | 'brief' | 'none';
+  /** Whether noticing something also shows a short "you notice..." line. */
+  readonly observationContextLine: boolean;
+
+  // ---- 10. Later Acts (read by nothing yet) ---------------------------------------------
   /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
   readonly threatDetectionAssistance: number;
   /** Scales how severe poor polling-unit readiness will be in later crises. */
@@ -109,6 +123,11 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalBurstMultiplier: 0.6,
     readinessRecoveryMultiplier: 1.25,
     readinessDegradationMultiplier: 0.75,
+    observationNoticeRadius: 14,
+    observationDwellSeconds: 0.4,
+    observationConeDegrees: 70,
+    observationMarker: 'strong',
+    observationContextLine: true,
     threatDetectionAssistance: 1,
     futureReadinessPressure: 0.75,
   },
@@ -136,6 +155,11 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalBurstMultiplier: 1,
     readinessRecoveryMultiplier: 1,
     readinessDegradationMultiplier: 1,
+    observationNoticeRadius: 10,
+    observationDwellSeconds: 1,
+    observationConeDegrees: 55,
+    observationMarker: 'brief',
+    observationContextLine: true,
     threatDetectionAssistance: 0.6,
     futureReadinessPressure: 1,
   },
@@ -162,6 +186,11 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     arrivalBurstMultiplier: 1.5,
     readinessRecoveryMultiplier: 0.85,
     readinessDegradationMultiplier: 1.25,
+    observationNoticeRadius: 7,
+    observationDwellSeconds: 1.8,
+    observationConeDegrees: 40,
+    observationMarker: 'none',
+    observationContextLine: false,
     threatDetectionAssistance: 0.3,
     futureReadinessPressure: 1.3,
   },

@@ -65,6 +65,11 @@ export class InteractionPrompt {
     button.style.display = 'block';
   }
 
+  /** Whether a message is on screen right now (so callers can avoid talking over it). */
+  get isShowingMessage(): boolean {
+    return this.messageTimer !== null;
+  }
+
   /** Shows a short message, replacing any current one. */
   showMessage(text: string, durationMs = 7000): void {
     if (!this.messageEl) return;

@@ -162,6 +162,27 @@ export const config = {
    * the player gives or civic discipline. Rewards are deliberately small and capped so nothing can be farmed.
    */
   /**
+   * Observation (Act 2): what counts as a situation worth noticing, and how often cues may appear.
+   * How loud the cues are comes from the difficulty profile; the trouble itself never changes with it.
+   */
+  observation: {
+    scanIntervalSeconds: 0.25,
+    startDelaySeconds: 2,
+    endGraceSeconds: 4,
+    /** A line of this many is "pressure". Lines are rarely longer than 3, so this is uncommon on purpose. */
+    queuePressureLength: 3,
+    crowdSize: 4,
+    crowdRadius: 2.5,
+    blockedSeconds: 3,
+    clueRadius: 9,
+    clueGapSeconds: 6,
+    minLineGapSeconds: 10,
+    strongMarkerRange: 18,
+    briefMarkerSeconds: 8,
+    maxMarkers: 3,
+  },
+
+  /**
    * Polling Unit Readiness (Act 2): the unit's organisation and resilience, separate from Civic Trust.
    * Every dimension starts at the same neutral value at every difficulty; difficulty only scales how
    * far each later change moves it (see the readiness* fields of the difficulty profiles).

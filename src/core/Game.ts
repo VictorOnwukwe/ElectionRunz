@@ -14,8 +14,12 @@ import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
 import { ChatterSystem } from '../npc/ChatterSystem';
-import { DELAY_CHATTER } from '../npc/chatterData';
+import { DELAY_CHATTER, type ChatterItem } from '../npc/chatterData';
+import type { ObservationWorld, ObservedHelpRequest } from '../election/observation/observationTypes';
 import { AssistanceView } from '../npc/AssistanceView';
+import { ObservationSystem } from '../election/observation/ObservationSystem';
+import { ObservationView } from '../election/observation/ObservationView';
+import { OBSERVATION_DEFINITIONS } from '../election/observation/observationDefinitions';
 import { AssistancePanel } from '../ui/AssistancePanel';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
 import { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
@@ -114,6 +118,7 @@ export class Game {
    * changed only through `improve` / `degrade` by the systems that own the cause.
    */
   readonly readiness: PollingUnitReadiness;
+  readonly observation: ObservationSystem;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
   readonly scenarios: ProceduralScenarioDirector;
   readonly officials: OfficialService;
@@ -138,6 +143,7 @@ export class Game {
   private readonly queueView: QueueView;
   private readonly chatterBubble: ChatterBubbleView;
   private readonly assistanceView: AssistanceView;
+  private readonly observationView: ObservationView;
   private readonly assistancePanel: AssistancePanel;
   private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
   private readonly readinessDebugPanel: ReadinessDebugPanel | null;
@@ -277,6 +283,36 @@ export class Game {
     this.assistance.events.on('helped', ({ id, civicDelta }) => {
       this.civic.reward(civicDelta, id);
     });
+    this.observation = new ObservationSystem({
+      definitions: OBSERVATION_DEFINITIONS,
+      tuning: this.config.observation,
+      world: () => this.observationWorld(),
+      cues: () => {
+        const p = profile();
+        return {
+          noticeRadius: p.observationNoticeRadius,
+          dwellSeconds: p.observationDwellSeconds,
+          coneHalfAngleDegrees: p.observationConeDegrees,
+          marker: p.observationMarker,
+          contextLine: p.observationContextLine,
+        };
+      },
+      // Only after voting, with control, and with nothing covering the screen.
+      canObserve: () =>
+        !this.progress.is('act1_vote') &&
+        this.controlsActive() &&
+        !this.accreditation.isControlLocked &&
+        !this.ballotSelection.isControlLocked &&
+        !this.tutorialPromptVisible() &&
+        !this.assistance.isActive,
+      deliverClue: (situation, item) => this.deliverObservationClue(situation.civilianId, situation.x, situation.z, item),
+    });
+    // A short "you notice..." line, only if nothing else is already on the single message line.
+    this.observation.events.on('noticed', ({ line }) => {
+      if (line && !this.interactionPrompt.isShowingMessage) this.interactionPrompt.showMessage(this.i18n.t(line));
+    });
+    this.observationView = new ObservationView();
+    this.world.scene.add(this.observationView.root);
     this.assistanceView = new AssistanceView(this.assistance);
     this.assistanceView.setMarkerGuidance(profile);
     this.world.scene.add(this.assistanceView.root);
@@ -903,6 +939,8 @@ export class Game {
     this.soundEffects.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
+    this.observationView.dispose();
+    this.observation.dispose();
     this.scenarioDebugPanel?.dispose();
     this.readinessDebugPanel?.dispose();
     this.readiness.dispose();
@@ -969,6 +1007,8 @@ export class Game {
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
     this.scenarios.update(dt);
+    this.observation.update(dt, { x: pos.x, z: pos.z, yaw: this.cameraRig.yaw });
+    this.observationView.update(dt, this.observation.markers());
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
     if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
     this.assistance.update(dt, pos.x, pos.z);
@@ -1056,6 +1096,7 @@ export class Game {
     this.soundEffects.dispose();
     // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
     this.scenarios.reset();
+    this.observation.reset();
     this.queueDisruptionCount = 0;
     this.civic.reset();
     this.readiness.reset();
@@ -1102,6 +1143,52 @@ export class Game {
     }
   };
 
+  /** Observation's plain-data view of the polling unit. */
+  private observationWorld(): ObservationWorld {
+    const tail = this.queue.length > 0 ? this.queue.slotPose(this.queue.length - 1) : this.queue.slotPose(0);
+    const needing: ObservedHelpRequest[] = [];
+    for (const r of ASSISTANCE_REQUESTS) {
+      if (this.assistance.canOpen(r.id)) needing.push({ id: r.id, x: r.x, z: r.z, civilianId: null });
+    }
+    const active = this.scenarios.snapshot().active;
+    for (const m of this.scenarios.markerTargets()) {
+      needing.push({ id: m.id, x: m.x, z: m.z, civilianId: null }); // the voter stands at the marker, so the nearest voter speaks
+    }
+    const gate = getMarker('security_gate_officer')?.position ?? { x: 0, z: 14 };
+    const desk = getMarker('accreditation_point')?.position ?? { x: 4, z: -2 };
+    const start = getMarker('queue_start')?.position ?? this.queue.slotPose(0);
+    return {
+      queue: {
+        length: this.queue.length,
+        capacity: this.queue.capacity,
+        closed: this.queue.isClosed,
+        held: this.queue.isProgressHeld,
+        tail: { x: tail.x, z: tail.z },
+      },
+      people: this.population.civilians.map((c) => ({ id: c.id, x: c.x, z: c.z, state: c.state, blockedSeconds: c.blockedSeconds })),
+      needingHelp: needing,
+      deviceFault: this.queue.isProgressHeld || active.some((a) => a.scenario === 'bvas_malfunction'),
+      places: { gate: { x: gate.x, z: gate.z }, desk: { x: desk.x, z: desk.z }, queueStart: { x: start.x, z: start.z } },
+    };
+  }
+
+  /** Has the voter in question (or the nearest free one) say a clue aloud. */
+  private deliverObservationClue(civilianId: string | null, x: number, z: number, item: ChatterItem): boolean {
+    const civs = this.population.civilians;
+    let speaker = civilianId ? civs.find((c) => c.id === civilianId) : undefined;
+    if (!speaker) {
+      let best = 6;
+      for (const c of civs) {
+        const d = Math.hypot(c.x - x, c.z - z);
+        if (d < best) {
+          best = d;
+          speaker = c;
+        }
+      }
+    }
+    return speaker ? this.chatter.speak(item, speaker) : false;
+  }
+
   private debugInfo(): string {
     const r = this.renderer.three.info.render;
     const c = this.renderer.canvas;
@@ -1113,7 +1200,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
-      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
+      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option

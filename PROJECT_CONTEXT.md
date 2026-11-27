@@ -21,9 +21,9 @@ The current milestone is:
 
 Do not rerun them unless a regression specifically requires it.
 
-**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompts 31 (Act 2 phases) and 32 (Polling Unit Readiness foundation) are done; the next task is:
+**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompts 31 (Act 2 phases), 32 (Polling Unit Readiness foundation) and 33 (observation) are done; the next task is:
 
-> **Prompt 33 — Add Observation and Situational Awareness**
+> **Prompt 34 — Add Local Crowd Mood / Voter Confidence**
 
 Build on the handoff contract below.
 
@@ -41,6 +41,7 @@ Build on the handoff contract below.
 - **Save:** checkpoints carry `act`. Act 2 saves on entry and on every phase change, always as a voted save with no party id; reloading resumes the same Act 2 phase (spawning by the ballot box). A completed Act 1 is `{ act: 'act1_vote', phase: 'complete' }`.
 - **Reset:** `game.restart()` works from any act; every new system must clear itself on `progress` `reset`.
 - **Polling Unit Readiness (`game.readiness`, `src/election/readiness/`):** separate from Civic Trust; neither feeds the other. Five dimensions (`crowd_stability`, `access_awareness`, `observation_coverage`, `incident_resolution`, `information_quality`), each 0–100, starting at 60 at every difficulty, with a weighted overall `score` and a `band` (fragile < 30 ≤ strained < 50 ≤ steady < 75 ≤ strong). Weights, start values and bands live in `config.readiness`. The only way to change it is `improve(dimension, amount, reason, { once? })` / `degrade(...)`, called by the system that owns the cause; nothing decays or recovers on its own. Difficulty scales each change (`readinessRecoveryMultiplier` / `readinessDegradationMultiplier`) but never moves readiness by itself. Events: `changed`, `bandChanged`, `reset`, `restored`. Saved in Act 2 checkpoints (`readiness` field) on every change; reset with the run. Dev builds show a panel with +/- buttons. No consequences read it yet: infiltration risk, disruption severity, ballot-box-snatching risk and response effectiveness come later, from `snapshot()`.
+- **Observation (`game.observation`, `src/election/observation/`):** after voting (Act 2, controls free, no card or help dialogue open) the player can notice trouble by being near it, facing it, for a moment. `ObservationSystem` reads a plain-data `ObservationWorld` (built by `Game.observationWorld()`), runs reusable `ObservationDefinition`s (`detect` + notice line + spoken clues), and emits `noticed` once per situation. Definitions exist for `queue_pressure`, `distressed_voter`, `blocked_access` (closed line, gate jam), `unusual_crowd` and `unattended_problem` (device fault); `misinformation_talk` and `suspicious_loitering` are reserved, with no source yet: the systems that produce them call `observation.register(...)`. Cues by difficulty (profile section 9): people nearby always speak up (once per situation, spaced out); Easy adds a ring marker whenever near and a "you notice" line, Medium a brief marker and line once noticed, Hard neither (14/10/7 m reach, 0.4/1.0/1.8 s look time). No new HUD, no buttons, never pauses. Not saved, reset with the run. It does not change readiness or Civic Trust yet; the `noticed` event is the hook for `observation_coverage`.
 - **Readiness inputs (to wire in later prompts):** `scenarios.snapshot().active` (unresolved cases → incident_resolution), `population.getSnapshot()` (observers → observation_coverage; crowd → crowd_stability), the queue snapshot, and future rumour/suspicious-activity systems (information_quality, access_awareness). All readable without the UI.
 
 ### Known gaps for Act 2 to design (not blockers)

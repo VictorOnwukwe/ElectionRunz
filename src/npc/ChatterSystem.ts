@@ -128,6 +128,27 @@ export class ChatterSystem {
   }
 
   /**
+   * Has a specific person say a specific line (e.g. someone close to a problem the player may notice).
+   * Never interrupts another speaker: returns false if someone is already talking, the system is paused,
+   * or the person cannot speak right now.
+   */
+  speak(item: ChatterItem, speaker: Civilian): boolean {
+    if (this.paused || this.activeChatter) return false;
+    if (speaker.state === 'departed' || speaker.state === 'voting_privately' || speaker.state === 'casting_ballot') return false;
+    this.activeChatter = {
+      id: item.id,
+      speakerId: speaker.id,
+      speakerName: this.formatSpeakerLabel(speaker),
+      text: item.text[this.i18n.language] ?? item.text.en,
+      speakerX: speaker.x,
+      speakerZ: speaker.z,
+      timer: this.bubbleDuration,
+    };
+    this.events.emit('chatterSpoken', this.activeChatter);
+    return true;
+  }
+
+  /**
    * Triggers a chatter line from a suitable nearby eligible civilian.
    */
   triggerRandomChatter(
