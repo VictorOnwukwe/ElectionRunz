@@ -9,6 +9,14 @@ interface Figure {
   yaw: number;
 }
 
+export interface MarkerGuidance {
+  /** Metres within which markers show (null: always). */
+  readonly helpMarkerRange: number | null;
+  readonly helpMarkerScale: number;
+}
+
+const DEFAULT_MARKER_GUIDANCE: MarkerGuidance = { helpMarkerRange: null, helpMarkerScale: 1 };
+
 export interface DynamicMarker {
   readonly id: string;
   readonly x: number;
@@ -36,6 +44,19 @@ export class AssistanceView {
   private readonly dynamicMarkers: THREE.Mesh[] = [];
   private markerGeo!: THREE.OctahedronGeometry;
   private elapsed = 0;
+
+  /** How visible "someone needs help" markers are (from the difficulty profile; read every frame). */
+  private markerGuidance: () => MarkerGuidance = () => DEFAULT_MARKER_GUIDANCE;
+
+  setMarkerGuidance(get: () => MarkerGuidance): void {
+    this.markerGuidance = get;
+  }
+
+  /** Whether the marker should show at this distance from the player. The person stays visible regardless. */
+  private markerInRange(x: number, z: number, px: number, pz: number): boolean {
+    const range = this.markerGuidance().helpMarkerRange;
+    return range === null || Math.hypot(x - px, z - pz) <= range;
+  }
 
   constructor(private readonly assistance: VoterAssistance) {
     this.root.name = 'AssistanceView';
@@ -89,8 +110,9 @@ export class AssistanceView {
   }
 
   /** Floating markers over scenario voters (they are drawn as ordinary voters; only the marker lives here). */
-  private updateDynamic(targets: readonly DynamicMarker[]): void {
+  private updateDynamic(targets: readonly DynamicMarker[], px: number, pz: number): void {
     const activeId = this.assistance.activeRequestId;
+    const k = this.markerGuidance().helpMarkerScale;
     while (this.dynamicMarkers.length < targets.length) {
       const m = new THREE.Mesh(this.markerGeo, this.idleMarkerMat);
       m.scale.set(1, 1.5, 1);
@@ -99,8 +121,9 @@ export class AssistanceView {
     }
     this.dynamicMarkers.forEach((m, i) => {
       const t = targets[i];
-      m.visible = !!t;
+      m.visible = !!t && (activeId === t.id || this.markerInRange(t.x, t.z, px, pz));
       if (!t) return;
+      m.scale.set(k, 1.5 * k, k);
       m.material = activeId === t.id ? this.activeMarkerMat : this.idleMarkerMat;
       m.position.set(t.x, 2.35 + Math.sin(this.elapsed * 2.4 + i) * 0.06, t.z);
       m.rotation.y = this.elapsed * 1.6;
@@ -109,11 +132,13 @@ export class AssistanceView {
 
   update(dt: number, playerX: number, playerZ: number, dynamic: readonly DynamicMarker[] = []): void {
     this.elapsed += dt;
-    this.updateDynamic(dynamic);
+    this.updateDynamic(dynamic, playerX, playerZ);
+    const k = this.markerGuidance().helpMarkerScale;
     const activeId = this.assistance.activeRequestId;
     for (const f of this.figures) {
       const status = this.assistance.statusOf(f.def.id);
-      f.marker.visible = status !== 'helped';
+      f.marker.visible = status !== 'helped' && (status === 'active' || this.markerInRange(f.def.x, f.def.z, playerX, playerZ));
+      f.marker.scale.set(k, 1.5 * k, k);
       f.marker.material = status === 'active' ? this.activeMarkerMat : this.idleMarkerMat;
       f.marker.position.y = 2.15 + Math.sin(this.elapsed * 2.4 + f.def.x) * 0.06;
       f.marker.rotation.y = this.elapsed * 1.6;

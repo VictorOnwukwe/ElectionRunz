@@ -12,6 +12,7 @@ describe('SettingsStore persistence and safety', () => {
     expect(settings.getSettings()).toEqual({
       language: 'en',
       appearance: DEFAULT_APPEARANCE,
+      difficulty: 'medium',
     });
   });
 

@@ -32,8 +32,39 @@ export interface ScenarioEvents {
   notice: { readonly key: TranslationKey; readonly x: number | null; readonly z: number | null };
   /** Voters in a delay grumble a little. */
   mood: { readonly kind: 'frustration' };
+  /** An ignored case brought the next one forward (difficulty-dependent knock-on). */
+  secondaryIssue: { readonly afterScenarioId: ScenarioId };
   cutoffChanged: { readonly closed: boolean };
 }
+
+/**
+ * Pressure from the difficulty profile, read live. The director never sees the level name; it only scales
+ * rates, gaps, overlap and timing. Per-case limits and the cases' outcomes are unaffected.
+ */
+export interface ScenarioPressure {
+  readonly incidentRateMultiplier: number;
+  readonly incidentCooldownMultiplier: number;
+  readonly maxConcurrentIncidents: number;
+  readonly overlapChance: number;
+  readonly overlapMinGapSeconds: number;
+  readonly interactionTimeAllowance: number;
+  readonly frustrationIntervalSeconds: number;
+  readonly secondaryIssueChance: number;
+  readonly npcCooperation: number;
+}
+
+/** Act 1's original behaviour: one case at a time, baseline rates. Used when no difficulty is supplied. */
+export const NEUTRAL_SCENARIO_PRESSURE: ScenarioPressure = {
+  incidentRateMultiplier: 1,
+  incidentCooldownMultiplier: 1,
+  maxConcurrentIncidents: 1,
+  overlapChance: 0,
+  overlapMinGapSeconds: 20,
+  interactionTimeAllowance: 1,
+  frustrationIntervalSeconds: 5,
+  secondaryIssueChance: 0,
+  npcCooperation: 1,
+};
 
 export interface ProceduralScenarioDirectorOptions {
   readonly queue: QueueSystem;
@@ -44,6 +75,7 @@ export interface ProceduralScenarioDirectorOptions {
   readonly random?: () => number;
   /** True while the player is free to notice a case: past the tutorial, no card covering the screen. */
   readonly canStart: () => boolean;
+  readonly pressure?: () => ScenarioPressure;
 }
 
 export type TriggerResult =
@@ -59,6 +91,12 @@ export interface ScenarioSnapshot {
 }
 
 const REQUEST_RADIUS = 2.2;
+/** After an ignored case knocks on, the next roll can come this soon. */
+const SECONDARY_ISSUE_GAP_SECONDS = 6;
+
+function clamp01(v: number): number {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
 const NPC_CASES = new Set<ScenarioId>([
   'wrong_polling_unit',
   'queue_signage_confusion',
@@ -87,6 +125,8 @@ export class ProceduralScenarioDirector {
   private readonly ctx: ScenarioContext;
   private readonly random: () => number;
   private readonly canStart: () => boolean;
+  private readonly pressure: () => ScenarioPressure;
+  private sinceLastStart = Number.POSITIVE_INFINITY;
 
   private readonly instances: ScenarioInstance[] = [];
   private armed: { def: ScenarioDefinition; left: number } | null = null;
@@ -107,6 +147,7 @@ export class ProceduralScenarioDirector {
     this.tuning = options.tuning;
     this.random = options.random ?? Math.random;
     this.canStart = options.canStart;
+    this.pressure = options.pressure ?? (() => NEUTRAL_SCENARIO_PRESSURE);
     this.quietLeft = this.tuning.openingQuietSeconds;
     this.rollLeft = this.nextRollInterval();
     this.ctx = {
@@ -115,6 +156,7 @@ export class ProceduralScenarioDirector {
       stations: options.stations ?? getPollingStationPoses(),
       tuning: this.tuning,
       random: this.random,
+      responseDelay: () => 1 + (1 - clamp01(this.pressure().npcCooperation)) * 1.5,
       notice: (key, at) => this.events.emit('notice', { key, x: at?.x ?? null, z: at?.z ?? null }),
       isGone: (civ) => civ.state === 'departed' || !this.population.civilians.includes(civ),
     };
@@ -188,11 +230,15 @@ export class ProceduralScenarioDirector {
       }
     }
 
-    if (this.tuning.enabled && free && this.quietLeft <= 0 && this.isIdle && this.globalCooldown <= 0) {
+    if (this.tuning.enabled && free && this.quietLeft <= 0 && this.armed === null && this.roomForAnother()) {
       this.rollLeft -= dt;
       if (this.rollLeft <= 0) {
         this.rollLeft = this.nextRollInterval();
-        if (this.random() < this.tuning.triggerProbability) this.roll();
+        const p = this.pressure();
+        const chance = Math.min(1, this.tuning.triggerProbability * Math.max(0, p.incidentRateMultiplier));
+        // While one case is running, whether a second may join it is decided by the overlap chance alone.
+        const go = this.instances.length === 0 ? this.random() < chance : this.random() < p.overlapChance;
+        if (go) this.roll();
       }
     }
   }
@@ -214,7 +260,8 @@ export class ProceduralScenarioDirector {
       return { ok: true, started: true };
     }
 
-    if (this.instances.length > 0) return { ok: false, reason: 'busy' };
+    if (this.instances.some((i) => i.def.id === def.id)) return { ok: false, reason: 'already_active' };
+    if (this.instances.length >= this.maxConcurrent()) return { ok: false, reason: 'busy' };
     this.armed = null;
 
     if (!NPC_CASES.has(def.id)) {
@@ -273,6 +320,7 @@ export class ProceduralScenarioDirector {
     }
     this.queue.setProgressHeld(false);
     this.globalCooldown = 0;
+    this.sinceLastStart = Number.POSITIVE_INFINITY;
     this.categoryCooldown.clear();
     this.caseCooldown.clear();
     this.runCount.clear();
@@ -296,7 +344,19 @@ export class ProceduralScenarioDirector {
     return lo + this.random() * (hi - lo);
   }
 
+  private maxConcurrent(): number {
+    return Math.max(1, Math.floor(this.pressure().maxConcurrentIncidents));
+  }
+
+  /** Nothing active and the gap since the last case has passed; or an overlap is allowed and its shorter gap has passed. */
+  private roomForAnother(): boolean {
+    const n = this.instances.length;
+    if (n === 0) return this.globalCooldown <= 0;
+    return n < this.maxConcurrent() && this.sinceLastStart >= this.pressure().overlapMinGapSeconds;
+  }
+
   private tickCooldowns(dt: number): void {
+    this.sinceLastStart += dt;
     this.globalCooldown = Math.max(0, this.globalCooldown - dt);
     for (const [k, v] of this.categoryCooldown) this.categoryCooldown.set(k, Math.max(0, v - dt));
     for (const [k, v] of this.caseCooldown) this.caseCooldown.set(k, Math.max(0, v - dt));
@@ -375,16 +435,19 @@ export class ProceduralScenarioDirector {
       requestId,
       phase: 'waiting',
       helped: false,
-      waitLeft: tune?.waitSeconds ?? 0,
+      // Difficulty changes how long a voter waits for help; equipment trouble lasts as long as it lasts.
+      waitLeft: (tune?.waitSeconds ?? 0) * (def.keys ? Math.max(0.3, this.pressure().interactionTimeAllowance) : 1),
       step: 'waiting',
       timer: 0,
     };
     this.instances.push(inst);
     if (civ) this.usedCivilians.add(civ.id);
     this.runCount.set(def.id, (this.runCount.get(def.id) ?? 0) + 1);
-    this.globalCooldown = this.tuning.globalCooldownSeconds;
-    this.categoryCooldown.set(def.category, this.tuning.categoryCooldownSeconds);
-    if (tune) this.caseCooldown.set(def.id, tune.cooldownSeconds);
+    const gap = Math.max(0.2, this.pressure().incidentCooldownMultiplier);
+    this.globalCooldown = this.tuning.globalCooldownSeconds * gap;
+    this.categoryCooldown.set(def.category, this.tuning.categoryCooldownSeconds * gap);
+    if (tune) this.caseCooldown.set(def.id, tune.cooldownSeconds * gap);
+    this.sinceLastStart = 0;
 
     if (requestId && def.keys && spot) {
       this.assistance.register({
@@ -422,7 +485,8 @@ export class ProceduralScenarioDirector {
         const before = inst.waitLeft;
         inst.waitLeft -= dt;
         // Equipment trouble: voters in the line grumble now and then.
-        if (!inst.requestId && Math.floor(before / 5) !== Math.floor(inst.waitLeft / 5) && inst.waitLeft > 1) {
+        const every = Math.max(1, this.pressure().frustrationIntervalSeconds);
+        if (!inst.requestId && Math.floor(before / every) !== Math.floor(inst.waitLeft / every) && inst.waitLeft > 1) {
           this.events.emit('mood', { kind: 'frustration' });
         }
         if (inst.waitLeft <= 0) this.startResolving(inst, false);
@@ -438,6 +502,10 @@ export class ProceduralScenarioDirector {
     inst.helped = helped;
     this.withdrawRequest(inst);
     inst.def.resolve(inst, this.ctx, helped);
+    // Less cooperative crowds: even a helped voter sometimes stays a little grumpy (chatter only).
+    if (helped && this.random() < (1 - clamp01(this.pressure().npcCooperation)) * 0.6) {
+      this.events.emit('mood', { kind: 'frustration' });
+    }
   }
 
   private withdrawRequest(inst: ScenarioInstance): void {
@@ -454,6 +522,13 @@ export class ProceduralScenarioDirector {
     inst.def.cleanup(inst, this.ctx);
     if (inst.civ && inst.civ.exception?.instanceId === inst.instanceId) inst.civ.exception = null;
     this.events.emit('ended', { instanceId: inst.instanceId, scenarioId: inst.def.id, helped: inst.helped, reason });
+    // An ignored problem can bring the next one forward. Per-run limits and case cooldowns still apply.
+    if (reason === 'done' && !inst.helped && inst.requestId && this.random() < this.pressure().secondaryIssueChance) {
+      this.globalCooldown = Math.min(this.globalCooldown, SECONDARY_ISSUE_GAP_SECONDS);
+      this.rollLeft = Math.min(this.rollLeft, SECONDARY_ISSUE_GAP_SECONDS);
+      this.events.emit('mood', { kind: 'frustration' });
+      this.events.emit('secondaryIssue', { afterScenarioId: inst.def.id });
+    }
   }
 }
 

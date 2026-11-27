@@ -624,3 +624,9 @@ html, body { touch-action: manipulation; }
 .hud-root:has(.tutorial-card[style*='display: flex']) .npc-chatter-bubble {
   display: none !important;
 }
+
+/* Guided difficulty: the one helpful response is easier to spot. */
+.assist-help.assist-help-emphasis {
+  box-shadow: 0 0 0 2px rgba(126, 231, 135, 0.9), 0 0 14px rgba(126, 231, 135, 0.45);
+  font-weight: 700;
+}

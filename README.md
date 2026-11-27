@@ -126,6 +126,34 @@ Small, fictionalised cases inspired by how Nigerian polling units run, so the un
 - **Uncertain or simplified:** the real spoiled-ballot procedure, how a voter is handled after a failed fingerprint read (and any 2026 change to the BVAS rules) and the exact order of events differ in detail across sources, so the game shows a generic, gentle outcome and gives only general guidance.
 - **Deferred:** the cutoff is not yet scheduled by the clock (debug only); no results counting, no agents or observers, no disputes, no accessible-ballot tools. The player cannot be turned away by a case (the fingerprint outcome only affects the other voter).
 
+## Difficulty (Easy / Medium / Hard)
+
+Chosen during setup (language, then appearance, then **difficulty**, then the opening), saved with the other settings, and fixed for the run once Act 1 begins. **Difficulty changes pressure and assistance, never election procedure**: eligibility, accreditation, ballot secrecy, queue eligibility, how the ballot is cast and the outcome of each INEC-inspired case are the same at every level.
+
+- **Guided (Easy):** the tutorial hint comes after 3 s; help cards explain the situation and highlight the helpful response; markers are larger. Cases come about half as often and never overlap. Voters act on help straight away. Mistakes cost half as much, help earns 1.5x, and time windows are 1.5x longer. The road has more lulls.
+- **Standard (Medium, default, recommended):** Act 1's existing balancing. Hints come after 10 s and help cards explain the situation. Two cases occasionally overlap, and an ignored case occasionally brings the next one forward.
+- **High Pressure (Hard):** hints come after about 22 s; help cards give only the voter's own words, with no situation line or highlight. Markers show only within 8 m. Cases come about 1.35x as often and overlap more (still at most two). Voters grumble faster and helped voters take longer to act. An ignored case more often brings the next one forward. Mistakes cost 1.5x and help earns 0.75x. Time windows are 0.7x, and arrivals bunch up more (the population caps are unchanged).
+
+Measured with a fixed seed over 15 simulated minutes (average of 8 runs): Easy started about 3.4 cases with no overlap, Medium 5 cases (overlap in 2 of 8 runs), and Hard 7.5 cases (overlap in 4 of 8 runs).
+
+**Architecture:** `src/core/difficulty/difficultyProfiles.ts` holds one typed `DifficultyProfile` per level, the only place the numbers live. `DifficultyService` holds the current level, persists it through `SettingsStore`, and locks once the phase leaves setup. Systems never see the level name. Game hands each one a getter for the numbers it needs:
+
+- `ProceduralScenarioDirector` (`pressure`): rate, gaps, overlap cap and chance, wait time, grumble pace, knock-on chance and cooperation;
+- `PollingPopulationDirector` (`arrivalPressure`);
+- `CivicMetric` (`recoveryMultiplier` / `lossMultiplier`);
+- `VoterAssistance` (`timeoutScale`);
+- `AssistancePanel` (`guidance`);
+- `AssistanceView` (`setMarkerGuidance`);
+- the tutorial hint delay and the queue walk-away grace, which are read live from the profile.
+
+Without a profile, each system behaves as it did before.
+
+**Saving:** the level lives in the settings record (`election_day_settings_v1`), so a resumed checkpoint gets it back. An Act reset keeps it (the setup screen reopens on the saved choice); a missing or unknown saved value falls back to Medium.
+
+**Later Acts:** `threatDetectionAssistance` and `futureReadinessPressure` are in the profile for misinformation, suspicious-person and readiness systems. Nothing reads them yet.
+
+**Dev:** the scenario debug panel has E / M / H buttons that switch level mid-run (dev only); the debug overlay shows the level.
+
 ## Mobile audit (Act 1)
 
 A dedicated pass over every Act 1 step on touch devices (no new gameplay). It was run headless with real touch input in Chrome (`is_mobile`, `has_touch`, CDP touch events) and measured every visible control for size, overlap, off-screen position, clipping and page scroll at each step: language, customization, opening, movement, tutorial, queue join and wait, accreditation, ballot receipt, ballot UI, private voting, deposit and completion.

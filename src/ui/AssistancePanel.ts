@@ -7,6 +7,13 @@ export interface AssistancePanelOptions {
   assistance: VoterAssistance;
   /** How long a conversation lasts, for the countdown bar. */
   timeoutSeconds?: number;
+  /** Difficulty: whether the card explains the situation and emphasises the helpful response. Read when the card renders. */
+  guidance?: () => AssistanceGuidance;
+}
+
+export interface AssistanceGuidance {
+  readonly showSituationLine: boolean;
+  readonly emphasiseHelpfulResponse: boolean;
 }
 
 /**
@@ -108,7 +115,9 @@ export class AssistancePanel {
       this.lastKey = key;
       this.speaker.textContent = i18n.t(def.speakerKey);
       // What the player sees or hears first (when there is such a line), then the person's own words.
-      const showSituation = mode === 'ask' && def.situationKey !== undefined;
+      const guidance = this.options.guidance?.() ?? { showSituationLine: true, emphasiseHelpfulResponse: false };
+      const showSituation = mode === 'ask' && def.situationKey !== undefined && guidance.showSituationLine;
+      this.helpBtn.classList.toggle('assist-help-emphasis', guidance.emphasiseHelpfulResponse);
       this.situation.textContent = showSituation ? i18n.t(def.situationKey!) : '';
       this.situation.style.display = showSituation ? 'block' : 'none';
       this.body.textContent = i18n.t(mode === 'ask' ? def.askKey : def.resultKey);
@@ -120,7 +129,7 @@ export class AssistancePanel {
       this.root.setAttribute('data-mode', mode);
       this.root.style.display = 'flex';
     }
-    if (snap.active) this.barFill.style.width = `${Math.round((snap.active.remaining / this.timeout) * 100)}%`;
+    if (snap.active) this.barFill.style.width = `${Math.round((snap.active.remaining / (snap.active.total || this.timeout)) * 100)}%`;
   }
 
   dispose(): void {

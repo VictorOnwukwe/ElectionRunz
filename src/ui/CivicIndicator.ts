@@ -75,7 +75,8 @@ export class CivicIndicator {
 
     if (delta !== 0) {
       if (this.deltaTimer) clearTimeout(this.deltaTimer);
-      this.deltaEl.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+      const shown = Math.round(delta * 10) / 10;
+      this.deltaEl.textContent = shown > 0 ? `+${shown}` : `${shown}`;
       this.deltaEl.className = `hud-civic-delta ${delta > 0 ? 'positive' : 'negative'}`;
       this.deltaEl.style.display = 'inline-block';
 
@@ -89,7 +90,8 @@ export class CivicIndicator {
   private render(value = this.civic.value): void {
     const titleKey = this.i18n.language === 'pcm' ? 'civic.title' : 'civic.title';
     this.labelEl.textContent = this.i18n.t(titleKey);
-    this.valueEl.textContent = `${value}`;
+    // Difficulty can make a change fractional (e.g. 1.5); the chip shows whole points.
+    this.valueEl.textContent = `${Math.round(value)}`;
   }
 
   dispose(): void {

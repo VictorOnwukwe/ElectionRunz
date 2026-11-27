@@ -56,6 +56,8 @@ import { BallotIndicator } from '../ui/BallotIndicator';
 import { TouchStickVisual } from '../ui/TouchStickVisual';
 import { LocalizationService } from './i18n/LocalizationService';
 import { SettingsStore } from './settings/SettingsStore';
+import { DifficultyService } from './difficulty/DifficultyService';
+import { DifficultySelectionScreen } from '../ui/DifficultySelectionScreen';
 import { CheckpointStore } from './checkpoint/CheckpointStore';
 import { LanguageSelectionScreen } from '../ui/LanguageSelectionScreen';
 import { CharacterCustomizationScreen } from '../ui/CharacterCustomizationScreen';
@@ -89,6 +91,8 @@ export class Game {
   /** Where the player is in the election (act + phase). State only; no rendering. */
   readonly progress: ActStateMachine;
   readonly settings: SettingsStore;
+  /** The run's difficulty: chosen in setup, fixed once Act 1 begins. Every system reads its profile live. */
+  readonly difficulty: DifficultyService;
   readonly checkpoint: CheckpointStore;
   readonly i18n: LocalizationService;
   readonly playerController: PlayerController;
@@ -120,6 +124,7 @@ export class Game {
   private readonly languageScreen: LanguageSelectionScreen | null;
   private readonly customizationScreen: CharacterCustomizationScreen | null;
   private readonly openingScreen: OpeningMotivationScreen | null;
+  private readonly difficultyScreen: DifficultySelectionScreen | null;
   private readonly queueView: QueueView;
   private readonly chatterBubble: ChatterBubbleView;
   private readonly assistanceView: AssistanceView;
@@ -176,6 +181,11 @@ export class Game {
     this.settings = options.settings ?? new SettingsStore();
     this.checkpoint = options.checkpoint ?? new CheckpointStore();
     this.i18n = options.i18n ?? new LocalizationService(this.settings.getLanguage());
+    this.difficulty = new DifficultyService({
+      initial: this.settings.getDifficulty(),
+      persist: (level) => this.settings.setDifficulty(level),
+    });
+    const profile = () => this.difficulty.profile;
 
     // Keep i18n synchronized with settings store changes
     this.settings.events.on('languageChanged', ({ language }) => {
@@ -200,13 +210,20 @@ export class Game {
       settings: this.config.player,
       spawn: { ...spawn, yaw: Math.PI },
     });
+    const queueBase = this.config.queue;
     this.queue = new QueueSystem({
       slots: getQueueSlotPoses(),
       departureRoute: getQueueDepartureRoute(),
       stations: getPollingStationPoses(),
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
-      settings: this.config.queue,
+      // The walk-away grace is a timing window, so difficulty scales it; the rule itself is unchanged.
+      settings: {
+        ...queueBase,
+        get driftGraceSeconds() {
+          return queueBase.driftGraceSeconds * profile().interactionTimeAllowance;
+        },
+      },
       collision: this.world.collision,
     });
     this.population = new PollingPopulationDirector({
@@ -215,6 +232,7 @@ export class Game {
       stations: getPollingStationPoses(),
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
+      arrivalPressure: profile,
     });
     this.chatter = new ChatterSystem({
       i18n: this.i18n,
@@ -223,8 +241,12 @@ export class Game {
       parent: options.hud,
       chatter: this.chatter,
     });
-    this.assistance = new VoterAssistance();
-    this.civic = new CivicMetric(this.config.civic);
+    this.assistance = new VoterAssistance({ timeoutScale: () => profile().interactionTimeAllowance });
+    this.civic = new CivicMetric({
+      ...this.config.civic,
+      recoveryMultiplier: () => profile().trustRecoveryMultiplier,
+      lossMultiplier: () => profile().trustLossMultiplier,
+    });
     this.scenarios = new ProceduralScenarioDirector({
       queue: this.queue,
       population: this.population,
@@ -232,14 +254,16 @@ export class Game {
       tuning: this.config.scenarios,
       // Cases start only once the player has control, the tutorial card is gone and nothing covers the screen.
       canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive,
+      pressure: profile,
     });
     // Helping earns a little civic standing (once per case, capped per run). Skipping costs nothing.
     this.assistance.events.on('helped', ({ id, civicDelta }) => {
       this.civic.reward(civicDelta, id);
     });
     this.assistanceView = new AssistanceView(this.assistance);
+    this.assistanceView.setMarkerGuidance(profile);
     this.world.scene.add(this.assistanceView.root);
-    this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance });
+    this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance, guidance: profile });
     // The people who ask for help are solid, so nobody (player or voter) walks through them.
     for (const r of ASSISTANCE_REQUESTS) {
       this.world.collision.addCollider({ id: `assist_${r.id}`, minX: r.x - 0.28, maxX: r.x + 0.28, minZ: r.z - 0.28, maxZ: r.z + 0.28 });
@@ -396,7 +420,10 @@ export class Game {
       thresholds: {
         moveDistance: this.config.tutorial.moveDistance,
         lookRadians: this.config.tutorial.lookRadians,
-        hintDelaySeconds: this.config.tutorial.hintDelaySeconds,
+        // Difficulty decides how soon a stuck player is offered the hint (the prompt is always shown).
+        get hintDelaySeconds() {
+          return profile().tutorialHintDelaySeconds;
+        },
       },
       onSkipJoinQueue: () => {
         this.queue.joinPlayer();
@@ -494,7 +521,7 @@ export class Game {
     });
     this.scenarioDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
-        ? new ScenarioDebugPanel({ parent: options.hud, director: this.scenarios })
+        ? new ScenarioDebugPanel({ parent: options.hud, director: this.scenarios, difficulty: this.difficulty })
         : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
@@ -632,16 +659,35 @@ export class Game {
       },
       onBack: () => {
         this.customizationScreen?.hide();
+        this.difficultyScreen?.hide();
         this.languageScreen?.show();
       },
       onConfirm: (_appearance) => {
         this.customizationScreen?.hide();
         if (this.progress.is('act1_vote', 'setup')) {
-          this.openingScreen?.show();
+          this.difficultyScreen?.show();
         }
       },
     });
     this.customizationScreen.hide();
+
+    // Difficulty: how much guidance and how much pressure. The election rules are the same at every level.
+    this.difficultyScreen = new DifficultySelectionScreen({
+      parent: options.hud,
+      i18n: this.i18n,
+      current: () => this.difficulty.level,
+      onBack: () => {
+        this.difficultyScreen?.hide();
+        this.customizationScreen?.show();
+      },
+      onConfirm: (level) => {
+        this.difficulty.setLevel(level);
+        this.difficultyScreen?.hide();
+        if (this.progress.is('act1_vote', 'setup')) {
+          this.openingScreen?.show();
+        }
+      },
+    });
 
     // Opening motivation sequence overlay
     this.openingScreen = new OpeningMotivationScreen({
@@ -666,26 +712,35 @@ export class Game {
 
     // React to phase changes and reset
     this.progress.events.on('phaseChanged', ({ to }) => {
+      // Difficulty is fixed for the run once Act 1 begins; going back to setup frees it again.
+      if (to === 'setup') this.difficulty.unlock();
+      else this.difficulty.lock();
       if (to === 'setup') {
         this.openingScreen?.hide();
         this.customizationScreen?.hide();
+        this.difficultyScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
         this.customizationScreen?.hide();
+        this.difficultyScreen?.hide();
         this.openingScreen?.hide();
       }
     });
 
     this.progress.events.on('reset', ({ to }) => {
       this.openingScreen?.reset();
+      if (to.act === 'act1_vote' && to.phase === 'setup') this.difficulty.unlock();
+      else this.difficulty.lock();
       if (to.act === 'act1_vote' && to.phase === 'setup') {
         this.openingScreen?.hide();
         this.customizationScreen?.hide();
+        this.difficultyScreen?.hide();
         this.languageScreen?.show();
       } else {
         this.languageScreen?.hide();
         this.customizationScreen?.hide();
+        this.difficultyScreen?.hide();
         this.openingScreen?.hide();
       }
     });
@@ -729,7 +784,9 @@ export class Game {
       this.cameraRig.startFollow();
       this.languageScreen?.hide();
       this.customizationScreen?.hide();
+      this.difficultyScreen?.hide();
       this.openingScreen?.hide();
+      this.difficulty.lock();
     }
 
     this.handleResize();
@@ -801,6 +858,8 @@ export class Game {
     this.openingScreen?.dispose();
     this.customizationScreen?.dispose();
     this.languageScreen?.dispose();
+    this.difficultyScreen?.dispose();
+    this.difficulty.dispose();
     this.settings.dispose();
     this.checkpoint.dispose();
     this.i18n.dispose();
@@ -955,7 +1014,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
-      `civic ${this.civic.value}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
+      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option

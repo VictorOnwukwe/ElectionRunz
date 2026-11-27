@@ -69,7 +69,21 @@ export interface PollingPopulationDirectorOptions {
   readonly stations?: PollingStationPoses;
   readonly exitRoute?: readonly Point2[];
   readonly observationPoses?: readonly Pose[];
+  /**
+   * Arrival pressure (from the difficulty profile), read on every scheduling decision. Scales gaps and the
+   * odds of a lull or a close pair; it never raises `maxTotalCivilians` or the queue size.
+   */
+  readonly arrivalPressure?: () => ArrivalPressure;
 }
+
+export interface ArrivalPressure {
+  /** > 1 shortens gaps between arrivals. */
+  readonly arrivalPressureMultiplier: number;
+  readonly longPauseMultiplier: number;
+  readonly arrivalBurstMultiplier: number;
+}
+
+const NEUTRAL_PRESSURE: ArrivalPressure = { arrivalPressureMultiplier: 1, longPauseMultiplier: 1, arrivalBurstMultiplier: 1 };
 
 export interface PopulationDirectorEvents {
   civilianArrived: { readonly id: string };
@@ -119,6 +133,7 @@ export class PollingPopulationDirector {
   private readonly _civilians: Civilian[] = [];
   private readonly socialGroups: SocialGroup[] = [];
 
+  private readonly arrivalPressure: () => ArrivalPressure;
   private arrivalTimer = 0;
   private nextArrivalInterval = 5;
   private idCounter = 10;
@@ -135,6 +150,7 @@ export class PollingPopulationDirector {
     this.stations = options.stations ?? getPollingStationPoses();
     this.exitRoute = options.exitRoute ?? getVoterExitRoute();
     this.observationPoses = options.observationPoses ?? getObservationPoses();
+    this.arrivalPressure = options.arrivalPressure ?? (() => NEUTRAL_PRESSURE);
 
     this.nextArrivalInterval = this.randomRange(
       this.config.arrivalIntervalSeconds[0],
@@ -401,24 +417,25 @@ export class PollingPopulationDirector {
     if (!this.spawnArrivingCivilian()) return;
     this.arrivalTimer = 0;
     if (this.queue.isClosed) this.lateArrivalsLeft -= 1;
+    const pressure = this.arrivalPressure();
 
     if (this.burstScheduled) {
       // That was the second of a pair: back to a normal gap.
       this.burstScheduled = false;
-    } else if (load < 4 && Math.random() < this.config.arrivalBurstProbability) {
+    } else if (load < 4 && Math.random() < Math.min(1, this.config.arrivalBurstProbability * pressure.arrivalBurstMultiplier)) {
       this.burstScheduled = true;
       this.nextArrivalInterval = this.randomRange(3.5, 7);
       return;
     }
 
     let interval = this.randomRange(this.config.arrivalIntervalSeconds[0], this.config.arrivalIntervalSeconds[1]);
-    const longPauseProb = this.config.longPauseProbability ?? 0.25;
+    const longPauseProb = Math.min(1, (this.config.longPauseProbability ?? 0.25) * pressure.longPauseMultiplier);
     if (this.config.longPauseSeconds && Math.random() < longPauseProb) {
       interval = this.randomRange(this.config.longPauseSeconds[0], this.config.longPauseSeconds[1]);
     }
     // Slow further as the line builds: nothing extra up to 3 in line, +25% for each one beyond.
     interval *= 1 + 0.25 * Math.max(0, load + 1 - 3);
-    this.nextArrivalInterval = interval;
+    this.nextArrivalInterval = interval / Math.max(0.25, pressure.arrivalPressureMultiplier);
   }
 
   /** The road-side spawn point with room around it, preferring the round-robin choice. Null if all are crowded. */

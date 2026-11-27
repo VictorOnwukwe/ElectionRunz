@@ -1,0 +1,160 @@
+/**
+ * Difficulty profiles: the single source of truth for how much help and how much pressure a run has.
+ *
+ * Difficulty changes pressure and assistance, never election procedure. Nothing here may touch who can
+ * vote, the accreditation flow, ballot secrecy, queue eligibility, how a ballot is cast, or what the
+ * correct outcome of an INEC-inspired case is. Systems read the numbers they need through small getters
+ * (see `DifficultyService`); none of them branch on the level name.
+ */
+
+export const DIFFICULTY_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number];
+export const DEFAULT_DIFFICULTY: DifficultyLevel = 'medium';
+
+export function isValidDifficulty(value: unknown): value is DifficultyLevel {
+  return typeof value === 'string' && (DIFFICULTY_LEVELS as readonly string[]).includes(value);
+}
+
+export interface DifficultyProfile {
+  readonly level: DifficultyLevel;
+
+  // ---- 1. Information and help ------------------------------------------------
+  /** Seconds on a tutorial step before its hint appears (the prompt itself is always shown). */
+  readonly tutorialHintDelaySeconds: number;
+  /** Whether a help card opens with a line saying what is going on, or only with the voter's own words. */
+  readonly showSituationLine: boolean;
+  /** Whether the one helpful response is visually emphasised on the help card. */
+  readonly emphasiseHelpfulResponse: boolean;
+  /** Metres within which the floating marker over a voter who needs help is shown (null: always). */
+  readonly helpMarkerRange: number | null;
+  /** Size of that marker (1 = baseline). */
+  readonly helpMarkerScale: number;
+
+  // ---- 2. Escalation ------------------------------------------------------------
+  /** Seconds between grumbles while the line is held up (lower = frustration builds faster). */
+  readonly frustrationIntervalSeconds: number;
+  /** Chance that a case nobody helped with brings the next case forward (a small knock-on problem). */
+  readonly secondaryIssueChance: number;
+
+  // ---- 3. NPC cooperation ---------------------------------------------------------
+  /** 0..1. Lower means helped voters take longer to act on the help and sometimes stay grumpy. */
+  readonly npcCooperation: number;
+
+  // ---- 4. Incident frequency --------------------------------------------------------
+  /** Scales how often procedural cases are rolled and started (1 = baseline). Per-run limits still apply. */
+  readonly incidentRateMultiplier: number;
+  /** Scales the gap between two cases (lower = cases come round again sooner). */
+  readonly incidentCooldownMultiplier: number;
+
+  // ---- 5. Civic trust ---------------------------------------------------------------
+  /** Scales what a civic mistake costs. */
+  readonly trustLossMultiplier: number;
+  /** Scales what helping earns back. */
+  readonly trustRecoveryMultiplier: number;
+
+  // ---- 6. Overlap -------------------------------------------------------------------
+  /** Most optional cases that may be active at once. */
+  readonly maxConcurrentIncidents: number;
+  /** When one case is already active, the chance that a roll may start a second. */
+  readonly overlapChance: number;
+  /** Minimum seconds between the start of one case and an overlapping second one. */
+  readonly overlapMinGapSeconds: number;
+
+  // ---- 7. Timing windows -------------------------------------------------------------
+  /** Scales how long a voter waits for help, how long a help card stays open, and the walk-away grace in the line. */
+  readonly interactionTimeAllowance: number;
+
+  // ---- Arrivals (pressure, not population) ---------------------------------------------
+  /** Scales how quickly voters arrive (> 1 = shorter gaps). Never raises the population caps. */
+  readonly arrivalPressureMultiplier: number;
+  /** Scales how often the road goes quiet for a long pause. */
+  readonly longPauseMultiplier: number;
+  /** Scales how often two voters arrive close together. */
+  readonly arrivalBurstMultiplier: number;
+
+  // ---- 8. Later Acts (read by nothing in Act 1 yet) ------------------------------------
+  /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
+  readonly threatDetectionAssistance: number;
+  /** Scales how severe poor polling-unit readiness will be in later crises. */
+  readonly futureReadinessPressure: number;
+}
+
+export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyProfile>> = {
+  easy: {
+    level: 'easy',
+    tutorialHintDelaySeconds: 3,
+    showSituationLine: true,
+    emphasiseHelpfulResponse: true,
+    helpMarkerRange: null,
+    helpMarkerScale: 1.4,
+    frustrationIntervalSeconds: 8,
+    secondaryIssueChance: 0,
+    npcCooperation: 1,
+    incidentRateMultiplier: 0.5,
+    incidentCooldownMultiplier: 1.6,
+    trustLossMultiplier: 0.5,
+    trustRecoveryMultiplier: 1.5,
+    maxConcurrentIncidents: 1,
+    overlapChance: 0,
+    overlapMinGapSeconds: 30,
+    interactionTimeAllowance: 1.5,
+    arrivalPressureMultiplier: 0.85,
+    longPauseMultiplier: 1.3,
+    arrivalBurstMultiplier: 0.6,
+    threatDetectionAssistance: 1,
+    futureReadinessPressure: 0.75,
+  },
+  // The intended experience: Act 1's existing balancing, plus occasional overlap.
+  medium: {
+    level: 'medium',
+    tutorialHintDelaySeconds: 10,
+    showSituationLine: true,
+    emphasiseHelpfulResponse: false,
+    helpMarkerRange: null,
+    helpMarkerScale: 1,
+    frustrationIntervalSeconds: 5,
+    secondaryIssueChance: 0.15,
+    npcCooperation: 0.8,
+    incidentRateMultiplier: 1,
+    incidentCooldownMultiplier: 1,
+    trustLossMultiplier: 1,
+    trustRecoveryMultiplier: 1,
+    maxConcurrentIncidents: 2,
+    overlapChance: 0.35,
+    overlapMinGapSeconds: 16,
+    interactionTimeAllowance: 1,
+    arrivalPressureMultiplier: 1,
+    longPauseMultiplier: 1,
+    arrivalBurstMultiplier: 1,
+    threatDetectionAssistance: 0.6,
+    futureReadinessPressure: 1,
+  },
+  hard: {
+    level: 'hard',
+    tutorialHintDelaySeconds: 22,
+    showSituationLine: false,
+    emphasiseHelpfulResponse: false,
+    helpMarkerRange: 8,
+    helpMarkerScale: 0.8,
+    frustrationIntervalSeconds: 3,
+    secondaryIssueChance: 0.35,
+    npcCooperation: 0.55,
+    incidentRateMultiplier: 1.35,
+    incidentCooldownMultiplier: 0.7,
+    trustLossMultiplier: 1.5,
+    trustRecoveryMultiplier: 0.75,
+    maxConcurrentIncidents: 2,
+    overlapChance: 0.55,
+    overlapMinGapSeconds: 12,
+    interactionTimeAllowance: 0.7,
+    arrivalPressureMultiplier: 1.2,
+    longPauseMultiplier: 0.6,
+    arrivalBurstMultiplier: 1.5,
+    threatDetectionAssistance: 0.3,
+    futureReadinessPressure: 1.3,
+  },
+};
+
+export function getDifficultyProfile(level: DifficultyLevel): DifficultyProfile {
+  return DIFFICULTY_PROFILES[isValidDifficulty(level) ? level : DEFAULT_DIFFICULTY];
+}

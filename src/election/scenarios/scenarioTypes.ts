@@ -51,6 +51,11 @@ export interface ScenarioContext {
   readonly stations: PollingStationPoses;
   readonly tuning: ScenarioTuning;
   random(): number;
+  /**
+   * How long a helped voter takes to act on the help, as a multiple of the baseline (1 = fully cooperative).
+   * Comes from the difficulty profile; it never changes what the voter ends up doing.
+   */
+  responseDelay(): number;
   /** A short line from the polling unit's officials, shown if the player is near enough to see it. */
   notice(key: TranslationKey, at?: Point2): void;
   /** The voter has left the polling unit (or been removed). */

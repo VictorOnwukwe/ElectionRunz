@@ -54,7 +54,7 @@ const wrongPollingUnit: ScenarioDefinition = {
   begin: (civ) => stopAtEntrySpot(civ!),
   resolve(inst, ctx, helped) {
     inst.step = 'pause';
-    inst.timer = helped ? 1.8 : 0.8;
+    inst.timer = helped ? 1.8 * ctx.responseDelay() : 0.8;
     if (!helped) ctx.notice('scenario.wrong_polling_unit.notice');
   },
   tick(inst, ctx, dt) {
@@ -103,7 +103,7 @@ const queueSignageConfusion: ScenarioDefinition = {
     if (inst.step === 'to_board') {
       if (civ.isMoving) return false;
       inst.step = 'reading';
-      inst.timer = 2.2;
+      inst.timer = 2.2 * ctx.responseDelay();
       return false;
     }
     inst.timer -= dt;
@@ -178,10 +178,10 @@ const fingerprintFallback: ScenarioDefinition = {
     civ!.hold(ctx.tuning.cases.fingerprint_fallback.waitSeconds + 8, 'fingerprint');
     return { x: civ!.x, z: civ!.z };
   },
-  resolve(inst, _ctx, helped) {
+  resolve(inst, ctx, helped) {
     // The official carries on with the other way of verifying; being reassured just settles the voter.
     inst.step = 'fallback';
-    inst.timer = helped ? 2.2 : 1.2;
+    inst.timer = helped ? 2.2 * ctx.responseDelay() : 1.2;
   },
   tick(inst, ctx, dt) {
     const civ = inst.civ!;
@@ -270,7 +270,7 @@ const phoneInCubicle: ScenarioDefinition = {
   },
   resolve(inst, ctx, helped) {
     inst.step = 'away';
-    inst.timer = helped ? 1.6 : 0.8;
+    inst.timer = helped ? 1.6 * ctx.responseDelay() : 0.8;
     if (!helped) ctx.notice('scenario.phone_in_cubicle.notice');
   },
   tick(inst, _ctx, dt) {
@@ -297,7 +297,8 @@ const bvasMalfunction: ScenarioDefinition = {
     ctx.queue.setProgressHeld(true);
     const seconds = ctx.tuning.cases.bvas_malfunction.waitSeconds + 6;
     for (const c of ctx.population.civilians) {
-      if (c.state === 'being_accredited' || c.state === 'at_accreditation') c.hold(seconds, 'bvas');
+      // A voter already in another case keeps that case's hold (it releases them itself).
+      if (!c.exception && (c.state === 'being_accredited' || c.state === 'at_accreditation')) c.hold(seconds, 'bvas');
     }
     ctx.notice('scenario.bvas_malfunction.noticeStart');
     return { x: ctx.stations.accreditation.x, z: ctx.stations.accreditation.z };

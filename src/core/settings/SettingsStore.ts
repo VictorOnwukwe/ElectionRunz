@@ -6,10 +6,12 @@ import {
   sanitizeAppearanceConfig,
   type PlayerAppearanceConfig,
 } from '../../player/appearance';
+import { DEFAULT_DIFFICULTY, isValidDifficulty, type DifficultyLevel } from '../difficulty/difficultyProfiles';
 
 export interface GameSettings {
   readonly language: LanguageId;
   readonly appearance: PlayerAppearanceConfig;
+  readonly difficulty: DifficultyLevel;
 }
 
 export interface SettingsEvents {
@@ -18,6 +20,9 @@ export interface SettingsEvents {
   };
   appearanceChanged: {
     readonly appearance: PlayerAppearanceConfig;
+  };
+  difficultyChanged: {
+    readonly difficulty: DifficultyLevel;
   };
   reset: void;
 }
@@ -144,6 +149,20 @@ export class SettingsStore {
     return true;
   }
 
+  getDifficulty(): DifficultyLevel {
+    return this.current.difficulty;
+  }
+
+  /** Persists the chosen difficulty. Unknown values are refused (the stored choice stays as it was). */
+  setDifficulty(difficulty: DifficultyLevel): boolean {
+    if (!isValidDifficulty(difficulty)) return false;
+    if (this.current.difficulty === difficulty) return true;
+    this.current = { ...this.current, difficulty };
+    this.save();
+    this.events.emit('difficultyChanged', { difficulty });
+    return true;
+  }
+
   getSettings(): Readonly<GameSettings> {
     return this.current;
   }
@@ -155,6 +174,7 @@ export class SettingsStore {
     this.current = {
       language: DEFAULT_LANGUAGE,
       appearance: { ...DEFAULT_APPEARANCE },
+      difficulty: DEFAULT_DIFFICULTY,
     };
     try {
       this.storage.removeItem(this.storageKey);
@@ -174,6 +194,7 @@ export class SettingsStore {
       return {
         language: DEFAULT_LANGUAGE,
         appearance: { ...DEFAULT_APPEARANCE },
+        difficulty: DEFAULT_DIFFICULTY,
       };
     }
 
@@ -182,7 +203,9 @@ export class SettingsStore {
       if (parsed && typeof parsed === 'object') {
         const lang = isValidLanguage(parsed.language) ? parsed.language : DEFAULT_LANGUAGE;
         const appearance = sanitizeAppearanceConfig(parsed.appearance);
-        return { language: lang, appearance };
+        // A missing or unknown difficulty (older saves, hand-edited storage) falls back to Medium.
+        const difficulty = isValidDifficulty(parsed.difficulty) ? parsed.difficulty : DEFAULT_DIFFICULTY;
+        return { language: lang, appearance, difficulty };
       }
     } catch {
       // JSON parse error or corrupt structure: fallback to safe defaults
@@ -191,6 +214,7 @@ export class SettingsStore {
     return {
       language: DEFAULT_LANGUAGE,
       appearance: { ...DEFAULT_APPEARANCE },
+      difficulty: DEFAULT_DIFFICULTY,
     };
   }
 

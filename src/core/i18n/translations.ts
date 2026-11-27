@@ -11,6 +11,15 @@ export const TRANSLATIONS = {
     'common.confirm': 'Confirm',
     'common.back': 'Back',
     'common.selected': 'Selected',
+    'difficulty.title': 'Choose your experience',
+    'difficulty.subtitle': 'This sets how much guidance you get and how quickly pressure builds. The election rules are the same at every level.',
+    'difficulty.easy.label': 'Guided',
+    'difficulty.easy.description': 'Clearer guidance, slower build-up, more cooperative voters, and more room to recover from mistakes.',
+    'difficulty.medium.label': 'Standard',
+    'difficulty.medium.description': 'The intended experience: some guidance, believable pressure, and normal consequences.',
+    'difficulty.hard.label': 'High Pressure',
+    'difficulty.hard.description': 'Less guidance, faster build-up, less patient crowds, more problems at once, and slower recovery from mistakes.',
+    'difficulty.recommended': 'Recommended',
 
     // Language selection
     'language.title': 'Select Language',
@@ -176,6 +185,15 @@ export const TRANSLATIONS = {
     'common.confirm': 'Konfam',
     'common.back': 'Go back',
     'common.selected': 'You pick dis',
+    'difficulty.title': 'Pick how you wan play',
+    'difficulty.subtitle': 'Dis one dey set how much help you go get and how fast wahala go build. Di election rules na di same for every level.',
+    'difficulty.easy.label': 'Guided',
+    'difficulty.easy.description': 'Clear guidance, wahala no go build fast, voters go cooperate well, and e easy to recover if you make mistake.',
+    'difficulty.medium.label': 'Standard',
+    'difficulty.medium.description': 'Di normal way to play: small guidance, pressure wey make sense, and normal consequences.',
+    'difficulty.hard.label': 'High Pressure',
+    'difficulty.hard.description': 'Small guidance, wahala go build fast, crowd no too get patience, many problems fit happen together, and e go take time to recover from mistake.',
+    'difficulty.recommended': 'Na dis one we recommend',
 
     // Language selection
     'language.title': 'Pick Your Language',

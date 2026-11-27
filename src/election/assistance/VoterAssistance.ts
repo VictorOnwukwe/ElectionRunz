@@ -21,6 +21,8 @@ export interface VoterAssistanceEvents {
 export interface VoterAssistanceOptions {
   /** A conversation closes by itself after this long (counts as "not now"). */
   readonly timeoutSeconds?: number;
+  /** Difficulty: scales how long a conversation stays open (read when it opens). */
+  readonly timeoutScale?: () => number;
   /** Walking farther than this from the person closes the conversation. */
   readonly leaveDistance?: number;
   /** How long the thank-you stays up after helping. */
@@ -28,7 +30,7 @@ export interface VoterAssistanceOptions {
 }
 
 export interface VoterAssistanceSnapshot {
-  readonly active: { readonly id: string; readonly remaining: number } | null;
+  readonly active: { readonly id: string; readonly remaining: number; readonly total: number } | null;
   /** The request whose thank-you is showing right now, if any. */
   readonly result: string | null;
   /** The fixed people helped so far (scenario help is counted by the scenario director). */
@@ -49,6 +51,8 @@ export class VoterAssistance {
   readonly events = new TypedEmitter<VoterAssistanceEvents>();
 
   private readonly timeoutSeconds: number;
+  private readonly timeoutScale: () => number;
+  private openedWith = 0;
   private readonly leaveDistance: number;
   private readonly resultSeconds: number;
   private readonly status = new Map<string, AssistanceStatus>();
@@ -62,6 +66,7 @@ export class VoterAssistance {
 
   constructor(options: VoterAssistanceOptions = {}) {
     this.timeoutSeconds = options.timeoutSeconds ?? 20;
+    this.timeoutScale = options.timeoutScale ?? (() => 1);
     this.leaveDistance = options.leaveDistance ?? 4.5;
     this.resultSeconds = options.resultSeconds ?? 5;
     for (const r of ASSISTANCE_REQUESTS) this.status.set(r.id, 'available');
@@ -132,7 +137,9 @@ export class VoterAssistance {
     const req = this.getDef(id);
     if (!req) return false;
     this.activeId = req.id;
-    this.remaining = this.timeoutSeconds;
+    const scale = this.timeoutScale();
+    this.openedWith = this.timeoutSeconds * (Number.isFinite(scale) && scale > 0 ? scale : 1);
+    this.remaining = this.openedWith;
     this.status.set(req.id, 'active');
     this.resultId = null; // a thank-you for someone else gives way to the new conversation
     this.events.emit('opened', { id: req.id });
@@ -190,7 +197,7 @@ export class VoterAssistance {
 
   snapshot(): VoterAssistanceSnapshot {
     return {
-      active: this.activeId === null ? null : { id: this.activeId, remaining: Math.max(0, this.remaining) },
+      active: this.activeId === null ? null : { id: this.activeId, remaining: Math.max(0, this.remaining), total: this.openedWith },
       result: this.resultId,
       helped: [...this.helpedOrder],
       helpedCount: this.helpedOrder.length,

@@ -6,6 +6,10 @@ export interface CivicMetricOptions {
   readonly max: number;
   /** The most that rewards can add in one run, in total. */
   readonly assistanceCapPerRun: number;
+  /** Difficulty: scales what helping earns (read at each reward). The per-run cap still applies. */
+  readonly recoveryMultiplier?: () => number;
+  /** Difficulty: scales what a civic mistake costs (read at each penalty). */
+  readonly lossMultiplier?: () => number;
 }
 
 export interface CivicMetricEvents {
@@ -56,6 +60,7 @@ export class CivicMetric {
   reward(delta: number, reasonId: string): number {
     if (!(delta > 0) || !Number.isFinite(delta)) return 0;
     if (this.granted.has(reasonId)) return 0;
+    delta *= this.scale(this.options.recoveryMultiplier);
     const room = Math.min(this.options.assistanceCapPerRun - this.gained, this.options.max - this.current);
     const applied = Math.max(0, Math.min(delta, room));
     this.granted.add(reasonId);
@@ -72,12 +77,18 @@ export class CivicMetric {
    */
   penalize(delta: number, reasonId: string): number {
     if (!(delta > 0) || !Number.isFinite(delta)) return 0;
+    delta *= this.scale(this.options.lossMultiplier);
     const room = this.current - this.options.min;
     const deduction = Math.max(0, Math.min(delta, room));
     if (deduction <= 0) return 0;
     this.current -= deduction;
     this.events.emit('changed', { value: this.current, delta: -deduction, reason: reasonId });
     return -deduction;
+  }
+
+  private scale(get?: () => number): number {
+    const k = get ? get() : 1;
+    return Number.isFinite(k) && k > 0 ? k : 1;
   }
 
   reset(): void {

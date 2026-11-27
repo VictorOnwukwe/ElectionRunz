@@ -208,3 +208,33 @@
 @media (max-height: 520px) {
   .language-card { padding: 14px 18px; gap: 10px; }
 }
+
+/* Difficulty selection reuses the language card; these only add the description and the "recommended" tag. */
+.difficulty-option-btn { align-items: center; gap: 12px; }
+.difficulty-label-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.difficulty-description { line-height: 1.4; font-size: 13px; }
+.difficulty-option-btn.selected .difficulty-description { color: #c9d1d9; }
+.difficulty-recommended {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #79c0ff;
+  border: 1px solid rgba(121, 192, 255, 0.5);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.difficulty-back-btn {
+  min-height: 44px;
+  background: transparent;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  color: #c9d1d9;
+  font-size: 15px;
+  cursor: pointer;
+}
+.difficulty-back-btn:focus-visible { outline: 2px solid #58a6ff; outline-offset: 2px; }
+@media (max-height: 520px) {
+  .difficulty-option-btn { min-height: 0; padding: 8px 12px; }
+  .difficulty-description { font-size: 12px; }
+}

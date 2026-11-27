@@ -1,9 +1,13 @@
 import type { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
 import { SCENARIO_IDS, type ScenarioId } from '../election/scenarios/scenarioTypes';
+import type { DifficultyService } from '../core/difficulty/DifficultyService';
+import { DIFFICULTY_LEVELS } from '../core/difficulty/difficultyProfiles';
 
 export interface ScenarioDebugPanelOptions {
   parent: HTMLElement;
   director: ProceduralScenarioDirector;
+  /** Development only: switch difficulty mid-run (production keeps it fixed once Act 1 begins). */
+  difficulty?: DifficultyService;
 }
 
 const LABELS: Record<ScenarioId, string> = {
@@ -49,6 +53,20 @@ export class ScenarioDebugPanel {
       this.render();
     });
     root.appendChild(reopen);
+    if (options.difficulty) {
+      for (const level of DIFFICULTY_LEVELS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `scenario-debug-difficulty-${level}`;
+        b.textContent = level[0]!.toUpperCase();
+        b.title = `Difficulty: ${level}`;
+        b.addEventListener('click', () => {
+          options.difficulty!.setLevel(level, { force: true });
+          this.render();
+        });
+        root.appendChild(b);
+      }
+    }
     options.parent.appendChild(root);
     this.rootEl = root;
     this.statusEl = status;
@@ -59,7 +77,8 @@ export class ScenarioDebugPanel {
     if (!this.statusEl) return;
     const s = this.options.director.snapshot();
     const active = s.active.map((a) => `${a.scenario}:${a.phase}`).join(', ') || 'none';
-    this.statusEl.textContent = `Cases: ${active}${s.armed ? ` (waiting for voter: ${s.armed})` : ''}${s.cutoff ? ' [line closed]' : ''}`;
+    const level = this.options.difficulty ? `[${this.options.difficulty.level}] ` : '';
+    this.statusEl.textContent = `${level}Cases: ${active}${s.armed ? ` (waiting for voter: ${s.armed})` : ''}${s.cutoff ? ' [line closed]' : ''}`;
   }
 
   dispose(): void {
