@@ -92,7 +92,17 @@ export interface DifficultyProfile {
   /** Whether noticing something also shows a short "you notice..." line. */
   readonly observationContextLine: boolean;
 
-  // ---- 10. Later Acts (read by nothing yet) ---------------------------------------------
+  // ---- 10. Crowd mood (Act 2) ------------------------------------------------------------
+  // Short-term feelings of the people at the polling unit. Difficulty changes how fast mood moves and
+  // how much it spreads, never what causes it and never election procedure.
+  /** Scales how far things going wrong raise tension (> 1 = worsens faster). */
+  readonly moodDegradationMultiplier: number;
+  /** Scales how fast the crowd settles on its own and how much good news helps (> 1 = recovers faster). */
+  readonly moodRecoveryMultiplier: number;
+  /** Scales how strongly one person's feelings pass to the people around them (1 = baseline). */
+  readonly moodSpreadMultiplier: number;
+
+  // ---- 11. Later Acts (read by nothing yet) ---------------------------------------------
   /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
   readonly threatDetectionAssistance: number;
   /** Scales how severe poor polling-unit readiness will be in later crises. */
@@ -128,6 +138,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     observationConeDegrees: 70,
     observationMarker: 'strong',
     observationContextLine: true,
+    moodDegradationMultiplier: 0.6,
+    moodRecoveryMultiplier: 1.5,
+    moodSpreadMultiplier: 0.6,
     threatDetectionAssistance: 1,
     futureReadinessPressure: 0.75,
   },
@@ -160,6 +173,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     observationConeDegrees: 55,
     observationMarker: 'brief',
     observationContextLine: true,
+    moodDegradationMultiplier: 1,
+    moodRecoveryMultiplier: 1,
+    moodSpreadMultiplier: 1,
     threatDetectionAssistance: 0.6,
     futureReadinessPressure: 1,
   },
@@ -191,6 +207,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     observationConeDegrees: 40,
     observationMarker: 'none',
     observationContextLine: false,
+    moodDegradationMultiplier: 1.4,
+    moodRecoveryMultiplier: 0.7,
+    moodSpreadMultiplier: 1.6,
     threatDetectionAssistance: 0.3,
     futureReadinessPressure: 1.3,
   },

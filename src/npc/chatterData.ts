@@ -1,10 +1,13 @@
 import type { LanguageId } from '../core/i18n/types';
+import type { CrowdMoodState } from '../election/mood/crowdMoodTypes';
 
-export type ChatterCategory = 'waiting' | 'heat' | 'queue_movement' | 'first_timer' | 'small_talk' | 'observation';
+export type ChatterCategory = 'waiting' | 'heat' | 'queue_movement' | 'first_timer' | 'small_talk' | 'observation' | 'mood';
 
 export interface ChatterItem {
   readonly id: string;
   readonly category: ChatterCategory;
+  /** Only said while the crowd is in one of these moods (mood lines). Items without it are ordinary ambient talk. */
+  readonly moods?: readonly CrowdMoodState[];
   /** Fictional context weight or condition if needed */
   readonly text: Record<LanguageId, string>;
 }
@@ -176,6 +179,139 @@ export const DELAY_CHATTER: readonly ChatterItem[] = [
     text: {
       en: 'Hopefully they fix it soon. The line is patient.',
       pcm: 'Hope say dem go fix am soon. Di line dey patient.',
+    },
+  },
+];
+
+/**
+ * Lines for a crowd that is not calm. Each is said only in its own mood. They describe worry, impatience
+ * and wanting to leave; none names a candidate, a party or a real person, and none blames anyone.
+ */
+export const MOOD_CHATTER: readonly ChatterItem[] = [
+  {
+    id: 'mood_con_1',
+    category: 'mood',
+    moods: ['concerned'],
+    text: {
+      en: "Is it me, or is this taking longer than before?",
+      pcm: "Na me only, or e don dey slow pass before?",
+    },
+  },
+  {
+    id: 'mood_con_2',
+    category: 'mood',
+    moods: ['concerned'],
+    text: {
+      en: "I hope they sort it out soon.",
+      pcm: "I hope say dem go fix am soon.",
+    },
+  },
+  {
+    id: 'mood_con_3',
+    category: 'mood',
+    moods: ['concerned'],
+    text: {
+      en: "Let us just see how it goes.",
+      pcm: "Make we just see how e go be.",
+    },
+  },
+  {
+    id: 'mood_fru_1',
+    category: 'mood',
+    moods: ['frustrated'],
+    text: {
+      en: "We have been standing here too long. Somebody should say something.",
+      pcm: "We don stand here too long. Somebody suppose talk something.",
+    },
+  },
+  {
+    id: 'mood_fru_2',
+    category: 'mood',
+    moods: ['frustrated'],
+    text: {
+      en: "Why is nobody telling us what is happening?",
+      pcm: "Why nobody dey tell us wetin dey happen?",
+    },
+  },
+  {
+    id: 'mood_fru_3',
+    category: 'mood',
+    moods: ['frustrated'],
+    text: {
+      en: "I came early for this. It is not fair.",
+      pcm: "I come early for this thing. E no fair.",
+    },
+  },
+  {
+    id: 'mood_fru_4',
+    category: 'mood',
+    moods: ['frustrated'],
+    text: {
+      en: "Everyone is getting restless now.",
+      pcm: "Everybody don start to dey vex.",
+    },
+  },
+  {
+    id: 'mood_anx_1',
+    category: 'mood',
+    moods: ['anxious'],
+    text: {
+      en: "I do not like how tense it is getting here.",
+      pcm: "I no like how tension dey build for here.",
+    },
+  },
+  {
+    id: 'mood_anx_2',
+    category: 'mood',
+    moods: ['anxious'],
+    text: {
+      en: "Maybe I should come back later.",
+      pcm: "Maybe make I come back later.",
+    },
+  },
+  {
+    id: 'mood_anx_3',
+    category: 'mood',
+    moods: ['anxious'],
+    text: {
+      en: "Please, can someone tell us if it is safe to wait?",
+      pcm: "Abeg, person fit tell us if e safe to wait?",
+    },
+  },
+  {
+    id: 'mood_anx_4',
+    category: 'mood',
+    moods: ['anxious'],
+    text: {
+      en: "People are starting to talk loudly. I am worried.",
+      pcm: "People don start to talk loud. I dey worry.",
+    },
+  },
+  {
+    id: 'mood_pan_1',
+    category: 'mood',
+    moods: ['panicked'],
+    text: {
+      en: "We cannot stay like this! What is going on?",
+      pcm: "We no fit stay like this! Wetin dey happen?",
+    },
+  },
+  {
+    id: 'mood_pan_2',
+    category: 'mood',
+    moods: ['panicked'],
+    text: {
+      en: "I am going home. This is too much.",
+      pcm: "I dey go house. E don too much.",
+    },
+  },
+  {
+    id: 'mood_pan_3',
+    category: 'mood',
+    moods: ['panicked'],
+    text: {
+      en: "Somebody please, help us stay calm!",
+      pcm: "Abeg somebody, help us calm down!",
     },
   },
 ];

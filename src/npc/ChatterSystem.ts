@@ -2,7 +2,8 @@ import { TypedEmitter } from '../core/TypedEmitter';
 import type { LocalizationService } from '../core/i18n/LocalizationService';
 import type { LanguageId } from '../core/i18n/types';
 import type { Civilian } from './Civilian';
-import { ACT_1_CHATTER, type ChatterItem } from './chatterData';
+import type { CrowdMoodState } from '../election/mood/crowdMoodTypes';
+import { ACT_1_CHATTER, MOOD_CHATTER, type ChatterItem } from './chatterData';
 
 export interface ActiveChatter {
   readonly id: string;
@@ -20,9 +21,22 @@ export interface ChatterEvents {
   chatterCleared: { readonly speakerId: string };
 }
 
+/** What the crowd's mood does to chatter. Read each time a line is chosen; calm leaves chatter exactly as it was. */
+export interface ChatterMood {
+  readonly state: CrowdMoodState;
+  /** Scales the gap between lines (< 1 = more often). */
+  readonly intervalScale: number;
+  /** Chance that the next line is a mood line. */
+  readonly lineChance: number;
+}
+
 export interface ChatterSystemOptions {
   readonly i18n: LocalizationService;
   readonly chatterPool?: readonly ChatterItem[];
+  /** Lines for a crowd that is not calm (default: the built-in mood lines). */
+  readonly moodPool?: readonly ChatterItem[];
+  /** The crowd's mood right now, if there is one. */
+  readonly mood?: () => ChatterMood;
   /** Minimum interval in seconds between chatter lines across the entire polling unit (default: 14s) */
   readonly minIntervalSeconds?: number;
   /** Maximum interval in seconds (default: 26s) */
@@ -48,6 +62,8 @@ export class ChatterSystem {
   readonly events = new TypedEmitter<ChatterEvents>();
   private readonly i18n: LocalizationService;
   private readonly pool: readonly ChatterItem[];
+  private readonly moodPool: readonly ChatterItem[];
+  private readonly mood: (() => ChatterMood) | null;
   private readonly minInterval: number;
   private readonly maxInterval: number;
   private readonly bubbleDuration: number;
@@ -62,6 +78,8 @@ export class ChatterSystem {
   constructor(options: ChatterSystemOptions) {
     this.i18n = options.i18n;
     this.pool = options.chatterPool ?? ACT_1_CHATTER;
+    this.moodPool = options.moodPool ?? MOOD_CHATTER;
+    this.mood = options.mood ?? null;
     this.minInterval = options.minIntervalSeconds ?? 14;
     this.maxInterval = options.maxIntervalSeconds ?? 26;
     this.bubbleDuration = options.bubbleDurationSeconds ?? 4.5;
@@ -120,7 +138,7 @@ export class ChatterSystem {
 
     // 2. Advance interval timer towards next chatter line
     this.timer += dt;
-    if (this.timer >= this.nextInterval && !this.activeChatter) {
+    if (this.timer >= this.nextInterval * this.intervalScale() && !this.activeChatter) {
       this.timer = 0;
       this.nextInterval = this.randomRange(this.minInterval, this.maxInterval);
       this.triggerRandomChatter(playerX, playerZ, civilians);
@@ -177,9 +195,7 @@ export class ChatterSystem {
     // 3. Pick chatter line avoiding recent repeats
     let item = forcedItem;
     if (!item) {
-      const candidates = this.pool.filter((it) => !this.recentItemIds.includes(it.id));
-      const chosenPool = candidates.length > 0 ? candidates : this.pool;
-      item = chosenPool[Math.floor(Math.random() * chosenPool.length)]!;
+      item = this.pickMoodLine() ?? this.pickAmbientLine();
     }
 
     // Update recent memory buffer (keep last 6 items)
@@ -203,6 +219,26 @@ export class ChatterSystem {
 
     this.events.emit('chatterSpoken', this.activeChatter);
     return this.activeChatter;
+  }
+
+  private intervalScale(): number {
+    const s = this.mood?.().intervalScale ?? 1;
+    return Number.isFinite(s) && s > 0 ? s : 1;
+  }
+
+  private pickAmbientLine(): ChatterItem {
+    const candidates = this.pool.filter((it) => !this.recentItemIds.includes(it.id));
+    const chosenPool = candidates.length > 0 ? candidates : this.pool;
+    return chosenPool[Math.floor(Math.random() * chosenPool.length)]!;
+  }
+
+  /** A line for the crowd's current mood, or null (calm, or the dice say ordinary talk this time). Draws no dice when calm. */
+  private pickMoodLine(): ChatterItem | null {
+    const m = this.mood?.();
+    if (!m || m.lineChance <= 0 || Math.random() >= m.lineChance) return null;
+    const fresh = this.moodPool.filter((it) => it.moods?.includes(m.state) && !this.recentItemIds.includes(it.id));
+    const all = fresh.length > 0 ? fresh : this.moodPool.filter((it) => it.moods?.includes(m.state));
+    return all.length > 0 ? all[Math.floor(Math.random() * all.length)]! : null;
   }
 
   private formatSpeakerLabel(civilian: Civilian): string {

@@ -74,7 +74,28 @@ export interface PollingPopulationDirectorOptions {
    * odds of a lull or a close pair; it never raises `maxTotalCivilians` or the queue size.
    */
   readonly arrivalPressure?: () => ArrivalPressure;
+  /** The crowd's mood, read live. Defaults to neutral. */
+  readonly mood?: () => PopulationMood;
 }
+
+/**
+ * What the crowd's mood does to the people at the polling unit (from `CrowdMood`, read live). The neutral
+ * value changes nothing. These only nudge what voters do around the line; who may vote and the order of the
+ * line are never touched, and nobody who is already in the line is ever turned away.
+ */
+export interface PopulationMood {
+  readonly postVoteWeights: { readonly leave: number; readonly observe: number; readonly socialize: number; readonly stand_alone: number };
+  /** Chance a voter who has not joined the line goes home instead. */
+  readonly turnAwayChance: number;
+  /** Scales how long people linger (> 1 = longer). */
+  readonly idleDwellScale: number;
+}
+
+export const NEUTRAL_POPULATION_MOOD: PopulationMood = {
+  postVoteWeights: { leave: 1, observe: 1, socialize: 1, stand_alone: 1 },
+  turnAwayChance: 0,
+  idleDwellScale: 1,
+};
 
 export interface ArrivalPressure {
   /** > 1 shortens gaps between arrivals. */
@@ -88,6 +109,8 @@ const NEUTRAL_PRESSURE: ArrivalPressure = { arrivalPressureMultiplier: 1, longPa
 export interface PopulationDirectorEvents {
   civilianArrived: { readonly id: string };
   civilianQueued: { readonly id: string };
+  /** A voter who had not joined the line decided to go home. */
+  civilianDiscouraged: { readonly id: string };
   civilianDeparted: { readonly id: string };
   groupFormed: { readonly id: string; readonly memberCount: number };
   groupDissolved: { readonly id: string };
@@ -134,6 +157,9 @@ export class PollingPopulationDirector {
   private readonly socialGroups: SocialGroup[] = [];
 
   private readonly arrivalPressure: () => ArrivalPressure;
+  private readonly mood: () => PopulationMood;
+  /** Voters who have already had their one chance to turn back (so it is decided once, not every frame). */
+  private readonly turnAwayDecided = new Set<string>();
   private arrivalTimer = 0;
   private nextArrivalInterval = 5;
   private idCounter = 10;
@@ -151,6 +177,7 @@ export class PollingPopulationDirector {
     this.exitRoute = options.exitRoute ?? getVoterExitRoute();
     this.observationPoses = options.observationPoses ?? getObservationPoses();
     this.arrivalPressure = options.arrivalPressure ?? (() => NEUTRAL_PRESSURE);
+    this.mood = options.mood ?? (() => NEUTRAL_POPULATION_MOOD);
 
     this.nextArrivalInterval = this.randomRange(
       this.config.arrivalIntervalSeconds[0],
@@ -347,6 +374,7 @@ export class PollingPopulationDirector {
     this.burstScheduled = false;
     this.lateArrivalsLeft = 0;
     this.sawClosedLine = false;
+    this.turnAwayDecided.clear();
     this.nextArrivalInterval = this.randomRange(
       this.config.arrivalIntervalSeconds[0],
       this.config.arrivalIntervalSeconds[1],
@@ -469,7 +497,7 @@ export class PollingPopulationDirector {
       const loiter = this.queue.pickStandingSpot(civ.id, LOITER_SPOTS, this.idCounter);
       const route = getEntranceRouteTo(spawnPoint, loiter);
       civ.walkTo(loiter, 'loitering', route);
-      civ.stateTimer = this.randomRange(12, 22);
+      civ.stateTimer = this.randomRange(12, 22) * this.dwell();
     } else {
       // Walks, via the gate, to the queue approach behind the last slot; a slot is given on arrival there.
       const route = getEntranceRouteTo(spawnPoint, approach);
@@ -498,6 +526,8 @@ export class PollingPopulationDirector {
             civ.leave(getTurnAwayRoute());
             continue;
           }
+          // A worried crowd puts some people off: they turn back at the gate, before they are in the line.
+          if (this.decidesToTurnBack(civ)) continue;
           // Only the voter nearest the line may enter. Let the previous entrant
           // clear the approach before the next reservation is made.
           const tailId = this.queue.order.at(-1);
@@ -517,6 +547,7 @@ export class PollingPopulationDirector {
       } else if (civ.state === 'loitering') {
         // If loitering pre-vote civilian's pause timer expired, head to queue
         if (!civ.hasVoted && civ.stateTimer <= 0 && !civ.isMoving) {
+          if (this.decidesToTurnBack(civ)) continue;
           civ.walkTo({ ...approach, yaw: Math.PI }, 'arriving');
         } else if (civ.hasVoted && civ.stateTimer <= 0 && !civ.isMoving) {
           // Post-vote loiterer ready to depart
@@ -548,7 +579,7 @@ export class PollingPopulationDirector {
       center,
       members,
       timer: 0,
-      maxDuration: duration ?? this.randomRange(25, 45),
+      maxDuration: (duration ?? this.randomRange(25, 45)) * this.dwell(),
     };
 
     const count = members.length;
@@ -640,6 +671,8 @@ export class PollingPopulationDirector {
   }
 
   private handlePostVote(civilian: Civilian): void {
+    // What people do after voting is settled as they finish, so it follows how the crowd feels right now.
+    if (!this.isNeutralWeights(this.mood().postVoteWeights)) civilian.postVoteChoice = this.pickPostVoteChoice();
     const choice = civilian.postVoteChoice;
 
     if (choice === 'leave') {
@@ -688,20 +721,47 @@ export class PollingPopulationDirector {
       const spot = this.queue.pickStandingSpot(civilian.id, LOITER_SPOTS, this.idCounter);
       const loiterRoute = getVoterObservationRoute(spot);
       civilian.walkTo(spot, 'loitering', loiterRoute);
-      civilian.stateTimer = this.randomRange(30, 50);
+      civilian.stateTimer = this.randomRange(30, 50) * this.dwell();
     }
   }
 
   private pickPostVoteChoice(): PostVoteChoice {
-    const r = Math.random();
-    const pLeave = this.config.leaveProbability;
-    const pObs = pLeave + this.config.observeProbability;
-    const pSoc = pObs + this.config.socializeProbability;
+    const w = this.mood().postVoteWeights;
+    const pLeave = this.config.leaveProbability * w.leave;
+    const pObs = pLeave + this.config.observeProbability * w.observe;
+    const pSoc = pObs + this.config.socializeProbability * w.socialize;
+    const total = pSoc + this.config.standAloneProbability * w.stand_alone;
+    // With neutral weights `total` is the configured total and this is the original draw.
+    const r = Math.random() * (total > 0 ? total : 1);
 
     if (r < pLeave) return 'leave';
     if (r < pObs) return 'observe';
     if (r < pSoc) return 'socialize';
     return 'stand_alone';
+  }
+
+  private isNeutralWeights(w: PopulationMood['postVoteWeights']): boolean {
+    return w.leave === 1 && w.observe === 1 && w.socialize === 1 && w.stand_alone === 1;
+  }
+
+  private dwell(): number {
+    const d = this.mood().idleDwellScale;
+    return Number.isFinite(d) && d > 0 ? d : 1;
+  }
+
+  /**
+   * One chance, per voter who is not yet in the line, to decide to go home. Rolls no dice while the crowd is
+   * calm. Returns true if they turned back (they are already on their way out).
+   */
+  private decidesToTurnBack(civ: Civilian): boolean {
+    if (this.turnAwayDecided.has(civ.id)) return false;
+    const chance = this.mood().turnAwayChance;
+    if (!(chance > 0)) return false;
+    this.turnAwayDecided.add(civ.id);
+    if (Math.random() >= chance) return false;
+    civ.leave(getTurnAwayRoute());
+    this.events.emit('civilianDiscouraged', { id: civ.id });
+    return true;
   }
 
   private randomRange(min: number, max: number): number {

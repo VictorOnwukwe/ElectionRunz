@@ -153,6 +153,8 @@ Without a profile, each system behaves as it did before.
 
 **Observation (Act 2):** after voting, people nearby speak up about trouble at every level. Easy also shows a ring marker whenever you are near it and a short "you notice" line (14 m reach, 0.4 s look). Medium shows the marker briefly once noticed (10 m, 1 s). Hard has no markers or lines (7 m, 1.8 s): read the queue and the people.
 
+**Crowd mood (Act 2):** the crowd's short-term feeling (calm to panicked) rises when things go wrong in front of people (a stalled line, a closed line, a long wait, ignored cases) and falls as people are helped or officials restore order; it always drifts back to calm. Easy degrades slowly and recovers fast; Hard degrades fast, recovers slowly and spreads between people more. Mood changes how people talk, fidget, gather, linger and leave; it never changes who can vote or the order of the line.
+
 **Readiness (Act 2):** `readinessRecoveryMultiplier` and `readinessDegradationMultiplier` scale how far each Polling Unit Readiness change moves it (Easy 1.25 / 0.75, Medium 1 / 1, Hard 0.85 / 1.25). Readiness starts at the same values at every level, so choosing Hard costs nothing up front.
 
 **Later Acts:** `threatDetectionAssistance` and `futureReadinessPressure` are in the profile for misinformation, suspicious-person and readiness systems. Nothing reads them yet.

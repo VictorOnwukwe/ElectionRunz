@@ -183,6 +183,43 @@ export const config = {
   },
 
   /**
+   * Crowd mood (Act 2): short-term. Continuous pressures push tension up only to their own ceiling, one-off
+   * events add or remove fixed amounts, and tension always drifts back toward calm. Thresholds are for
+   * entering a state; a state is left only once tension is `hysteresis` below its threshold.
+   */
+  mood: {
+    thresholds: { concerned: 20, frustrated: 40, anxious: 60, panicked: 80 },
+    hysteresis: 6,
+    decayBase: 0.5,
+    decayPerPoint: 0.02,
+    /**
+     * Tension per second, and the highest tension that pressure can reach on its own. At Medium, pressure and
+     * settling balance where rate = decayBase + decayPerPoint x tension: a stalled line alone runs into its
+     * ceiling (anxious), a late desk holds people around 50, a closed line around 45, a long line around 25. Hard pushes harder
+     * and settles slower, so it meets the ceiling instead.
+     */
+    pressures: {
+      queueHeld: { rate: 3.0, ceiling: 70 },
+      accreditationDelayed: { rate: 1.5, ceiling: 55 },
+      queueClosed: { rate: 1.4, ceiling: 60 },
+      longQueue: { rate: 1.0, ceiling: 45 },
+    },
+    longQueueLength: 5,
+    /** One-off changes in tension (negative settles the crowd). */
+    events: {
+      rumor: 8,
+      argument: 10,
+      disorder: 18,
+      line_cutoff: 8,
+      case_ignored: 6,
+      grumble: 1.5,
+      assistance_success: -10,
+      reassurance: -12,
+    },
+    spread: { rate: 0.35, from: 20, cap: 70, crowdFull: 8, gain: 0.35 },
+  },
+
+  /**
    * Polling Unit Readiness (Act 2): the unit's organisation and resilience, separate from Civic Trust.
    * Every dimension starts at the same neutral value at every difficulty; difficulty only scales how
    * far each later change moves it (see the readiness* fields of the difficulty profiles).

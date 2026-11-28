@@ -17,7 +17,7 @@ Act 1 (Prompts 1–30) is complete, including the final architecture gate and th
 
 Do not rerun them wholesale.
 
-Act 2 is in progress: follow `ACT_2_IMPLEMENTATION_PROMPTS.md` (Prompts 31–33 done; next is Prompt 34), built on the handoff contract in `PROJECT_CONTEXT.md`.
+Act 2 is in progress: follow `ACT_2_IMPLEMENTATION_PROMPTS.md` (Prompts 31–34 done; next is Prompt 35), built on the handoff contract in `PROJECT_CONTEXT.md`.
 
 ## Project Identity
 
@@ -186,6 +186,7 @@ Current/near-term:
 Act 2:
 
 - Observation (`ObservationSystem`): a new kind of issue is a new `ObservationDefinition` registered with it, not new checks in `Game`. Cues only point at things that are really happening; no detective vision, no X-ray, no always-on overlays; Hard relies on the people and the surroundings. It never pauses the simulation.
+- Crowd mood (`CrowdMood`): short-term and self-settling. Do not accumulate it, save it, or turn it into a score, and do not let it touch Civic Trust or Readiness. Report new causes with `mood.apply(kind)` or the world sample; add effects to `crowdMoodEffects.ts`. Mood may nudge how voters behave, never election procedure, and never affects anyone already in the line. Difficulty scales rates only.
 - Polling Unit Readiness (`PollingUnitReadiness`), separate from Civic Trust. Change it only with `improve` / `degrade` and a reason, from the system that owns the cause. No automatic decay, and difficulty only scales changes: it must never lower readiness by itself.
 
 Readiness should later influence:

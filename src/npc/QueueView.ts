@@ -49,6 +49,11 @@ export class QueueView {
   private readonly pantsMats: THREE.MeshStandardMaterial[] = [];
   private readonly skinMats: THREE.MeshStandardMaterial[] = [];
   private elapsed = 0;
+  /** How much people standing still fidget (1 = baseline). Set from the crowd's mood; read every frame. */
+  private fidget: () => number = () => 1;
+  /** The fidget level people have eased to (changes gradually, so a change of mood never makes anyone jump). */
+  private fidgetNow = 1;
+  private swayClock = 0;
 
   constructor(
     private readonly queue: QueueSystem,
@@ -109,8 +114,18 @@ export class QueueView {
     this.sync();
   }
 
+  setFidget(get: () => number): void {
+    this.fidget = get;
+  }
+
   update(dt: number): void {
-    if (dt > 0) this.elapsed += dt;
+    if (dt > 0) {
+      this.elapsed += dt;
+      const target = Math.max(0, this.fidget());
+      this.fidgetNow += (target - this.fidgetNow) * Math.min(1, dt * 1.5);
+      // A restless crowd shifts about more, and a little faster.
+      this.swayClock += dt * (1 + (this.fidgetNow - 1) * 0.5);
+    }
     this.sync();
   }
 
@@ -180,6 +195,8 @@ export class QueueView {
 
   private sync(): void {
     const t = this.elapsed;
+    const fidget = this.fidgetNow;
+    const sway = this.swayClock;
     const civilians = this.director ? this.director.civilians : this.queue.civilians;
 
     for (let i = 0; i < civilians.length; i++) {
@@ -210,7 +227,11 @@ export class QueueView {
       } else {
         // Standing: a slow weight shift and a tiny turn of the shoulders.
         f.body.position.y = 0;
-        f.body.rotation.set(0, Math.sin(t * 0.5 + f.phase) * f.swayAmount * 2, Math.sin(t * 0.7 + f.phase) * f.swayAmount);
+        f.body.rotation.set(
+          0,
+          Math.sin(sway * 0.5 + f.phase) * f.swayAmount * 2 * fidget,
+          Math.sin(sway * 0.7 + f.phase) * f.swayAmount * fidget,
+        );
         f.root.rotation.y = c.yaw;
       }
     }

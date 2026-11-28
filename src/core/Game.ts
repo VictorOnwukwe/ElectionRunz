@@ -13,16 +13,19 @@ import { PointerControlsSource } from '../input/PointerControlsSource';
 import { QueueSystem } from '../election/queue/QueueSystem';
 import { QueueView } from '../npc/QueueView';
 import { PollingPopulationDirector } from '../npc/PollingPopulationDirector';
-import { ChatterSystem } from '../npc/ChatterSystem';
+import { ChatterSystem, type ChatterMood } from '../npc/ChatterSystem';
+import type { CrowdMoodSample } from '../election/mood/crowdMoodTypes';
 import { DELAY_CHATTER, type ChatterItem } from '../npc/chatterData';
 import type { ObservationWorld, ObservedHelpRequest } from '../election/observation/observationTypes';
 import { AssistanceView } from '../npc/AssistanceView';
+import { CrowdMood } from '../election/mood/CrowdMood';
 import { ObservationSystem } from '../election/observation/ObservationSystem';
 import { ObservationView } from '../election/observation/ObservationView';
 import { OBSERVATION_DEFINITIONS } from '../election/observation/observationDefinitions';
 import { AssistancePanel } from '../ui/AssistancePanel';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
-import { ProceduralScenarioDirector } from '../election/scenarios/ProceduralScenarioDirector';
+import { ProceduralScenarioDirector, type ScenarioPressure } from '../election/scenarios/ProceduralScenarioDirector';
+import type { DifficultyProfile } from './difficulty/difficultyProfiles';
 import { CivicMetric } from '../election/civic/CivicMetric';
 import { PollingUnitReadiness } from '../election/readiness/PollingUnitReadiness';
 import { ReadinessDebugPanel } from '../ui/ReadinessDebugPanel';
@@ -119,6 +122,7 @@ export class Game {
    */
   readonly readiness: PollingUnitReadiness;
   readonly observation: ObservationSystem;
+  readonly mood: CrowdMood;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
   readonly scenarios: ProceduralScenarioDirector;
   readonly officials: OfficialService;
@@ -244,6 +248,7 @@ export class Game {
       },
       collision: this.world.collision,
     });
+    this.mood = new CrowdMood({ settings: this.config.mood, rates: profile });
     this.population = new PollingPopulationDirector({
       queue: this.queue,
       config: this.config.population,
@@ -251,9 +256,12 @@ export class Game {
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
       arrivalPressure: profile,
+      // How the crowd feels nudges what people do around the line. Calm changes nothing.
+      mood: () => this.mood.effects,
     });
     this.chatter = new ChatterSystem({
       i18n: this.i18n,
+      mood: () => this.chatterMood(),
     });
     this.chatterBubble = new ChatterBubbleView({
       parent: options.hud,
@@ -277,7 +285,8 @@ export class Game {
       tuning: this.config.scenarios,
       // Cases start only once the player has control, the tutorial card is gone and nothing covers the screen.
       canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive,
-      pressure: profile,
+      // A restless crowd is slower to settle when helped; a calm one leaves the difficulty's cooperation as it is.
+      pressure: () => this.scenarioPressure(),
     });
     // Helping earns a little civic standing (once per case, capped per run). Skipping costs nothing.
     this.assistance.events.on('helped', ({ id, civicDelta }) => {
@@ -311,6 +320,7 @@ export class Game {
     this.observation.events.on('noticed', ({ line }) => {
       if (line && !this.interactionPrompt.isShowingMessage) this.interactionPrompt.showMessage(this.i18n.t(line));
     });
+    this.wireCrowdMood();
     this.observationView = new ObservationView();
     this.world.scene.add(this.observationView.root);
     this.assistanceView = new AssistanceView(this.assistance);
@@ -322,6 +332,7 @@ export class Game {
       this.world.collision.addCollider({ id: `assist_${r.id}`, minX: r.x - 0.28, maxX: r.x + 0.28, minZ: r.z - 0.28, maxZ: r.z + 0.28 });
     }
     this.queueView = new QueueView(this.queue, this.population);
+    this.queueView.setFidget(() => this.mood.effects.fidgetScale);
     this.world.scene.add(this.queueView.root);
     this.officials = new OfficialService(this.queue, this.progress);
     this.accreditation = new AccreditationService(this.officials, this.config.accreditation);
@@ -470,6 +481,7 @@ export class Game {
 
     // Act 2: same world, same people, same difficulty and civic metric. Only the act and its save change.
     this.act2.events.on('started', () => {
+      this.mood.reset(); // The crowd starts calm.
       this.interactionPrompt.showMessage(this.i18n.t('act2.started'));
       this.saveAct2Checkpoint();
     });
@@ -940,6 +952,7 @@ export class Game {
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
     this.observationView.dispose();
+    this.mood.dispose();
     this.observation.dispose();
     this.scenarioDebugPanel?.dispose();
     this.readinessDebugPanel?.dispose();
@@ -1007,6 +1020,7 @@ export class Game {
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
     this.scenarios.update(dt);
+    if (this.moodActive()) this.mood.update(dt, this.moodSample());
     this.observation.update(dt, { x: pos.x, z: pos.z, yaw: this.cameraRig.yaw });
     this.observationView.update(dt, this.observation.markers());
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
@@ -1097,6 +1111,7 @@ export class Game {
     // Scenarios first: they hand voters, the line and any equipment trouble back before those reset.
     this.scenarios.reset();
     this.observation.reset();
+    this.mood.reset();
     this.queueDisruptionCount = 0;
     this.civic.reset();
     this.readiness.reset();
@@ -1142,6 +1157,71 @@ export class Game {
       this.loop.start();
     }
   };
+
+  /** Crowd mood only exists once the player has voted: Act 1 behaves exactly as it always did. */
+  private moodActive(): boolean {
+    return this.progress.state.act === 'act2_polling';
+  }
+
+  private moodSample(): CrowdMoodSample {
+    const civs = this.population.civilians;
+    let delayed = false;
+    for (const c of civs) {
+      if (c.heldFor === 'bvas') {
+        delayed = true;
+        break;
+      }
+    }
+    return {
+      queueHeld: this.queue.isProgressHeld,
+      queueClosed: this.queue.isClosed,
+      queueLength: this.queue.length,
+      accreditationDelayed: delayed,
+      crowdSize: civs.length,
+    };
+  }
+
+  private wireCrowdMood(): void {
+    const when = (fn: () => void) => () => {
+      if (this.moodActive()) fn();
+    };
+    this.assistance.events.on('helped', when(() => this.mood.apply('assistance_success')));
+    this.scenarios.events.on('mood', when(() => this.mood.apply('grumble')));
+    this.scenarios.events.on('cutoffChanged', ({ closed }) => {
+      if (closed && this.moodActive()) this.mood.apply('line_cutoff');
+    });
+    this.scenarios.events.on('ended', ({ scenarioId, helped, reason }) => {
+      if (reason !== 'done' || !this.moodActive()) return;
+      // Officials getting the line moving again settles people; a voter nobody helped leaves a sour note.
+      if (scenarioId === 'bvas_malfunction' || scenarioId === 'queue_cutoff') this.mood.apply('reassurance');
+      else if (!helped) this.mood.apply('case_ignored');
+    });
+  }
+
+  private readonly chatterMoodCache = new Map<string, ChatterMood>();
+
+  private chatterMood(): ChatterMood {
+    const state = this.mood.state;
+    let m = this.chatterMoodCache.get(state);
+    if (!m) {
+      const e = this.mood.effects;
+      m = { state, intervalScale: e.chatterIntervalScale, lineChance: e.moodLineChance };
+      this.chatterMoodCache.set(state, m);
+    }
+    return m;
+  }
+
+  private scenarioPressureCache: { base: DifficultyProfile; coop: number; value: ScenarioPressure } | null = null;
+
+  private scenarioPressure(): ScenarioPressure {
+    const base = this.difficulty.profile;
+    const coop = this.mood.effects.cooperation;
+    const c = this.scenarioPressureCache;
+    if (c && c.base === base && c.coop === coop) return c.value;
+    const value: ScenarioPressure = coop === 1 ? base : { ...base, npcCooperation: base.npcCooperation * coop };
+    this.scenarioPressureCache = { base, coop, value };
+    return value;
+  }
 
   /** Observation's plain-data view of the polling unit. */
   private observationWorld(): ObservationWorld {
@@ -1200,7 +1280,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
-      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
+      `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  mood ${this.mood.state} ${this.mood.snapshot().intensity.toFixed(0)}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option
