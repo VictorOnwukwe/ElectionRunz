@@ -10,7 +10,7 @@ Election Day (Election Runz project) is a browser-based 3D Nigerian civic-action
 
 **User-reported completed and committed: Prompts 1–34.** Act 1 completed through Prompt 30. Act 2 Prompts 31–34 established its phase architecture, Polling Unit Readiness, observation/situational awareness and local crowd mood. The repository itself was not inspected for this documentation revision; agents must verify actual code and preserve working behavior.
 
-**Next task: Prompt 35 — Introduce the authoritative election clock and release progression.** Use `ACT_2_IMPLEMENTATION_PROMPTS.md` from this bundle. It replaces the original Act 2 plan after Prompt 34. Prompts 31–34 are retained as completed history; never rerun earlier prompts wholesale. Keep the existing Act 1 prompt file as historical reference. A targeted motorcycle-arrival retrofit is scheduled at Prompt 52, not an instruction to restart Act 1.
+**Prompt 35 (election clock) is implemented in the working tree (`src/election/clock/ElectionClock.ts`, config `clock`); pending commit.** **Next task: Prompt 36 — investigation, evidence and scenario contracts.** (Prompt 35 was: Introduce the authoritative election clock and release progression.) Use `ACT_2_IMPLEMENTATION_PROMPTS.md` from this bundle. It replaces the original Act 2 plan after Prompt 34. Prompts 31–34 are retained as completed history; never rerun earlier prompts wholesale. Keep the existing Act 1 prompt file as historical reference. A targeted motorcycle-arrival retrofit is scheduled at Prompt 52, not an instruction to restart Act 1.
 
 ## Sources of truth
 

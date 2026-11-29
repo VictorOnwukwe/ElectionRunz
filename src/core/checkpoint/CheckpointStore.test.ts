@@ -221,6 +221,24 @@ describe('CheckpointStore', () => {
       expect(new CheckpointStore({ storage }).state!.readiness).toEqual({});
     });
 
+    it('stores the election clock time from the provider (or the input), validated, in any act', () => {
+      const base = { isAccredited: true, hasBallot: false, hasSelectedVote: true, hasVoted: true, spawnId: 'ballot_deposit_point' } as const;
+      const s = new CheckpointStore({ storage });
+      s.save({ ...base, act: 'act2_polling', phase: 'observe_polling' });
+      expect(new CheckpointStore({ storage }).state!.clockSeconds).toBeUndefined(); // old-style save: clock starts fresh
+      let t = 1234.5;
+      s.setClockProvider(() => t);
+      s.save({ ...base, act: 'act2_polling', phase: 'observe_polling' });
+      expect(new CheckpointStore({ storage }).state!.clockSeconds).toBe(1234.5);
+      s.save({ isAccredited: false, hasBallot: false, hasSelectedVote: false, hasVoted: false, spawnId: 'player_spawn', phase: 'arrival' });
+      expect(new CheckpointStore({ storage }).state!.clockSeconds).toBe(1234.5);
+      t = Number.NaN;
+      s.save({ ...base, act: 'act2_polling', phase: 'observe_polling' });
+      expect(new CheckpointStore({ storage }).state!.clockSeconds).toBeUndefined();
+      storage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify({ version: 1, gameplay: { ...base, act: 'act2_polling', phase: 'stabilization', clockSeconds: -3 } }));
+      expect(new CheckpointStore({ storage }).state!.clockSeconds).toBeUndefined();
+    });
+
     it('refuses a phase that belongs to a different act, on save and on load', () => {
       const s = new CheckpointStore({ storage });
       // @ts-expect-error: queue is an Act 1 phase

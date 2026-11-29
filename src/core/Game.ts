@@ -29,6 +29,9 @@ import type { DifficultyProfile } from './difficulty/difficultyProfiles';
 import { CivicMetric } from '../election/civic/CivicMetric';
 import { PollingUnitReadiness } from '../election/readiness/PollingUnitReadiness';
 import { ReadinessDebugPanel } from '../ui/ReadinessDebugPanel';
+import { ElectionClock } from '../election/clock/ElectionClock';
+import { ClockIndicator } from '../ui/ClockIndicator';
+import { ClockDebugPanel } from '../ui/ClockDebugPanel';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
@@ -121,6 +124,8 @@ export class Game {
    * changed only through `improve` / `degrade` by the systems that own the cause.
    */
   readonly readiness: PollingUnitReadiness;
+  /** The one simulation clock (fictional time). Routines, missions, the director and the HUD read it; none keep their own timer. */
+  readonly clock: ElectionClock;
   readonly observation: ObservationSystem;
   readonly mood: CrowdMood;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
@@ -151,6 +156,8 @@ export class Game {
   private readonly assistancePanel: AssistancePanel;
   private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
   private readonly readinessDebugPanel: ReadinessDebugPanel | null;
+  private readonly clockIndicator: ClockIndicator;
+  private readonly clockDebugPanel: ClockDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -278,6 +285,8 @@ export class Game {
       // Difficulty scales how far each change moves readiness; it never moves it by itself.
       rates: profile,
     });
+    this.clock = new ElectionClock(this.config.clock);
+    this.checkpoint.setClockProvider(() => this.clock.toSave());
     this.scenarios = new ProceduralScenarioDirector({
       queue: this.queue,
       population: this.population,
@@ -490,6 +499,14 @@ export class Game {
     });
     // Readiness changes are discrete events (never per frame), so each one is saved while in Act 2.
     this.readiness.events.on('changed', () => this.saveAct2Checkpoint());
+    // Time: milestones are discrete too. The pre_close milestone asks the phase owner to move Act 2 to
+    // pre_close whenever that is a legal step; it never ends Act 2 or closes voting by itself.
+    this.clock.events.on('milestone', () => {
+      this.syncPreClosePhase();
+      this.saveAct2Checkpoint();
+    });
+    this.progress.events.on('phaseChanged', () => this.syncPreClosePhase());
+    this.progress.events.on('actChanged', () => this.syncPreClosePhase());
 
     this.tutorial = new TutorialProgression({
       machine: this.progress,
@@ -606,6 +623,9 @@ export class Game {
       import.meta.env.DEV && this.config.debug.enabled
         ? new ReadinessDebugPanel({ parent: options.hud, readiness: this.readiness })
         : null;
+    this.clockIndicator = new ClockIndicator({ parent: options.hud, i18n: this.i18n, clock: this.clock });
+    this.clockDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled ? new ClockDebugPanel({ parent: options.hud, clock: this.clock }) : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -808,6 +828,11 @@ export class Game {
       });
       this.restartMenu.append(button);
     }
+    // Opening the replay/settings menu is an explicit pause: the clock and the whole simulation hold still.
+    this.restartMenu.addEventListener('toggle', () => {
+      if (this.restartMenu.open) this.clock.pause('settings');
+      else this.clock.resume('settings');
+    });
     const localizeRestart = () => {
       restartLabel.textContent = this.i18n.t('restart.menu');
       restart.textContent = this.i18n.t('restart.replay');
@@ -879,6 +904,8 @@ export class Game {
       }
       // Readiness first: entering Act 2 below saves a checkpoint, which must carry the restored values.
       if (cp.act === 'act2_polling') this.readiness.restore(cp.readiness);
+      // Time resumes from the saved moment; nothing is added for the time the game was closed.
+      this.clock.restore(cp.clockSeconds);
       this.officials.restoreState(cp);
       if (cp.hasBallot) {
         this.world.player.setHasBallot(true);
@@ -957,6 +984,9 @@ export class Game {
     this.scenarioDebugPanel?.dispose();
     this.readinessDebugPanel?.dispose();
     this.readiness.dispose();
+    this.clockDebugPanel?.dispose();
+    this.clockIndicator.dispose();
+    this.clock.dispose();
     this.scenarios.dispose();
     this.assistance.dispose();
     this.chatterBubble.dispose();
@@ -1007,6 +1037,19 @@ export class Game {
     // Order: read input -> simulate -> interactions -> tutorial -> camera.
     // Look is always drained so nothing queued before control begins can jump the camera later.
     this.input.consumeLook(this.lookDelta);
+    // The clock starts when the player takes control (Act 1 leaves setup) and slows while a conversation is read.
+    if (active) this.clock.start();
+    this.clock.setReading(this.assistance.isActive);
+    // Explicit pause (settings menu, dev pause): the simulation holds still; only the display redraws.
+    if (this.clock.isPaused) {
+      this.clockIndicator.update();
+      this.clockDebugPanel?.render();
+      this.input.endFrame();
+      return;
+    }
+    this.clock.update(dt);
+    this.clockIndicator.update();
+    this.clockDebugPanel?.render();
     // While the accreditation card is up the player stands still; looking around stays free.
     const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked;
     if (active) {
@@ -1048,6 +1091,14 @@ export class Game {
     this.cameraRig.update(dt);
     this.debug?.update(frame);
     this.input.endFrame();
+  }
+
+  /** After the pre_close milestone, moves Act 2 to pre_close when that is a legal step (once, no loops). */
+  private syncPreClosePhase(): void {
+    if (!this.clock.hasFired('pre_close')) return;
+    const s = this.progress.state;
+    if (s.act !== 'act2_polling' || s.phase === 'pre_close' || s.phase === 'complete') return;
+    if (this.progress.canTransitionToPhase('pre_close')) this.progress.transitionToPhase('pre_close');
   }
 
   /** Act 2 saves only where the act stands; the player has voted, so nothing about the ballot is kept. */
@@ -1115,6 +1166,7 @@ export class Game {
     this.queueDisruptionCount = 0;
     this.civic.reset();
     this.readiness.reset();
+    this.clock.reset();
     this.population.reset(); // Also resets the queue before reseeding civilians.
     this.chatter.reset();
     this.assistance.reset();
@@ -1151,10 +1203,13 @@ export class Game {
   private readonly handleVisibility = (): void => {
     // Pause while hidden; the clamped delta covers the rest on resume.
     if (document.hidden) {
+      this.clock.pause('hidden');
+      this.saveAct2Checkpoint();
       this.input.releaseAll();
       this.loop.stop();
-    } else if (this.wantsRunning && !this.disposed) {
-      this.loop.start();
+    } else {
+      this.clock.resume('hidden');
+      if (this.wantsRunning && !this.disposed) this.loop.start();
     }
   };
 
@@ -1280,6 +1335,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `clock ${this.clock.timeText}${this.clock.started ? '' : ' (not started)'}${this.clock.isPaused ? ' PAUSED' : ''}\n` +
       `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  mood ${this.mood.state} ${this.mood.snapshot().intensity.toFixed(0)}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +

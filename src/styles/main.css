@@ -671,3 +671,40 @@ html, body { touch-action: manipulation; }
   font: inherit;
   cursor: pointer;
 }
+
+/* Election clock HUD readout (fictional time) */
+.hud-clock-indicator {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 48px);
+  left: calc(env(safe-area-inset-left) + 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  color: #e2e8f0;
+  pointer-events: none;
+  z-index: 10;
+  user-select: none;
+}
+.hud-clock-label { font-size: 11px; font-weight: 500; color: #94a3b8; }
+.hud-clock-value { font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; }
+.hud-clock-indicator.paused .hud-clock-value { opacity: 0.6; }
+
+/* Development-only election clock controls */
+.clock-debug {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #9fd2e8;
+  white-space: pre;
+}
+.clock-debug button { font: inherit; padding: 2px 6px; margin-right: 3px; }

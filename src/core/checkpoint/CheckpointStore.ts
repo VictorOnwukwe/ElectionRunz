@@ -34,6 +34,8 @@ export interface CheckpointFields {
    * saves written before readiness existed; the readiness service validates and clamps it on restore.
    */
   readonly readiness?: Readonly<Record<string, number>>;
+  /** Fictional election-clock seconds elapsed when saved. Absent in older saves (the clock then starts fresh). */
+  readonly clockSeconds?: number;
   readonly timestamp: number;
 }
 
@@ -95,6 +97,7 @@ export class CheckpointStore {
   private readonly storage: StorageAdapter;
   private readonly storageKey: string;
   private currentSave: SaveDataV1;
+  private clockProvider: (() => number) | null = null;
 
   constructor(options?: CheckpointStoreOptions) {
     this.storage =
@@ -114,7 +117,13 @@ export class CheckpointStore {
     return this.currentSave.gameplay ? { ...this.currentSave.gameplay } : null;
   }
 
+  /** Every save then carries the election clock's elapsed time, so callers need not pass it. */
+  setClockProvider(provider: (() => number) | null): void {
+    this.clockProvider = provider;
+  }
+
   save(gameplay: CheckpointInput): boolean {
+    const clockSeconds = this.clockProvider?.() ?? gameplay.clockSeconds;
     const act: CheckpointAct = gameplay.act ?? 'act1_vote';
     if (!isPhaseOf(act, gameplay.phase)) return false;
     // Act 2 is only reached after voting, so its saves always say so. Political privacy guarantee:
@@ -130,6 +139,7 @@ export class CheckpointStore {
       spawnId: isValidSpawnId(gameplay.spawnId) ? gameplay.spawnId : 'player_spawn',
       pendingPartyId: voted ? null : (gameplay.pendingPartyId ?? null),
       ...(act === 'act2_polling' && gameplay.readiness ? { readiness: numbersOnly(gameplay.readiness) } : {}),
+      ...(typeof clockSeconds === 'number' && Number.isFinite(clockSeconds) && clockSeconds >= 0 ? { clockSeconds } : {}),
       timestamp: Date.now(),
     } as PersistedGameplayState;
 
@@ -194,6 +204,7 @@ export class CheckpointStore {
                 // Privacy: if hasVoted, ensure no partyId is kept
                 pendingPartyId: hasVoted ? null : (typeof g.pendingPartyId === 'string' ? g.pendingPartyId : null),
                 ...(act === 'act2_polling' && g.readiness && typeof g.readiness === 'object' ? { readiness: numbersOnly(g.readiness) } : {}),
+                ...(typeof g.clockSeconds === 'number' && Number.isFinite(g.clockSeconds) && g.clockSeconds >= 0 ? { clockSeconds: g.clockSeconds } : {}),
                 timestamp: typeof g.timestamp === 'number' ? g.timestamp : Date.now(),
               },
             };
