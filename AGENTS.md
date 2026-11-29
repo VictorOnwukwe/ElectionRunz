@@ -4,7 +4,7 @@
 
 Read `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant section of `ACT_2_IMPLEMENTATION_PROMPTS.md` before substantial edits.
 
-Prompts 1–34 are completed according to the developer. Start at **Prompt 35**. Do not rerun completed work. The original Act 2 prompts after 34 are superseded. Actual repository state must be inspected, not inferred from documents. Use the current task's scope, and update docs when implementation decisions change.
+Prompts 1–34 are completed according to the developer. Prompt 35 (clock) and Prompt 36 (investigation contracts, see `docs/adr/0001-investigation-scenario-contracts.md`) are implemented; next is **Prompt 37**. Do not rerun completed work. The original Act 2 prompts after 34 are superseded. Actual repository state must be inspected, not inferred from documents. Use the current task's scope, and update docs when implementation decisions change.
 
 ## Product invariants
 

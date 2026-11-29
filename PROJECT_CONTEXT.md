@@ -10,7 +10,7 @@ Election Day (Election Runz project) is a browser-based 3D Nigerian civic-action
 
 **User-reported completed and committed: Prompts 1–34.** Act 1 completed through Prompt 30. Act 2 Prompts 31–34 established its phase architecture, Polling Unit Readiness, observation/situational awareness and local crowd mood. The repository itself was not inspected for this documentation revision; agents must verify actual code and preserve working behavior.
 
-**Prompt 35 (election clock) is implemented in the working tree (`src/election/clock/ElectionClock.ts`, config `clock`); pending commit.** **Next task: Prompt 36 — investigation, evidence and scenario contracts.** (Prompt 35 was: Introduce the authoritative election clock and release progression.) Use `ACT_2_IMPLEMENTATION_PROMPTS.md` from this bundle. It replaces the original Act 2 plan after Prompt 34. Prompts 31–34 are retained as completed history; never rerun earlier prompts wholesale. Keep the existing Act 1 prompt file as historical reference. A targeted motorcycle-arrival retrofit is scheduled at Prompt 52, not an instruction to restart Act 1.
+**Prompt 35 (election clock) is committed** (`src/election/clock/ElectionClock.ts`, config `clock`). **Prompt 36 (investigation, evidence and scenario contracts) is implemented as contracts only:** `src/investigation/` (types, content validator, pure revision/corroboration/fallback rules, player-known journal projection, seeded RNG streams, test fixture) and `docs/adr/0001-investigation-scenario-contracts.md` (ownership map, revision/invalidation rules, availability fallback, terminal invariants, save versioning). Nothing in the running game uses it yet. **Next task: Prompt 37 — persistent NPC identity, personalities and time-based routines.** Use `ACT_2_IMPLEMENTATION_PROMPTS.md` from this bundle. It replaces the original Act 2 plan after Prompt 34. Prompts 31–34 are retained as completed history; never rerun earlier prompts wholesale. Keep the existing Act 1 prompt file as historical reference. A targeted motorcycle-arrival retrofit is scheduled at Prompt 52, not an instruction to restart Act 1.
 
 ## Sources of truth
 
@@ -20,6 +20,7 @@ Election Day (Election Runz project) is a browser-based 3D Nigerian civic-action
 - `RELEASE_1_ACCEPTANCE.md`: release test matrix and gates.
 - `AGENTS.md`: engineering workflow and model selection.
 - `ACT_2_IMPLEMENTATION_PROMPTS.md`: ordered work, Prompt 35 onward.
+- `docs/adr/`: architecture decisions; ADR 0001 fixes the investigation/evidence/scenario contracts. Note: "scenario" in `src/election/scenarios/` means procedural polling-unit *cases*; the investigation *scenario* (variant/revision) lives in `src/investigation/`.
 
 If archived plans conflict with this revision, use this revision for future work. Inspect the code before adopting suggested type or module names.
 
