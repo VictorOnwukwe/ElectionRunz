@@ -259,6 +259,7 @@ export class Game {
     this.population = new PollingPopulationDirector({
       queue: this.queue,
       config: this.config.population,
+      nowSeconds: () => this.clock?.elapsedSeconds ?? 0,
       stations: getPollingStationPoses(),
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
@@ -1335,6 +1336,7 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `NPC routines ${this.population.roster.records().slice(0, 8).map(n => `${n.bodyId}→${n.profile.id.split(':').at(-1)} ${n.profile.scheduleId}/${n.availability}`).join(' | ')}\n` +
       `clock ${this.clock.timeText}${this.clock.started ? '' : ' (not started)'}${this.clock.isPaused ? ' PAUSED' : ''}\n` +
       `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  mood ${this.mood.state} ${this.mood.snapshot().intensity.toFixed(0)}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +

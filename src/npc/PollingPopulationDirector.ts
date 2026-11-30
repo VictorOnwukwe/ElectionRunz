@@ -1,3 +1,4 @@
+import { NpcRoster } from './NpcRoster';
 import { TypedEmitter } from '../core/TypedEmitter';
 import type { QueueSystem } from '../election/queue/QueueSystem';
 import {
@@ -64,6 +65,8 @@ export interface PopulationSnapshot {
 }
 
 export interface PollingPopulationDirectorOptions {
+  readonly runSeed?: string;
+  readonly nowSeconds?: () => number;
   readonly queue: QueueSystem;
   readonly config: PollingPopulationDirectorConfig;
   readonly stations?: PollingStationPoses;
@@ -147,6 +150,10 @@ const APPROACH_RADIUS = 1.3;
  */
 export class PollingPopulationDirector {
   readonly events = new TypedEmitter<PopulationDirectorEvents>();
+  readonly roster: NpcRoster;
+  private readonly nowSeconds: () => number;
+  private nextRoutineCheck = 0;
+  private readonly absent = new Map<string, { civilian: Civilian; returnAt: number | null }>();
   private readonly config: PollingPopulationDirectorConfig;
   private readonly queue: QueueSystem;
   private readonly stations: PollingStationPoses;
@@ -171,6 +178,8 @@ export class PollingPopulationDirector {
   private sawClosedLine = false;
 
   constructor(options: PollingPopulationDirectorOptions) {
+    this.roster = new NpcRoster(options.runSeed ?? 'polling-unit-1');
+    this.nowSeconds = options.nowSeconds ?? (() => 0);
     this.queue = options.queue;
     this.config = options.config;
     this.stations = options.stations ?? getPollingStationPoses();
@@ -322,6 +331,11 @@ export class PollingPopulationDirector {
     this.queue.registerCivilian(civB);
 
     this.createSocialGroup([civA, civB], groupAnchor, 35);
+    for (const c of this._civilians) {
+      this.roster.register(c.id, c.id === 'civ_06' ? 'observer' : c.id === 'civ_07' ? 'local_resident' : c.id === 'civ_08' ? 'vendor' : 'voter');
+      this.roster.updateBody(c, this.nowSeconds());
+    }
+    for (const id of ['official_apo_accreditation', 'official_apo_ballot', 'official_presiding_officer']) this.roster.register(id, 'official');
   }
 
   /**
@@ -331,10 +345,12 @@ export class PollingPopulationDirector {
   update(dt: number): void {
     if (this.paused || !(dt > 0) || !Number.isFinite(dt)) return;
 
+    this.updateRoutines();
     this.updateArrivals(dt);
     this.updateCiviliansFlow(dt);
     this.updateSocialGroups(dt);
     this.cleanupDeparted();
+    for (const c of this._civilians) this.roster.updateBody(c, this.nowSeconds());
   }
 
   /** Force one new arrival immediately (useful for dev/test). */
@@ -353,10 +369,8 @@ export class PollingPopulationDirector {
     );
     for (const c of toRemove) {
       c.state = 'departed';
-      this.queue.unregisterCivilian(c.id);
-      const idx = this._civilians.indexOf(c);
-      if (idx >= 0) this._civilians.splice(idx, 1);
     }
+    this.cleanupDeparted();
     this.events.emit('changed', {});
   }
 
@@ -370,6 +384,10 @@ export class PollingPopulationDirector {
     for (const c of this._civilians) {
       if (!opening.has(c.id)) this.queue.unregisterCivilian(c.id);
     }
+    this.roster.reset();
+    this.absent.clear();
+    this.nextRoutineCheck = 0;
+    this.idCounter = 10;
     this.arrivalTimer = 0;
     this.burstScheduled = false;
     this.lateArrivalsLeft = 0;
@@ -385,12 +403,58 @@ export class PollingPopulationDirector {
   }
 
   dispose(): void {
+    this.roster.dispose();
+    this.absent.clear();
     this.socialGroups.length = 0;
     this._civilians.length = 0;
     this.events.clear();
   }
 
   // ---- internal simulation rules -----------------------------------------
+
+  /** Low-frequency requests only. Queue/station/exception owners always finish first. */
+  private updateRoutines(): void {
+    const now = this.nowSeconds();
+    if (now < this.nextRoutineCheck) return;
+    this.nextRoutineCheck = now + 10;
+    for (const record of this.roster.records()) {
+      if (record.profile.roleId !== 'official') continue;
+      const id = record.profile.id;
+      this.roster.setAvailability(id, this.roster.present(id, now) ? 'busy' : this.roster.nextWindow(id, now) !== null ? 'away' : 'gone', now);
+    }
+    for (const c of this._civilians) {
+      const id = this.roster.idForBody(c.id)!;
+      if (!c.hasVoted || c.hasBallot || c.isMoving || c.isHeld || c.exception || this.queue.reservedSlotOf(c.id) >= 0) continue;
+      if (!['loitering', 'socializing', 'staying_to_observe'].includes(c.state) || this.roster.present(id, now)) continue;
+      // Remove group membership so its later expiry cannot redirect a departing person.
+      for (const group of this.socialGroups) {
+        const index = group.members.indexOf(c);
+        if (index >= 0) group.members.splice(index, 1);
+      }
+      c.leave(this.exitRoute);
+    }
+    for (const [id, entry] of this.absent) {
+      if (entry.returnAt === null || now < entry.returnAt) continue;
+      if (!this.roster.present(id, now)) {
+        entry.returnAt = this.roster.nextWindow(id, now);
+        if (entry.returnAt === null) this.roster.setAvailability(id, 'gone', now);
+        continue;
+      }
+      if (this.activeCount >= this.config.maxTotalCivilians) break;
+      const spawn = this.pickSpawnPoint();
+      if (!spawn) break;
+      const c = entry.civilian;
+      // Offstage re-entry only: no visible body is relocated. Keep voter flags and identity.
+      c.x = spawn.x; c.z = spawn.z; c.yaw = spawn.yaw;
+      const target = c.hasVoted ? this.queue.pickObservationPose(c.id) : { ...this.queue.approachPoint(), yaw: Math.PI };
+      c.walkTo(target, c.hasVoted ? 'staying_to_observe' : 'arriving', getEntranceRouteTo(spawn, target));
+      this._civilians.push(c);
+      this.queue.registerCivilian(c);
+      this.absent.delete(id);
+      this.roster.updateBody(c, now);
+      this.events.emit('civilianArrived', { id: c.id });
+    }
+  }
 
   private get activeCount(): number {
     return this._civilians.filter((c) => c.state !== 'departed').length;
@@ -479,9 +543,11 @@ export class PollingPopulationDirector {
   }
 
   private spawnArrivingCivilian(directToQueue = false): Civilian | null {
+    if (this.roster.size >= this.roster.capacity) return null;
     const spawnPoint = this.pickSpawnPoint();
     if (!spawnPoint) return null;
     const id = `civ_${++this.idCounter}`;
+    this.roster.register(id);
 
     const civ = new Civilian(id, spawnPoint, {
       initialState: 'arriving',
@@ -516,6 +582,7 @@ export class PollingPopulationDirector {
     for (const civ of this._civilians) {
       // A civilian taking part in a procedural scenario is looked after by that scenario.
       if (civ.exception) continue;
+      if (civ.hasVoted && this.roster.protectedNow(civ.id, this.nowSeconds())) continue;
       if (civ.state === 'arriving') {
         if (this.queue.reservedSlotOf(civ.id) >= 0) continue;
         // Arrived at the approach: either standing there, or held up by the voter in front of them.
@@ -604,6 +671,10 @@ export class PollingPopulationDirector {
 
   private dissolveGroup(group: SocialGroup): void {
     for (const member of group.members) {
+      if (member.hasVoted && this.roster.protectedNow(member.id, this.nowSeconds())) {
+        member.walkTo(this.queue.pickObservationPose(member.id), 'staying_to_observe');
+        continue;
+      }
       if (!member.hasVoted) {
         // Intending voter heads to the queue
         member.walkTo({ ...this.queue.approachPoint(), yaw: Math.PI }, 'arriving');
@@ -629,6 +700,9 @@ export class PollingPopulationDirector {
     for (let i = this._civilians.length - 1; i >= 0; i--) {
       const civ = this._civilians[i]!;
       if (civ.state === 'departed') {
+        this.roster.updateBody(civ, this.nowSeconds());
+        const id = this.roster.idForBody(civ.id)!;
+        this.absent.set(id, { civilian: civ, returnAt: this.roster.nextWindow(id, this.nowSeconds()) });
         this.queue.unregisterCivilian(civ.id);
         this._civilians.splice(i, 1);
         this.events.emit('civilianDeparted', { id: civ.id });
@@ -673,7 +747,7 @@ export class PollingPopulationDirector {
   private handlePostVote(civilian: Civilian): void {
     // What people do after voting is settled as they finish, so it follows how the crowd feels right now.
     if (!this.isNeutralWeights(this.mood().postVoteWeights)) civilian.postVoteChoice = this.pickPostVoteChoice();
-    const choice = civilian.postVoteChoice;
+    const choice = this.roster.protectedNow(civilian.id, this.nowSeconds()) ? 'observe' : civilian.postVoteChoice;
 
     if (choice === 'leave') {
       civilian.walkTo(
