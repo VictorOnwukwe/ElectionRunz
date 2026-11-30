@@ -1,5 +1,5 @@
 # Release 1 Acceptance and QA Matrix
-## The Polling Unit — mandatory gate at Prompt 64
+## The Polling Unit — mandatory gate at Prompt 65
 
 This is a checklist for agents and developer, not a record of completed tests. Mark Pass only with observed evidence; Fail/Blocked/Not tested otherwise. Prompt completion history is not proof of release readiness.
 
@@ -38,9 +38,15 @@ This is a checklist for agents and developer, not a record of completed tests. M
 | F29 | No-resource, expired or skipped search | No penalty for nonexistent resources; primary progression and prevention attainable without exhaustive search |
 | F30 | Resource final report | Actual confirmed securing and impact, no undiscovered locations/hidden truth, no bonus for intentionally causing crisis |
 
+| F31 | Calm post-vote population | Four seeded intention profiles; small immediate-departure share, 30–60 fictional minute dwell, substantial stay/return intentions; measure actual cohort and social activity |
+| F32 | Temporarily away and returning voter | Same stable ID, appearance, knowledge, memory and voted state; natural exit/entry and no second ballot or queue slot |
+| F33 | Capacity and safety | Overall cap respected, arrivals and returns receive fair admission, no arbitrary observer eviction; safe departure allowed without penalty |
+| F34 | Witness and count availability | Away-source fallback stays attainable; voted observers gather at actual count milestone without blocking officials/eligible voters |
+| F35 | Retention persistence and reset | Supported checkpoint preserves intentions/deadlines/absence without reroll or duplicate NPC; reset clears per-run state; limits documented |
+
 ## B. Difficulty and reproducibility
 
-Complete one full Medium run and targeted Easy/Hard paths. Use same seed to compare guidance, timing, cooperation, overlap, cover feedback and recovery. Verify prevention achievable on all modes, same election rules, greeting safety and discovery accessibility. Compare seeded zero/partial/full securing at equal readiness and difficulty; verify monotonic abstract intensity and prevention without exhaustive search. Run fixtures for each ending. Sweep at least 100 seeds where practical; validate references, availability and deterministic reconstruction. Record seed, commit, configuration, elapsed real time and outcome. Tune initial 30–40 minute target after actual playtests, not artificial timers that sacrifice solvability.
+Measure calm cohort assignment and realized attendance separately, including dwell/return times and cap deferrals; values are provisional tuning, not empirical statistics. Complete one full Medium run and targeted Easy/Hard paths. Use same seed to compare guidance, timing, cooperation, overlap, cover feedback and recovery. Verify prevention achievable on all modes, same election rules, greeting safety and discovery accessibility. Compare seeded zero/partial/full securing at equal readiness and difficulty; verify monotonic abstract intensity and prevention without exhaustive search. Run fixtures for each ending. Sweep at least 100 seeds where practical; validate references, availability and deterministic reconstruction. Record seed, commit, configuration, elapsed real time and outcome. Tune initial 30–40 minute target after actual playtests, not artificial timers that sacrifice solvability.
 
 ## C. Robustness and privacy
 
@@ -56,4 +62,4 @@ Run repository lint/typecheck/tests/build (actual commands and results). Check d
 
 ## E. Release gate decision
 
-Mandatory blockers: broken voting/queue, inaccessible primary path, contradictory revision, unavoidable crisis on strong play, greeting cover penalty, broken pursuit or terminal state, resource ledger corruption, no perceptible benefit from securing resources, hidden resource truth leakage or mandatory discovery soft lock, duplicate/lost count/custody, private ballot exposure, unstable mobile controls, save/reset corruption, build failure, unreviewed factual procedure or unlicensed release assets. Fix before signoff. Optional polish/content breadth may be deferred; do not hide missing mandatory behavior. Claude Opus reviews architecture at final gate; GPT Astra only for material unresolved uncertainty or complex rescue. Report actual evidence, untested paths and remaining blockers. Release-ready only after mandatory criteria demonstrated. Next milestone after signoff is result transport/collation, not another rewrite of Act 1.
+Mandatory blockers: systematic premature post-vote crowd disappearance in calm runs, returning voters able to vote twice, lost identity/memory or broken return admission, broken voting/queue, inaccessible primary path, contradictory revision, unavoidable crisis on strong play, greeting cover penalty, broken pursuit or terminal state, resource ledger corruption, no perceptible benefit from securing resources, hidden resource truth leakage or mandatory discovery soft lock, duplicate/lost count/custody, private ballot exposure, unstable mobile controls, save/reset corruption, build failure, unreviewed factual procedure or unlicensed release assets. Fix before signoff. Optional polish/content breadth may be deferred; do not hide missing mandatory behavior. Claude Opus reviews architecture at final gate; GPT Astra only for material unresolved uncertainty or complex rescue. Report actual evidence, untested paths and remaining blockers. Release-ready only after mandatory criteria demonstrated. Next milestone after signoff is result transport/collation, not another rewrite of Act 1.

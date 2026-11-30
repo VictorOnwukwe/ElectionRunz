@@ -1,5 +1,5 @@
-# Election Day documentation update
+# Updated Election Day Project Documentation
 
-**Current checkpoint: Prompt 39 completed; run Prompt 40 next.**
+**Current checkpoint: Prompt 40 completed; run Prompt 41 next.**
 
-The earlier Prompt 24 update instructions are superseded. See `README_UPDATE.md` for the current replacement instructions and the complete change summary. Use `ACT_2_IMPLEMENTATION_PROMPTS.md` for all remaining work through Prompt 64. Keep completed Act 1 and Act 2 prompt history and existing ADRs. Do not rerun completed prompts.
+See `README_UPDATE.md` for replacement instructions and `ACT_2_IMPLEMENTATION_PROMPTS.md` for the remaining sequence through Prompt 65. Keep Act 1 and completed Act 2 prompt history unchanged. All agents must follow the exact manual playtest template and strict no-commit policy.

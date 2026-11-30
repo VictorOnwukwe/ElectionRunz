@@ -1,7 +1,7 @@
 # Election Day — Product Requirements Document
-## Release 1: The Polling Unit · Revision after Prompt 39
+## Release 1: The Polling Unit · Revision after Prompt 40
 
-**Status:** Prompts 1–39 completed per developer report; next Prompt 40. These are requirements, not proof of implemented behavior. Earlier unfinished Act 2 continuations are superseded; release gate is Prompt 64. Refer to the implementation sequence and release acceptance matrix.
+**Status:** Prompts 1–40 completed per developer report; next Prompt 41. These are requirements, not proof of implemented behavior. Earlier unfinished Act 2 continuations are superseded; release gate is Prompt 65. Refer to the implementation sequence and release acceptance matrix.
 
 ## 1. Product identity and pillars
 
@@ -31,6 +31,12 @@ A new player chooses language, difficulty and appearance, rides to the polling u
 NPCs arrive, queue, accredit, collect ballots, vote privately, deposit, then leave, observe or socialize. World progression does not depend on player joining a queue. Preserve collision, entrances, order, unique slot reservation, natural arrival pacing and bounded population. No visible teleport/despawn at accreditation. Existing player interactions and procedural exceptions remain functional.
 
 INEC-inspired exceptions include wrong polling location, biometric fallback, priority/accessibility assistance, spoiled ballot, privacy/device issues, queue cutoff and temporary process delays. Verify applicable current official guidance before representing a factual rule; keep a source/date/version note. Do not claim current statutory rules from old prompts without verification. Official handles eligibility, accreditation and ballot decisions; player assists or reports only. Counting uses aggregate figures, never exposes individual choice. Fictional clock hours are not official polling hours.
+
+### 4A. Post-vote attendance and return (Prompt 41)
+
+The crowd transitions from voting to socializing and observation rather than emptying after deposit. Provisional calm-baseline intention weights: 10% leave soon, 25% stay 30–60 fictional minutes after voting, 40% stay until count/outcome, 25% leave temporarily and intend to return before or around counting. These are tunable game-design values, not empirical turnout data. Actual behavior may vary with mood, confidence, obligations, safety, time and capacity. No attendance is compulsory and safe departures are not scored as failures.
+
+NPCs use reachable idle/social/rest/observation activities, with staggered clock-based departures and returns. Returning voted NPCs retain identity, appearance, personality, knowledge, conversation history and voted flag; they never vote twice or rejoin the voting queue. Separate logical absence from render pooling. Preserve fair voter throughput and returning/observer capacity within the total performance budget; don't evict observers merely to admit arrivals. Support mission-source fallback while away and orderly count gathering when counting is implemented. Verify deterministic fixtures, cohort behavior, reset and supported save/resume.
 
 ## 5. Every NPC can converse
 
@@ -115,4 +121,4 @@ TypeScript, Three.js, Vite, GLB/glTF, local persistence, Web Audio where useful.
 
 ## 15. Scope and release priorities
 
-Must ship: coherent primary investigation, universal casual conversation, one controlled scenario revision, time/mission/evidence, lawful coordination, optional physical discovery with verified securing and visible capability consequences, incident pressure, all three difficulties, motorcycle arrival and pursuit branch, counting/integrity outcomes, replay, robust persistence and mobile controls. Content targets are modest: 2–3 compatible fictional variants, one complete primary mission chain plus alternatives, 2–3 optional mission templates, a reviewed casual dialogue pool; reuse existing civic incidents. Add more only after stability. Defer large city, extra chase types, free-text conversations, voice acting for all NPCs, multiplayer, collation and social sharing. See acceptance matrix; do not release if must-fix criteria fail. Development estimates are not verified against repository; cut optional scope before sacrificing reliability.
+Must ship: believable post-vote retention, same-identity return and bounded observation crowd; coherent primary investigation, universal casual conversation, one controlled scenario revision, time/mission/evidence, lawful coordination, optional physical discovery with verified securing and visible capability consequences, incident pressure, all three difficulties, motorcycle arrival and pursuit branch, counting/integrity outcomes, replay, robust persistence and mobile controls. Content targets are modest: 2–3 compatible fictional variants, one complete primary mission chain plus alternatives, 2–3 optional mission templates, a reviewed casual dialogue pool; reuse existing civic incidents. Add more only after stability. Defer large city, extra chase types, free-text conversations, voice acting for all NPCs, multiplayer, collation and social sharing. See acceptance matrix; do not release if must-fix criteria fail. Development estimates are not verified against repository; cut optional scope before sacrificing reliability.

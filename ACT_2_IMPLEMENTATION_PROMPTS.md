@@ -1,7 +1,7 @@
 # Election Day — Act 2 Implementation Prompts
-## Release 1: The Polling Unit · Revision after Prompt 39
+## Release 1: The Polling Unit · Revision after Prompt 40
 
-**Completed through Prompt 39 (user-reported).** Prompts 31–39 below are retained verbatim as history. Start at **Prompt 40**. This revision supersedes all earlier unfinished Act 2 sequences. Do not rerun completed tasks except for a demonstrated regression or a specifically scoped extension.
+**Completed through Prompt 40 (user-reported).** Prompts 31–40 below are retained verbatim as history. Start at **Prompt 41**. This revision supersedes all earlier unfinished Act 2 sequences. Do not rerun completed tasks except for a demonstrated regression or a specifically scoped extension.
 
 ## Release contract
 
@@ -11,30 +11,93 @@ The definitive Act 2 objective is **gather credible information and prevent nega
 
 ## New release requirement: physical discovery and threat capability
 
-Alongside information gathering and civic coordination, players can discover suspicious fictional props hidden in authored, accessible parts of the game environment, follow witness/phone leads, inspect and request official assessment. Only confirmed, secured fictional threat resources reduce a separate Threat Capability value. Mere discovery, duplicate reports and benign objects do not. Readiness governs prevention; capability governs abstract crisis intensity, including when the box-loss branch still occurs. No player weapon handling, usable weapon inventory, real-world hiding-site guidance or tactical simulation. Official response is a fictional state transition. See `INVESTIGATION_SYSTEM_SPEC.md` for invariants. New Prompts 49–50 implement this system; previous Prompts 49–62 move to 51–64. The motorcycle retrofit is now Prompt 54.
+Alongside information gathering and civic coordination, players can discover suspicious fictional props hidden in authored, accessible parts of the game environment, follow witness/phone leads, inspect and request official assessment. Only confirmed, secured fictional threat resources reduce a separate Threat Capability value. Mere discovery, duplicate reports and benign objects do not. Readiness governs prevention; capability governs abstract crisis intensity, including when the box-loss branch still occurs. No player weapon handling, usable weapon inventory, real-world hiding-site guidance or tactical simulation. Official response is a fictional state transition. See `INVESTIGATION_SYSTEM_SPEC.md` for invariants. Prompts 50–51 implement this system; the motorcycle retrofit is Prompt 55.
+
+## New release requirement: post-vote population retention
+
+Prompt 41 corrects excessive immediate departures using seeded intentions (10% immediate, 25% stay 30–60 fictional minutes, 40% stay until count, 25% leave and intend to return), active social routines, stable identity and bounded admission. Values are provisional tuning, not voter statistics. Actual attendance remains responsive to personal obligations, safety, crowd conditions and performance limits. Mission availability uses the existing graph; no repeat voting.
 
 ## Shared execution contract (applies to every new prompt)
 
-Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant prompt. Inspect the actual code and latest commit; names below are conceptual, not instructions to duplicate existing modules. Identify owners and dependencies, adapt to repository reality, preserve completed behavior, and make the smallest coherent change. Use existing test/build commands; add focused automated regression tests, deterministic debug fixtures and manual browser checks where appropriate. Never claim tests, mobile-device checks or commits you did not perform. Fix recoverable errors rather than stopping at a patch mismatch. If blocked by missing assets, use labeled placeholders and record the gap. Do not commit secrets, real voter details or runtime model keys. Commit only the scoped, working change when authorized by the workflow; otherwise report the proposed commit. Report Changed / Behavior / Tests and evidence / Remaining blockers / Commit status, then finish with the mandatory Manual Playtest section below.
+Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant prompt. Inspect the actual code and latest commit; names below are conceptual, not instructions to duplicate existing modules. Identify owners and dependencies, adapt to repository reality, preserve completed behavior, and make the smallest coherent change. Use existing test/build commands; add focused automated regression tests, deterministic debug fixtures and manual browser checks where appropriate. Never claim tests or mobile-device checks you did not perform. Fix recoverable errors rather than stopping at a patch mismatch. If blocked by missing assets, use labeled placeholders and record the gap. Do not introduce secrets, real voter details or runtime model keys. Follow the absolute no-commit policy below. Report Changed / Behavior / Tests and evidence / Remaining blockers / Working tree status, then finish with the mandatory Manual Playtest section below.
 
-## Mandatory developer-facing playtest handoff (every prompt)
+## Mandatory Git policy — never commit changes
 
-After implementing each prompt, **give the user concrete, reproducible steps to personally verify the newly added behavior**. This is required even if automated tests and the production build pass. A generic statement such as “test the feature” is not sufficient. Apply this contract to every prompt, including completed historical prompts if they are ever revisited. Do not rerun completed prompts solely to add a report.
+The user alone reviews, stages, commits and publishes changes. **Never create a Git commit, even if tests pass or an older instruction suggests committing.** Do not run `git add`, `git commit`, `git commit --amend`, `git push`, or equivalent staging, committing or publishing actions through scripts, subagents, IDEs, plugins or tools. Do not modify the existing index, rewrite history, or discard unrelated user changes. Read-only Git inspection (`git status`, `git diff`, `git log`) is allowed. Leave all edits in the working tree for the user. Any suggested commit message is reference text only, never authorization. Report the actual Git status and confirm that you made no commit. If the implementation is blocked, leave the work inspectable and report the blocker; do not commit partial work. This policy supersedes historical prompt instructions and any conflicting repository workflow instructions.
 
-End every implementation response with a section titled **Manual Playtest — Prompt N**. Include:
+## Mandatory developer-facing playtest handoff (every prompt, every model)
 
-1. **How to start:** exact existing command(s), actual local URL/port if known, new-game or resume instructions, required difficulty, seed/fixture and starting phase. If a prerequisite is unavailable, say so and give the closest valid test.
-2. **Numbered actions and expected results:** for each case, tell the user exactly what to click, press, select, say, observe or wait for, using the controls and labels actually implemented. Put an observable expected result immediately after each action. Include the main success path, a meaningful edge/failure path and a regression/reset check where applicable. Separate cases that require a fresh run. Do not assume features from future prompts exist.
-3. **Deterministic verification:** for rare or time-dependent events, provide the actual development-only fixture, debug menu action, command or test invocation, plus exact inputs and expected state/output. If none exists, add a minimal safe developer-only fixture when justified by the task; otherwise explain the limitation. Never invent commands, keys, IDs, URLs, shortcuts or UI labels. Keep hidden information and debug controls out of production gameplay.
-4. **Pass/fail:** clearly state the condition for passing each case and what evidence to capture on failure (e.g. screenshot, console error, seed, clock, phase or relevant debug state). Give an honest distinction between checks you ran and checks the user still needs to perform. For architecture-only prompts, provide an executable fixture/test or a specific inspection procedure and explicitly state that no new visible behavior is expected.
+After each implementation prompt, **the final response must end with a complete, directly executable manual playtest guide in the exact Markdown structure below**. This is mandatory for Claude Sonnet, Claude Opus, GPT Astra, GPT Sol, Gemini, DeepSeek and all other agents, including handoffs between models. Automated test results, screenshots, a feature summary, a table of checks, a link to a test file, or a promise to provide a guide later are not substitutes. Include the guide inline in the final response, not merely in a repository file. Do not compress it into a generic checklist. Apply the contract to historical prompts if revisited, without rerunning completed tasks solely to produce a report.
 
-Keep the manual guide focused on this prompt's changes, not a full game walkthrough every time. Aim for 3–6 short cases, more only when warranted. Include desktop/touch or difficulty comparisons when the feature affects them. If a model is only reviewing/designing, it must supply an executable verification plan for the implementation model rather than claim changes were tested. The implementing model must deliver the final steps based on the actual code. **The user should be able to follow the guide without reading the implementation or guessing what to do.** Do not mark a blocked feature as verified.
+### Required output template (replace every placeholder with actual implemented details)
+
+````markdown
+# Manual Playtest — Prompt N
+
+### How to start
+
+1. From the repository root: `[actual startup command]`.
+2. Open [actual local URL or URL printed by the server], with [actual debug flag if needed].
+3. [Exact setup choices, difficulty, fresh/resumed run, seed, phase and prerequisite actions.]
+4. [Exact method to reach the test starting state; name actual debug panel/button/fixture, if applicable.]
+5. [Where to look for relevant HUD/overlay/state and what baseline values to note.]
+
+### Case 1 — [Specific success-path behavior] (pass: [short observable criterion])
+
+1. [Where to go: actual landmark, NPC, location or approximate verified coordinates.]
+2. [Exactly what control to press, tap or select, including the actual label.]
+   - Expected: [observable response, actual UI text or state change].
+   - Expected: [other relevant effect or unchanged state].
+3. [Next action, including actual option number and label if relevant.] Expected: [visible result].
+4. [Check the relevant state or complete the interaction.]
+   - Pass: [specific end condition; what must and must not have changed].
+
+### Case 2 — [Specific alternate, negative or edge path] (pass: [criterion])
+
+1. [Exact starting conditions, fresh run/fixture if needed.]
+2. [Exact action that exercises the alternate behavior.]
+   - Expected: [observable outcome, including any intended absence of an effect].
+3. Pass: [concrete criterion].
+
+### Case 3 — [Deterministic fixture, context or difficulty variation] (pass: [criterion])
+
+1. [Actual dev-only key, button, command, seed or fixture; specify inputs and prerequisites.]
+2. [Exact action and observable output; repeat with another configuration when relevant.]
+   - Expected: [state or UI differences and invariants].
+3. Pass: [criterion].
+
+### Case 4 — [Reset, reload or regression] (pass: [criterion])
+
+1. [Actual reset/reload procedure and starting state.]
+2. [Repeat an earlier action or check a previously implemented feature.]
+   - Expected: [state cleanup/persistence and correct behavior].
+3. Pass: [criterion].
+
+[Add Case 5, Case 6, etc. when needed for this prompt. Each uses the same heading, numbered actions, inline Expected and final Pass structure.]
+
+### Verification status
+
+- Agent verified: [actual commands/checks executed and results].
+- Developer to verify: [manual cases not executed by the agent; any limitations].
+- If a case fails: [specific screenshot, console output, seed, clock, phase or state to capture].
+````
+
+### Mandatory content and specificity
+
+- Use the literal heading `# Manual Playtest — Prompt N` with the actual prompt number; use `### How to start` and `### Case X — [name] (pass: [criterion])` for each case. Use numbered steps, indented `- Expected:` bullets (or an inline `Expected:` for short actions), and a final `Pass:` criterion per case. Do not substitute a table or prose-only summary. A pass criterion is a condition for the developer to check, not a claim that the test has passed.
+- Give exact startup command(s), actual local URL/port if verified (otherwise tell the developer to use the URL printed by the server), debug flags, setup choices, difficulty, seed/fixture and starting phase. Explain how to bypass already-completed tutorial steps only using existing controls. State what to observe in the HUD or dev overlay and relevant baseline state.
+- Use concrete navigational landmarks, actual NPC descriptions, and approximate coordinates only where verified and useful. Give exact UI labels, key presses, touch alternatives, MCQ option numbers/text, dialogue responses, timing, messages and state values where supported by the implementation. For variable output, identify acceptable variants or deterministic fixture conditions instead of promising a fixed line.
+- Pair each meaningful action with an immediate, observable expected outcome. Include positive and negative effects, including state that should remain unchanged. State when to restart, choose a new seed, leave a queue or use a fresh NPC. The developer should not need to inspect source code or guess what to do.
+- Provide feature-specific success, alternate/failure, cancellation/edge, and reset/reload/regression cases as applicable, normally 3–6 cases; expand when the feature warrants it. Include difficulty, language, desktop/touch or persistence comparisons where affected. Do not force irrelevant cases or assume future features exist.
+- Rare, random or time-dependent events must have reproducible dev-only steps: actual fixture, menu action, command, seed or test invocation, precise inputs and expected results. Add a minimal safe developer-only fixture when justified; keep hidden/debug information out of production. If a fixture or prerequisite is unavailable, state the limitation and provide the closest executable check. Never invent controls, commands, IDs, coordinates, text or URLs.
+- For architecture-only changes, explicitly state that no new visible behavior is expected, and retain the same numbered case structure using actual validation commands, fixtures, expected output/exit codes and existing-game regression checks. A review-only model must supply an actionable plan; the implementing model supplies the final guide grounded in actual code.
+- Separate automated results, manual checks the agent actually performed, and checks left for the developer. Never claim a pass or a device test not performed. Report blocked or untested cases clearly. The guide is the final section of the response, even when implementation is incomplete.
 
 ## Model routing
 
 Use the model labels supplied by the developer/user's tools; availability and capability in the local tooling are not verified here. Gemini 3.8 Flash Medium for routine work; High for multi-system implementation. DeepSeek V4.1 Flash is a trial candidate for structured dialogue/content, tests and bounded coding: compare against acceptance criteria before expanding its role. Claude Sonnet for architecture and diagnosis; GPT-6.2 Sol for difficult implementation rescue. Claude Opus for exceptional architectural decisions; GPT Astra for exceptionally difficult integration or independent review where risk warrants it. Gemini 4 Hydrogen selectively for 3D/spatial tasks; GPT-6 Luna for mechanical edits. No mandatory two-model handoff for routine work. Premium models are justified by uncertainty and downstream risk, not prestige. None of these models is a runtime dependency.
 
-## Completed Act 2 history (31–39)
+## Completed Act 2 history (31–40)
 
 # Prompt 31 — Add Act 2 Phase Architecture
 
@@ -432,16 +495,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Remaining implementation sequence
-
 # Prompt 40 — Implement mission graph, clue discovery and evidence journal model
 
 **Recommended model:** Claude Sonnet for design; Gemini 3.8 Flash High implementation; Opus only if graph invariants remain unclear
 
-**Commit message:** `feat: add mission graph and evidence journal`
+**Suggested commit message (user only; do not execute):** `feat: add mission graph and evidence journal`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Create a mission-driven investigation loop with clue-based identification, branching objectives and verification.
@@ -473,14 +534,62 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 41 — Generate seeded fictional investigation scenarios
+# Remaining implementation sequence
+
+# Prompt 41 — Enhance post-voting population retention, social activities, departure and return behavior
+
+**Recommended model:** Gemini 3.8 Flash High; Claude Sonnet for focused lifecycle/ownership review if needed; GPT-6.2 Sol for difficult integration; GPT Astra if serious cross-system conflicts remain. Claude Opus only if the existing lifecycle architecture needs a high-risk redesign.
+
+**Suggested commit message (user only; do not execute):** `feat: improve post voting crowd retention and return routines`
+
+```text
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
+
+## Objective
+Correct the observed problem of too many NPCs leaving immediately after voting. Maintain a believable, autonomous social and observing crowd as the voting queue shrinks. Establish dependable availability semantics before seeded investigation scenarios are introduced.
+
+## Implementation requirements
+- Inspect the actual voter lifecycle, population director, NpcRoster, clock, routines, collision/routes, social memory, mission graph and evidence ownership. Identify why voters leave too early (including residence timers or population caps). Reuse existing owners; no parallel population director or identity registry. Preserve all completed voting, dialogue and mission graph behavior.
+- Assign each ordinary voter a stable, seeded post-vote intention once, independent of appearance, ethnicity, allegiance and mission importance. Starting configurable distribution: 10% immediate departure (short natural exit delay), 25% temporary stay (leave 30–60 fictional minutes after deposit), 40% stay until count/polling-unit outcome, 25% leave temporarily and intend to return before or around counting. These are design targets, not real voter statistics or guaranteed exact small-crowd quotas. Use a dedicated seeded stream or deterministic per-ID assignment; don't reroll each frame, mesh spawn or reload.
+- Use authoritative election-clock minutes, not wall-clock seconds. Set dwell deadline relative to actual ballot deposit. Stagger departures and return windows; respect pause, hidden-tab suspension, late voters, shortened days and actual remaining time. For late votes, allow natural dwell until terminal outcome rather than scheduling impossible return trips. Counting is not implemented yet: expose a phase/milestone seam and test with a dev-only fixture; don't implement counting here. Until that seam is live, long-stay NPCs remain through the available Act 2/pre-close flow unless a legitimate departure decision occurs.
+- Preserve separate voted/eligibility state and presence/activity state: present after vote, departing, temporarily away, returning, observing, permanently gone (adapt to existing types). Use actual collision-safe exits/entrances, bounded spawn admission and normal walking; no visible teleport or disappearing in the queue. Returning post-vote civilians never rejoin the voting queue, receive another ballot or increment votes. Distinguish this from eligible unvoted return behavior; officials own eligibility and cutoff rules.
+- Returning NPC retains logical ID, appearance, role, personality, knowledge, familiarity and social memory. Unload/reuse render resources while away without deleting logical record; bind the same identity on return. Preserve existing save boundary honestly, persist plan/deadline/absence/voted status using current save contract where supported; do not invent exact resume if existing checkpoint is limited. Record explicit migration for legacy records and defer broader persistence hardening to Prompt 62.
+- Add bounded activity selection after voting: standing independently, walking to reachable social anchors, small-group conversation, shade/rest, phone-checking, refreshments or observation where existing assets support them. Use placeholders or idle variants if animations/assets are absent. Respect group capacity, reservations, private booths, service lanes and interaction locks; resume routines after conversation. At count milestone, request orderly observation through existing routes and bounded observation anchors; no crowd stampede or blocked officials. Do not implement future count UI.
+- Intentions are not rigid: use existing mood, trust, patience, personal obligations and limited nearby social influence to affect decisions at infrequent decision points, with hysteresis/cooldowns and seeded choices. Retain a calm baseline with very few immediate departures and substantial long-stay/return intentions; do not force attendance or penalize safe departure. No trust farming from greetings; no automatic loss of civic score for personal departure. Avoid global chain exits or cascading feedback. Future incident/director integration must use the same lifecycle.
+- Inspect overall active actor cap; separate configurable budget accounting for unvoted active voters, post-vote civilians, returning civilians, essential sources and permanent roles without exceeding the total cap. Temporarily absent logical records do not consume render slots. Reserve throughput for eligible voters and fair return opportunities; use staggered admission/holding outside at reachable anchors or defer spawn, never forcibly evict observers to make room. Avoid starving queue, return, or essential NPCs; if map/cap constraints limit visible attendance, document actual numbers and prioritize stability.
+- Integrate completed mission graph's availability contract: a temporarily away source can have a player-known return lead if actually learned; use existing alternative/partial paths when unavailable, not omniscient exact schedules. Stable ID and evidence provenance remain valid across absence. No new scenario-issued witnesses or fabricated off-site intelligence in this task.
+- Add dev-only population summary and deterministic fixtures for each intention, clock advance, away/return and count-boundary seam. Show per-category assigned/active/away/returned counts, stable IDs, deadlines, queue throughput and cap/deferral reasons in debug only. Use existing tooling and low-frequency updates. Never expose hidden allegiance/knowledge to normal UI.
+
+## Acceptance and verification
+- Compare a baseline calm seeded cohort across enough NPCs/seeds to assess distribution, dwell time, return rate and attendance near pre-close. Report assigned intentions versus actual behavior separately; no universal numerical attendance guarantee when pressure or caps intervene. Show that queue shrinks while post-vote social/observer presence grows; compare before/after where measurable.
+- Four deterministic behavior fixtures prove immediate departure, 30–60 fictional minute dwell, long-stay through pre-close/count seam and leave/return. Assert route-safe transitions, no duplicate ID/mesh/ballot/queue membership, preserved appearance and prior conversation memory. Verify return after cutoff only as observer for voted NPCs.
+- Test player absent/idle, concurrent arrivals and departures, full population cap, dialogue lock/cancel, pressure-driven safe departure, missed witness fallback, pause, reset and supported save/resume. Same seed reproduces assigned intentions; no timer leaks or offline time advance. Test English/Pidgin and keyboard/touch interaction continuity; record actual performance and constraints.
+- Run available automated tests/build and targeted browser checks. A fixture that advances time must not skip lifecycle milestones or fake a second vote. Preserve existing Act 1 and completed Prompt 40 mission/evidence behavior.
+
+## Scope boundaries
+No new threat scenario, counting, vehicle, runtime LLM, mandatory new animations or off-site simulation. No claim that this distribution reflects measured real elections. Do not force civilians to remain in unsafe conditions.
+
+## Required manual playtest handoff
+Follow the exact DeepSeek-style mandatory template above. End with `# Manual Playtest — Prompt 41`, followed by `### How to start`, numbered `### Case X — ... (pass: ...)` headings, numbered steps with immediate Expected outcomes, final Pass criteria and Verification status. Give the actual commands, controls, landmarks, labels, fixture IDs and observed values from the implementation, not invented shortcuts. At minimum include:
+- Case 1: calm normal voting cohort; show baseline counts, complete or observe votes and check post-vote activities/retention while new voters still arrive.
+- Case 2: force immediate and 30–60 in-game minute stay fixtures; advance the actual clock to just before and after the deadline, observe natural departure and no premature removal.
+- Case 3: long-stay and leave/return fixtures; speak to a civilian before departure, advance time, identify the same returning civilian and verify recognition, appearance, voted flag and no repeat queue/ballot. Use the count seam fixture only if real counting is not implemented.
+- Case 4: full-cap/admission and mood change fixtures; confirm throughput, deferred returns, safe departure, no forced eviction or inappropriate civic penalty, and recovery when capacity is free.
+- Case 5: temporarily absent mission source and alternate/partial path using existing Prompt 40 fixture; verify stable source/evidence and no soft lock. Check conversation cancel and touch controls where affected.
+- Case 6: pause, reset and supported reload; show exactly which state is retained/cleared and any documented checkpoint limitation. Verify same-seed assignment and no duplicate NPCs.
+For each case state what to capture on failure (seed, clock, phase, stable ID, budget counters, console error). Distinguish actual agent verification from developer checks. Do not mark unavailable future features as tested.
+```
+
+---
+
+# Prompt 42 — Generate seeded fictional investigation scenarios
 
 **Recommended model:** Claude Opus for bounded review of scenario/evidence invariants if necessary; Gemini 3.8 Flash High
 
-**Commit message:** `feat: add seeded investigation scenario generator`
+**Suggested commit message (user only; do not execute):** `feat: add seeded investigation scenario generator`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Provide replayability using consistent authored scenarios, not improvised runtime stories.
@@ -494,6 +603,8 @@ Provide replayability using consistent authored scenarios, not improvised runtim
 
 - Reserve an isolated deterministic RNG stream or compatible seam for later fictional prop assignments; validate only existing content now. Future props must not require any real-world concealment model.
 
+- Consume Prompt 41 availability and post-vote retention semantics. Validate lead windows against real departure/return schedules and cap deferrals; a returning witness retains the same identity and independence group. No primary path may require a random return without fallback.
+
 ## Acceptance and verification
 - Run automated seed sweep (e.g. 100+ seeds) for valid assignments, reachable leads and reproducibility.
 - Different seeds vary witness roles, clue text, availability and evidence without contradiction.
@@ -503,22 +614,23 @@ Provide replayability using consistent authored scenarios, not improvised runtim
 No dynamic threat revision yet; no live LLM or actual election data.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 41`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 42`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start two documented seeds and compare generated leads and NPC knowledge via dev fixtures; replay the same seed and verify identical assignments.
 - Give the exact seed-sweep command and expected result, and show how to exercise the no-threat variant without future crisis mechanics.
+- Verify a temporarily absent witness retains its identity and has an attainable alternate lead.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 42 — Introduce cover integrity and controlled scenario revision
+# Prompt 43 — Introduce cover integrity and controlled scenario revision
 
 **Recommended model:** Claude Opus for cross-system design review; Gemini 3.8 Flash High implementation; GPT-6.2 Sol or GPT Astra only if atomic revision integration fails
 
-**Commit message:** `feat: add investigation cover and versioned scenario changes`
+**Suggested commit message (user only; do not execute):** `feat: add investigation cover and versioned scenario changes`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Make investigative mistakes meaningful while keeping ordinary conversations safe.
@@ -527,7 +639,7 @@ Make investigative mistakes meaningful while keeping ordinary conversations safe
 - Add hidden bounded Cover Integrity with explicit states (undetected, suspicion raised, exposed). Use semantic choice intent and hidden role/knowledge context; merely approaching, walking past, greeting or normal polling questions never decrease cover.
 - If player uses sensitive investigative choices with a hidden antagonist, show a noticeable change in reaction (tone, animation, guarded response or abrupt exit). Difficulty changes cue clarity, not whether a basic greeting is safe.
 - On threshold crossing, perform one controlled authored fictional scenario revision using prevalidated variants. The antagonist behavior is represented as an abstract narrative/state change, not a real-world adversarial planner. Limit revisions per run (initially one major revision) and apply cooldown/hysteresis to prevent oscillation.
-- Commit revision, mission updates, evidence applicability, clock/deadlines and fallback availability atomically. Preserve historical observations; mark only revision-dependent forecasts outdated internally. On Hard, disclose uncertainty via discovered contradiction, not omniscient UI.
+- Apply revision, mission updates, evidence applicability, clock/deadlines and fallback availability atomically as an in-game state transaction. Preserve historical observations; mark only revision-dependent forecasts outdated internally. On Hard, disclose uncertainty via discovered contradiction, not omniscient UI.
 - Provide recovery route via a new lead, re-verification and reporting to officials. Never invalidate all progress or automatically force failure. Readiness and evidence quality still matter.
 - Log debug events without exposing hidden state in production. Support save/resume without reroll or repeat penalties.
 
@@ -543,7 +655,7 @@ Make investigative mistakes meaningful while keeping ordinary conversations safe
 No tactical concealment/evasion tutorial, real-world counter-surveillance, targeting or procedural attack planning.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 42`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 43`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use a fictional dev fixture to compare harmless greetings with a sensitive dialogue choice, showing the observable reaction and cover-state change.
 - Trigger the authored revision, inspect which evidence remains valid or becomes outdated, follow the recovery lead, then reload to verify no duplicate revision.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -551,14 +663,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 43 — Expand the phone into missions, evidence and verification
+# Prompt 44 — Expand the phone into missions, evidence and verification
 
 **Recommended model:** Gemini 3.8 Flash Medium; High if input integration is complex
 
-**Commit message:** `feat: add phone mission and evidence journal`
+**Suggested commit message (user only; do not execute):** `feat: add phone mission and evidence journal`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Give the player an accessible mission tool without revealing hidden answers.
@@ -581,7 +693,7 @@ Give the player an accessible mission tool without revealing hidden answers.
 No real reporting endpoints, external messages or social media integration.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 43`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 44`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Open and close the phone using actual controls; inspect a mission, evidence record and message, then perform corroboration and observe the journal update.
 - Exercise a revised-evidence fixture and compare hints across difficulties; check narrow-screen controls and movement focus after closing.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -589,14 +701,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 44 — Add rumor and misinformation as investigation complications
+# Prompt 45 — Add rumor and misinformation as investigation complications
 
 **Recommended model:** Gemini 3.8 Flash High; Sonnet review if needed
 
-**Commit message:** `feat: add fictional rumor and verification system`
+**Suggested commit message (user only; do not execute):** `feat: add fictional rumor and verification system`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Make unsupported claims affect local mood while offering evidence-based verification.
@@ -617,7 +729,7 @@ Make unsupported claims affect local mood while offering evidence-based verifica
 No real-world rumor campaigns, forwarding mechanics or live election feed.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 44`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 45`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Trigger each of the three fictional rumors, observe its local effect, verify via the actual in-game source and correct it.
 - Repeat a correction and test expiry or reset; show that duplicate hearsay does not count as independent evidence.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -625,14 +737,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 45 — Implement shared incident lifecycle and prioritization
+# Prompt 46 — Implement shared incident lifecycle and prioritization
 
 **Recommended model:** Claude Sonnet design review; Gemini 3.8 Flash High
 
-**Commit message:** `feat: add concurrent incident lifecycle`
+**Suggested commit message (user only; do not execute):** `feat: add concurrent incident lifecycle`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Provide one incident owner for civic problems and future release events.
@@ -653,7 +765,7 @@ Provide one incident owner for civic problems and future release events.
 No heavyweight generic workflow engine; no major crisis implementation.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 45`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 46`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Trigger two compatible incidents in a fixture, resolve one and confirm the other stays active; demonstrate prioritization using current UI or debug state.
 - Test cap enforcement, expiration and reset with explicit commands/actions and expected cleanup.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -661,14 +773,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 46 — Add civic incidents, crowd reactions and voter decisions
+# Prompt 47 — Add civic incidents, crowd reactions and voter decisions
 
 **Recommended model:** Gemini 3.8 Flash High
 
-**Commit message:** `feat: add civic incident reactions and recovery`
+**Suggested commit message (user only; do not execute):** `feat: add civic incident reactions and recovery`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Make investigation compete with ordinary polling-unit needs.
@@ -680,6 +792,8 @@ Make investigation compete with ordinary polling-unit needs.
 - Pauses/resumes accreditation safely; queue remains valid. Delays have configurable recovery, truthful official status and rumor compatibility.
 - Keep incidents occasional; ordinary voting dominates. Ensure departure from unsafe conditions is not morally penalized.
 
+- Extend Prompt 41's existing retention/return decision owner with incident and mood signals; do not introduce a second departure system. Verify calm baseline remains populated and crisis-related safe departures are not penalized.
+
 ## Acceptance and verification
 - Test each incident alone and overlapping with investigation; player can ignore optional task and continue.
 - Check queue integrity, no duplicate ballots, safe return, crowd caps and accessibility.
@@ -689,22 +803,23 @@ Make investigation compete with ordinary polling-unit needs.
 No combat, panic stampede or detailed hardware failure simulation.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 46`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 47`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Trigger queue disagreement, blocked access and accreditation delay separately; provide the actual response actions and expected civilian/process changes.
 - Observe a departure/return case and a canceled interaction; confirm queue membership, one-vote constraints and normal polling recovery.
+- Check that incident-driven departure uses the existing retention owner and does not penalize safe departure.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 47 — Connect civic trust, readiness, mood, evidence and pressure
+# Prompt 48 — Connect civic trust, readiness, mood, evidence and pressure
 
 **Recommended model:** Claude Sonnet; Gemini 3.8 Flash High; GPT-6.2 Sol for difficult integration
 
-**Commit message:** `feat: connect civic metrics and pressure signals`
+**Suggested commit message (user only; do not execute):** `feat: connect civic metrics and pressure signals`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Unify causal gameplay consequences without creating duplicate scores or punishing the player for unrelated violence.
@@ -716,7 +831,7 @@ Unify causal gameplay consequences without creating duplicate scores or punishin
 - Support benign causal chains (delay → frustration → rumors → reduced confidence) with caps, cooldown and recovery. Avoid detailed adversary exploitation models.
 - Provide developer-only per-event trace and player-facing qualitative summaries. Keep independent external threat uncertainty distinct from player performance.
 
-- Reserve Threat Capability as a separate later signal representing remaining abstract fictional resources, not another name for Readiness or a second reward for the same report. Implement the owner in Prompt 49; do not invent a second ledger here.
+- Reserve Threat Capability as a separate later signal representing remaining abstract fictional resources, not another name for Readiness or a second reward for the same report. Implement the owner in Prompt 50; do not invent a second ledger here.
 
 ## Acceptance and verification
 - Controlled fixtures show expected positive and negative changes exactly once; values bounded across long runs.
@@ -727,7 +842,7 @@ Unify causal gameplay consequences without creating duplicate scores or punishin
 No final threat resolution or probability balancing yet.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 47`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 48`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Run controlled positive and negative event fixtures and specify where to observe each metric and its reason trace.
 - Repeat an already-scored action and compare Easy/Hard recovery using equivalent fixtures; verify bounded values and no score farming.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -735,14 +850,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 48 — Add lawful coordination missions and prevention feedback
+# Prompt 49 — Add lawful coordination missions and prevention feedback
 
 **Recommended model:** Gemini 3.8 Flash High
 
-**Commit message:** `feat: add evidence based civic coordination missions`
+**Suggested commit message (user only; do not execute):** `feat: add evidence based civic coordination missions`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Turn gathered information into meaningful prevention actions.
@@ -754,7 +869,7 @@ Turn gathered information into meaningful prevention actions.
 - Provide tangible prevention payoff: acknowledgement, civilians reassured, mission resolution and final report reason. High-performing players should feel successful even if no crisis occurs.
 - Integrate clock, evidence, cover and director eligibility; essential objective has fallback channel if an NPC is busy.
 
-- Reuse the reporting/acknowledgement channel for future object reports; the official assessment will be added in Prompt 49. A report alone must not imply that an item is secured.
+- Reuse the reporting/acknowledgement channel for future object reports; the official assessment will be added in Prompt 50. A report alone must not imply that an item is secured.
 
 ## Acceptance and verification
 - Verified evidence plus correct reporting improves readiness once; collecting without action is not enough.
@@ -765,7 +880,7 @@ Turn gathered information into meaningful prevention actions.
 No real security tactics or enforcement powers.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 48`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 49`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Obtain corroborated fictional evidence, use the actual reporting interaction, confirm receipt and observe the readiness effect.
 - Try an unverified claim, a repeated report and a busy-official fallback; specify expected feedback without revealing hidden identities.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -773,24 +888,24 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 49 — Implement suspicious-object discovery and the Threat Capability ledger
+# Prompt 50 — Implement suspicious-object discovery and the Threat Capability ledger
 
 **Recommended model:** Claude Sonnet for ownership review; Gemini 3.8 Flash High for implementation. Claude Opus only if scenario revision, evidence and persistence ownership conflict; GPT-6.2 Sol or GPT Astra for genuinely unresolved high-risk integration.
 
-**Commit message:** `feat: add fictional object discovery and threat capability ledger`
+**Suggested commit message (user only; do not execute):** `feat: add fictional object discovery and threat capability ledger`
 
 ```text
-Apply the shared execution contract at the top of this file. Read the physical discovery section of INVESTIGATION_SYSTEM_SPEC.md before editing.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist. Read the physical discovery section of INVESTIGATION_SYSTEM_SPEC.md before editing.
 
 ## Objective
-Add a physical exploration mechanic during ongoing voting. Discovering and responsibly reporting suspicious fictional objects can lead to their official confirmation and securing. The latter permanently reduces an abstract antagonist resource budget even if a fictional crisis still occurs. Preserve the NPC conversation and investigation systems completed through Prompt 39 and extended in Prompts 40–48.
+Add a physical exploration mechanic during ongoing voting. Discovering and responsibly reporting suspicious fictional objects can lead to their official confirmation and securing. The latter permanently reduces an abstract antagonist resource budget even if a fictional crisis still occurs. Preserve the NPC conversation and investigation systems completed through Prompt 39 and extended in Prompts 40–49.
 
 ## Implementation requirements
 - Inspect existing observation, world markers, interaction, scenario, mission/evidence, official-reporting and persistence owners. Add one typed resource ledger owned by the scenario or a dedicated small service; do not create parallel observation or inventory systems. Stable run-scoped object IDs must be independent of mesh/pool IDs. UI only reads discovered facts.
 - Use generic fictional props and a small set of authored game-only interaction anchors in accessible parts of the existing level. Hide some from immediate view without requiring real-world knowledge, searching actual security-sensitive locations, entering private voting spaces or breaking collision. Start with placeholder visual assets if needed. Validate anchors and reachable interaction space. Do not document realistic weapon concealment, weapon types, actual polling-place vulnerabilities or methods of handling dangerous items.
 - Use a lifecycle such as undiscovered → noticed → reported → assessed → secured or cleared. Benign props can be assessed/cleared; no ability reduction. An official-led fictional confirmation and securing event is the only transition that reduces capability. Report status is visible, but underlying object classification is hidden until confirmed. Never require player pickup, transport, disarmament or use of dangerous props. A cleared object remains recorded, not collectible again.
 - Track initial and remaining abstract resource units with stable IDs, nonnegative configurable weights and a bounded derived capability. A simple starting rule is remaining units divided by initial units; zero initial units yields zero capability and no divide-by-zero. Count only active scenario-linked confirmed secured IDs once. Use existing event deduplication and reason traces; do not mutate Readiness simply because capability changes or award the same event twice. Discovery alone is not proof of danger and not a reduction.
-- Scope a deterministic fictional fixture with real resource props and benign props. Reserve independent seeded assignment for Prompt 50. Keep ledger stable across scenario revision: secured resources cannot reappear, old observations survive, and only affected unresolved leads may be superseded. Persist IDs, status, weights/variant association and revision; restore without reapplying rewards. Reset clears run state and visuals. Do not allow the director or scene rebuild to replenish secured items.
+- Scope a deterministic fictional fixture with real resource props and benign props. Reserve independent seeded assignment for Prompt 51. Keep ledger stable across scenario revision: secured resources cannot reappear, old observations survive, and only affected unresolved leads may be superseded. Persist IDs, status, weights/variant association and revision; restore without reapplying rewards. Reset clears run state and visuals. Do not allow the director or scene rebuild to replenish secured items.
 - Integrate semantic interaction, safe cancellation, official busy/defer fallback, bilingual status feedback, keyboard/touch, and ordinary NPC/queue continuity. Report/assessment may complete asynchronously within simulated game time but must not block mandatory missions. During this task only demonstrate ledger changes in fixtures and legitimate player-known status feedback; the later crisis evaluator consumes capability.
 
 ## Acceptance and verification
@@ -802,7 +917,7 @@ Add a physical exploration mechanic during ongoing voting. Discovering and respo
 No usable weapons, combat inventory, real-world hiding locations, physical handling, actual attack planning, or final crisis selection. Threat Capability is an arcade narrative intensity parameter, not a model of real-world attacker effectiveness.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 49`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 50`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use the actual dev fixture and ordinary interaction controls to discover a generic fictional object, report it and receive official confirmation; show how to observe status and capability before/after each action.
 - Test a benign object, repeat report, canceled interaction and busy-official path. Explain expected unchanged capability and safe continuation of polling.
 - Reload a secured and pending item, exercise the revision fixture and reset; confirm no duplicated resource, reward or restored secured item. State explicitly that visible crisis differences arrive later.
@@ -811,14 +926,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 50 — Add replayable discovery missions, benign props and civilian utility tools
+# Prompt 51 — Add replayable discovery missions, benign props and civilian utility tools
 
 **Recommended model:** Gemini 3.8 Flash High; DeepSeek V4.1 Flash trial for bounded bilingual clue content, schema fixtures and tests; Claude Sonnet for review if mission availability becomes complex.
 
-**Commit message:** `feat: add resource discovery missions and civic utility props`
+**Suggested commit message (user only; do not execute):** `feat: add resource discovery missions and civic utility props`
 
 ```text
-Apply the shared execution contract at the top of this file. Reuse Prompt 49's resource ledger, investigation graphs and shared official-reporting path.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist. Reuse Prompt 50's resource ledger, investigation graphs and shared official-reporting path.
 
 ## Objective
 Make physical exploration a meaningful parallel route to protecting the fictional polling unit, not a compulsory scavenger hunt. Let the player choose between gathering information, coordinating civilians and investigating suspicious-object leads while voting continues.
@@ -829,7 +944,7 @@ Make physical exploration a meaningful parallel route to protecting the fictiona
 - Journal tracks noticed/reported/pending/secured/cleared only as player-known facts. Include discovered context, uncertainty and official acknowledgement. Do not reveal hidden prop counts, coordinates or threat membership. All benign-object interactions are respectful; good-faith uncertain reports are not automatically punished. Repeated false certainty or duplicate spam can consume fictional time or receive corrective feedback, not unjustified accusations.
 - Easy supplies more explicit contextual hints and helpful follow-ups; Medium ordinary hints; Hard subtler evidence and more competing objectives, still accessible and solvable. No color-only clues. Maintain one clock, existing event caps, NPC schedules, alternate sources and quiet windows. Do not make clearing all items mandatory for prevention or progression; even incomplete securing has meaningful effects. No per-frame random spawns or collectible farming.
 - Optionally add one benign civic utility prop if it already serves a real in-game action (e.g. a flashlight for readability in low-light scenes). Keep phone as existing mission tool; optional flashlight, first-aid assistance token or power-bank flavor may be deferred if there is no corresponding gameplay. No survival battery/health system, item-management UI, real medical instructions or usable weapons. Utility items do not change Threat Capability.
-- Prepare director eligibility inputs (discovery templates, unresolved status, cooldown, availability and optional budget) for Prompt 51. Reserve scarce mission time; don't force a new event every time an object is discovered. Support revision with alternative leads; secured records persist. No future crisis or pursuit implementation in this task.
+- Prepare director eligibility inputs (discovery templates, unresolved status, cooldown, availability and optional budget) for Prompt 52. Reserve scarce mission time; don't force a new event every time an object is discovered. Support revision with alternative leads; secured records persist. No future crisis or pursuit implementation in this task.
 
 ## Acceptance and verification
 - Fixed seeds produce valid prop assignments, different optional clues, benign and confirmed objects; identical seed/reload does not reroll. All discovery routes can be exercised via actual authored fixtures.
@@ -840,7 +955,7 @@ Make physical exploration a meaningful parallel route to protecting the fictiona
 No mandatory inventory, real-world weapons search guide, direct handling, combat or extra crisis types. Keep asset requirements modest. Do not reveal exact hidden locations in production UI.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 50`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 51`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Demonstrate one exploration-led, one witness-led and one phone-led fictional discovery using the actual controls and a documented developer-only seed. Show journal updates and how official resolution is obtained.
 - Demonstrate benign and partial/expired mission outcomes, a no-threat seed, and equivalent Easy/Hard hint differences; ordinary NPC greetings and voting still work.
 - Show actual seed validation and replay commands, confirm secured records survive revision/reload, and test the benign utility feature only if it was actually implemented. Record any deferred optional utility.
@@ -849,14 +964,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 51 — Implement lightweight Election Director
+# Prompt 52 — Implement lightweight Election Director
 
 **Recommended model:** Claude Sonnet design review; Gemini 3.8 Flash High; Claude Opus only if orchestration conflicts remain
 
-**Commit message:** `feat: add bounded election director`
+**Suggested commit message (user only; do not execute):** `feat: add bounded election director`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Replace isolated timers with coherent, replayable mission and incident pacing.
@@ -870,6 +985,8 @@ Replace isolated timers with coherent, replayable mission and incident pacing.
 
 - Add eligible discovery missions and pending official assessments to the same cadence budget. The director does not own the resource ledger, relocate secured items or respawn hidden props. Preserve an attainable main investigation path while optional search competes for time.
 
+- Coordinate event cadence with Prompt 41 population budgets and witness availability; director may request eligible events but cannot evict observers, reroll attendance plans or bypass queue/return ownership.
+
 ## Acceptance and verification
 - Run seeded headless simulations across all difficulties and idle/active player strategies; no deadlock, event spam or milestone starvation.
 - Medium feels balanced, Easy guided, Hard more demanding; quiet periods persist.
@@ -881,24 +998,25 @@ Replace isolated timers with coherent, replayable mission and incident pacing.
 No omniscient UI, adaptive real-world adversary behavior or giant AI planner.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 51`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 52`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Run a documented seeded session, observe event cadence, quiet windows and overlapping issue limits; show how to view the developer trace.
 - Give the headless simulation command and reset/reload check; confirm essential missions remain attainable without event spam.
 - Exercise a seed with concurrent discovery and civic tasks; verify event caps, quiet periods and no resource respawn.
 
+- Show event cadence while the post-vote crowd and return admission are active; check no forced eviction.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 52 — Author and integrate investigation mission chains
+# Prompt 53 — Author and integrate investigation mission chains
 
 **Recommended model:** DeepSeek V4.1 Flash trial for structured bilingual content/test fixtures; Claude Sonnet review; Gemini 3.8 Flash High integration
 
-**Commit message:** `feat: add replayable investigation mission chains`
+**Suggested commit message (user only; do not execute):** `feat: add replayable investigation mission chains`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Ship a small coherent investigation campaign rather than hundreds of shallow conversations.
@@ -923,7 +1041,7 @@ Ship a small coherent investigation campaign rather than hundreds of shallow con
 No runtime text generation, real-world covert intelligence tasks or mandatory exhaustive dialogue.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 52`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 53`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Provide a complete spoiler-light primary mission walkthrough using a fixed seed, actual clue text/controls and expected objective updates.
 - Provide separate dev-fixture tests for partial progress, wrong-person outcome, alternate witness and revision recovery; verify ordinary conversations still work.
 - Demonstrate a primary investigation with an optional discovery lead, and another run skipping it; report the different ledger states.
@@ -933,14 +1051,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 53 — Build a lightweight motorcycle controller and vehicle state
+# Prompt 54 — Build a lightweight motorcycle controller and vehicle state
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for spatial checks; GPT-6.2 Sol for difficult physics/input bugs
 
-**Commit message:** `feat: add motorcycle riding and parking foundation`
+**Suggested commit message (user only; do not execute):** `feat: add motorcycle riding and parking foundation`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Introduce a responsive arcade motorcycle controller for arrival and later fictional pursuit.
@@ -961,7 +1079,7 @@ Introduce a responsive arcade motorcycle controller for arrival and later fictio
 No chase, traffic simulation, weapon mechanics or open-world expansion yet.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 53`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 54`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Mount, accelerate, steer, brake, park, dismount and remount the test bike using actual keyboard and touch controls.
 - Test collision, stuck-bike recovery, camera and on-foot input after dismount; verify one bike remains after reset.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -969,14 +1087,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 54 — Expand bounded neighborhood and retrofit Act 1 motorcycle arrival
+# Prompt 55 — Expand bounded neighborhood and retrofit Act 1 motorcycle arrival
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for layout/geometry review
 
-**Commit message:** `feat: add neighborhood arrival and persistent bike parking`
+**Suggested commit message (user only; do not execute):** `feat: add neighborhood arrival and persistent bike parking`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Integrate the motorcycle naturally before it is needed for the climax.
@@ -999,7 +1117,7 @@ Integrate the motorcycle naturally before it is needed for the climax.
 No expanded city, enterable buildings, real polling maps or dynamic traffic AI.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 54`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start a new game, ride the tutorial route, park, dismount, complete voting and confirm the same bike remains available in Act 2.
 - Check a legacy checkpoint and reachable neighborhood locations; verify collision and safe parking using the implemented controls.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -1007,14 +1125,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 55 — Implement polling closure, counting and fictional result record
+# Prompt 56 — Implement polling closure, counting and fictional result record
 
 **Recommended model:** Claude Sonnet for procedure/state design; Gemini 3.8 Flash High
 
-**Commit message:** `feat: add polling closure and count sequence`
+**Suggested commit message (user only; do not execute):** `feat: add polling closure and count sequence`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Provide a complete polling-unit resolution while protecting ballot secrecy and continuity.
@@ -1026,6 +1144,8 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 - Support paused count and integrity-hold state for later crisis outcomes. No final accepted record while unresolved integrity issue exists. Count cannot duplicate on reset/resume.
 - Phone record distinguishes completed, pending assessment and unresolved. No collation yet.
 
+- Connect real closure/count milestones to Prompt 41 observation routines; existing stayers and returning voted civilians may observe without rejoining voting. Reserve access for officials and eligible queued voters; use bounded gathering and release at terminal outcome.
+
 ## Acceptance and verification
 - Queue cutoff fixture preserves eligible voters; no duplicate ballots/counting.
 - Aggregate totals reconcile in clean run; private ballot data absent from UI/debug export.
@@ -1035,22 +1155,23 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 No real result submission, detailed legal adjudication or collation.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 56`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use a pre-close fixture, advance the clock, observe existing eligible voters finish and confirm new arrivals do not incorrectly join.
 - Observe a clean count and compare the aggregate record; test count hold/resume and reload without duplicate tally or private ballot disclosure.
+- Observe previously voted stayers and returnees gathering at count while eligible voters and officials keep access; no second ballot.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 56 — Evaluate conditional fictional crisis outcomes at the count milestone
+# Prompt 57 — Evaluate conditional fictional crisis outcomes at the count milestone
 
 **Recommended model:** Claude Opus for release-critical outcome design; Gemini 3.8 Flash High; GPT Astra only if unresolved cross-system risk
 
-**Commit message:** `feat: add readiness based crisis outcome evaluation`
+**Suggested commit message (user only; do not execute):** `feat: add readiness based crisis outcome evaluation`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Make preparation matter and make prevention achievable on every difficulty.
@@ -1076,7 +1197,7 @@ Make preparation matter and make prevention achievable on every difficulty.
 No actual snatch scene, enemy AI tactics or pursuit yet.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 56`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 57`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Run deterministic prevention, containment and loss-eligible outcome fixtures using actual developer controls or test commands; inspect outcome and reason code.
 - Compare strong and weak performance across difficulty and reload the decision; verify the no-threat case and note that the crisis scene is not implemented yet.
 - Run paired loss-eligible fixtures with zero and several secured objects, compare the capability and intensity reason codes, and verify prevention remains achievable without exhaustive search.
@@ -1086,26 +1207,26 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 57 — Add conditional ballot-box crisis and safe world-state transition
+# Prompt 58 — Add conditional ballot-box crisis and safe world-state transition
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol for difficult state integration
 
-**Commit message:** `feat: add conditional fictional ballot box crisis`
+**Suggested commit message (user only; do not execute):** `feat: add conditional fictional ballot box crisis`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Deliver a dramatic fictional set piece only on the eligible outcome branch.
 
 ## Implementation requirements
-- Consume the one-time decision from Prompt 56. For prevention/containment, provide satisfying narrative feedback and continue counting. For loss, use a short authored non-graphic fictional cutscene/state transition that changes the box to missing and opens an optional recovery objective.
+- Consume the one-time decision from Prompt 57. For prevention/containment, provide satisfying narrative feedback and continue counting. For loss, use a short authored non-graphic fictional cutscene/state transition that changes the box to missing and opens an optional recovery objective.
 - Use an abstract staged event, not a simulation of real attack methods, access weaknesses, distraction tactics or routes. No weapons or combat system needed.
 - Officials pause or hold count as appropriate, civilians react safely, and player receives a concise objective and option to decline/stop. Never require confrontation in a real-world sense; include clear fictional-game framing.
 - Maintain unique ballot-box identity and custody state; never duplicate box or count while missing. Vehicle remains where parked; player can reach it through normal movement.
 - Lock conflicting modals/mission transitions and keep world coherent. Debug trigger each outcome; no production force-spawn.
 
-- Consume the frozen intensity tier from Prompt 56. Reflect reduced capability visibly through authored non-graphic presentation (less intense fictional disruption, calmer reactions and/or simpler arcade objective setup), rather than merely showing a score. Preserve the same custody/count/optional-pursuit guarantees. No weapons or combat mechanics. Do not spawn an item already secured earlier.
+- Consume the frozen intensity tier from Prompt 57. Reflect reduced capability visibly through authored non-graphic presentation (less intense fictional disruption, calmer reactions and/or simpler arcade objective setup), rather than merely showing a score. Preserve the same custody/count/optional-pursuit guarantees. No weapons or combat mechanics. Do not spawn an item already secured earlier.
 
 ## Acceptance and verification
 - Prevention and containment branches do not spawn loss or chase; count proceeds as allowed.
@@ -1118,7 +1239,7 @@ Deliver a dramatic fictional set piece only on the eligible outcome branch.
 No real-world attack choreography, weapons, violence tutorials or tactical opponent planning.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 57`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 58`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Trigger each abstract fictional crisis outcome with development fixtures; check prevention feedback, count state, unique box custody and optional recovery objective.
 - Decline recovery or reset/reload mid-transition and confirm a coherent state; do not require the future pursuit controller.
 - Trigger two otherwise equivalent loss fixtures with different secured-resource totals and identify visible intensity differences; verify box custody and count hold in both.
@@ -1128,14 +1249,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 58 — Build fictional motorcycle pursuit and distance-based failure
+# Prompt 59 — Build fictional motorcycle pursuit and distance-based failure
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol for vehicle/state bugs; GPT Astra only for exceptional multi-system integration
 
-**Commit message:** `feat: add arcade pursuit and escape conditions`
+**Suggested commit message (user only; do not execute):** `feat: add arcade pursuit and escape conditions`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Provide an optional, bounded action recovery mission using the existing motorcycle.
@@ -1160,7 +1281,7 @@ Provide an optional, bounded action recovery mission using the existing motorcyc
 No real-world pursuit techniques, combat, traffic AI or expanded city.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 58`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 59`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start the fictional arcade course using the existing controls, test normal progress and the nonviolent recovery finish.
 - Use fixtures to verify the configured lead limit, warning/grace recovery, escape, abandon and pause behavior across difficulties; include actual measured values.
 - Compare the paired pursuit fixtures using the actual implemented arcade assistance/forgiveness differences; confirm lower capability does not make pursuit harder.
@@ -1170,14 +1291,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 59 — Implement recovery, return and official integrity assessment
+# Prompt 60 — Implement recovery, return and official integrity assessment
 
 **Recommended model:** Claude Sonnet for state review; Gemini 3.8 Flash High
 
-**Commit message:** `feat: add recovery return and integrity assessment`
+**Suggested commit message (user only; do not execute):** `feat: add recovery return and integrity assessment`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Resolve recovered or lost materials without implying physical recovery automatically restores election integrity.
@@ -1197,7 +1318,7 @@ Resolve recovered or lost materials without implying physical recovery automatic
 No legal adjudication simulation or real-world advice to chase attackers.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 59`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 60`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use recovered, held and lost/abandoned fixtures; follow the implemented return interaction and inspect custody and official assessment.
 - Reload at a recovery/return boundary and confirm no duplicate box, score or accepted tally during hold.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -1205,14 +1326,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 60 — Add release endings, performance report and result handoff
+# Prompt 61 — Add release endings, performance report and result handoff
 
 **Recommended model:** Gemini 3.8 Flash Medium/High; DeepSeek V4.1 Flash for bounded bilingual copy/test fixtures
 
-**Commit message:** `feat: add polling unit endings and final report`
+**Suggested commit message (user only; do not execute):** `feat: add polling unit endings and final report`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Give the first release a complete payoff independent of later collation.
@@ -1237,7 +1358,7 @@ Give the first release a complete payoff independent of later collation.
 No leaderboard, social sharing, account system or collation required.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 60`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 61`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Reach each terminal outcome using fixtures and inspect the ending report, aggregate result status and replay action.
 - Compare prevention and recovery grades at equivalent performance; verify no hidden identities or private ballot choice in the report and handoff.
 - Compare an ending after partial securing with one without securing; confirm report attribution, cleared-object counts and no hidden information leakage.
@@ -1247,14 +1368,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 61 — Harden persistence, reset and deterministic replay
+# Prompt 62 — Harden persistence, reset and deterministic replay
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol if migration difficult
 
-**Commit message:** `fix: harden release persistence and replay`
+**Suggested commit message (user only; do not execute):** `fix: harden release persistence and replay`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Ensure all new systems survive reload and reset without broken or contradictory state.
@@ -1268,6 +1389,8 @@ Ensure all new systems survive reload and reset without broken or contradictory 
 
 - Persist stable prop IDs, assigned anchor IDs, lifecycle status, pending assessment, scenario applicability, resource ledger and frozen intensity decision. Legacy saves migrate deterministically without restoring secured props; if an exact migration cannot be reconstructed, document a safe boundary and do not invent prior accomplishments.
 
+- Include stable post-vote intention, deposit-relative deadline, away/return state, voted status, social memory and budget reservations in applicable checkpoint/migration tests; restore without new ballot, duplicate mesh or rerolled intention.
+
 ## Acceptance and verification
 - Automated snapshot round-trips at mission, revision, pre-count, crisis, recovery and ending milestones.
 - Run repeated resets (at least five) and compare timers/listeners/NPC counts; no leak or duplicate state.
@@ -1279,24 +1402,25 @@ Ensure all new systems survive reload and reset without broken or contradictory 
 No backend, login, cloud save or speculative distributed state.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 61`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 62`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Save and reload at representative mission, revision, crisis and ending checkpoints; specify the state that should persist.
 - Run repeated resets and a corrupt/legacy save fixture using a safe test profile; show expected cleanup/migration and same-seed reproducibility.
 - Save/reload a pending report and secured prop, then reset and replay the same seed; verify ledger and visual state at each step.
 
+- Save/reload a temporarily away voted NPC and check its scheduled return, memory and identity; verify reset clears plans.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 62 — Balance difficulty, mission pacing and release performance
+# Prompt 63 — Balance difficulty, mission pacing and release performance
 
 **Recommended model:** Claude Sonnet for review; Gemini 3.8 Flash High implementation
 
-**Commit message:** `perf: balance and optimize release simulation`
+**Suggested commit message (user only; do not execute):** `perf: balance and optimize release simulation`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Make all modes genuinely different while preserving a stable, fair first release.
@@ -1310,6 +1434,8 @@ Make all modes genuinely different while preserving a stable, fair first release
 
 - Balance discovery lead frequency, time cost, benign props and intensity reduction with the same-seed difficulty comparison. Test partial securing and zero securing; prevention remains achievable on all modes without exhaustive collecting. Keep good-faith reporting fair.
 
+- Measure calm seeded post-vote retention, dwell and return attendance alongside queue throughput and frame budget. Tune distribution and admission fairly across difficulties; do not solve performance by indiscriminate post-vote removal.
+
 ## Acceptance and verification
 - Complete at least one Medium run and targeted Easy/Hard paths; compare timing, overlap, clues, consequences and prevention reachability.
 - Test idle, aggressive completion, wrong source/revision and pursuit failure; verify no event starvation.
@@ -1321,24 +1447,25 @@ Make all modes genuinely different while preserving a stable, fair first release
 No city expansion, extra crisis types or runtime LLM.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 62`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 63`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Compare equivalent seeded runs in Easy, Medium and Hard; specify observable differences, elapsed playtime, and objective completion checks.
 - Provide actual profiling steps and expected caps/targets, including a sustained mobile-sized session and reset check; distinguish measured results from goals.
 - Test a run prioritizing investigation, one prioritizing civic coordination and one pursuing optional discovery; verify attainable outcomes and time budget without mandatory completion of all objectives.
 
+- Show measured cohort retention/return and cap/throughput comparisons with the same seed.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 63 — Polish assets, UI, animation, audio and accessibility
+# Prompt 64 — Polish assets, UI, animation, audio and accessibility
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for 3D layout; DeepSeek trial for localized copy
 
-**Commit message:** `polish: refine first release presentation and accessibility`
+**Suggested commit message (user only; do not execute):** `polish: refine first release presentation and accessibility`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Turn the working systems into a cohesive browser game ready for external playtesting.
@@ -1363,7 +1490,7 @@ Turn the working systems into a cohesive browser game ready for external playtes
 No new core systems or content explosion during polish.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 63`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 64`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Walk through the opening, conversations and ending screens with keyboard and touch, English/Pidgin, sound off and reduced motion where available.
 - Specify concrete visual/audio/input acceptance observations and how to reproduce any missing asset or camera issue.
 - Test prop interactions and their status text on desktop/mobile with sound off, and compare reduced-intensity feedback in crisis fixtures.
@@ -1373,14 +1500,14 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 64 — Final first-release architecture, acceptance and deployment gate
+# Prompt 65 — Final first-release architecture, acceptance and deployment gate
 
 **Recommended model:** Claude Opus for final high-risk review; Gemini 3.8 Flash High for ordinary fixes; GPT-6.2 Sol then GPT Astra for genuinely difficult unresolved blockers
 
-**Commit message:** `test: complete polling unit release acceptance gate`
+**Suggested commit message (user only; do not execute):** `test: complete polling unit release acceptance gate`
 
 ```text
-Apply the shared execution contract at the top of this file.
+Apply the shared execution contract at the top of this file. Never stage, commit or push changes; leave all edits in the working tree. End your final response with the full Markdown Manual Playtest guide in the mandatory template (How to start, numbered Case headings with pass criteria, numbered actions and immediate Expected results, final Pass per case, and Verification status). Do not replace it with a table or brief checklist.
 
 ## Objective
 Validate the complete playable polling-unit release and establish a clean future collation handoff.
@@ -1390,10 +1517,12 @@ Validate the complete playable polling-unit release and establish a clean future
 - Execute automated tests, build, seed sweeps and manual path matrix; attach actual commands/results. Do not sign off on features only because prompt history says completed.
 - Verify fresh setup/ride/park/vote, all-human conversation, safe greetings, witness identification, branching MCQ, corroboration, reporting, prevented outcome, compromised-cover recovery, conditional fictional loss, successful pursuit, escape failure and count/integrity outcomes.
 - Verify no runtime model inference, real political data, secret vote exposure, hidden-role UI leakage or real-world attack guidance. Confirm fictional pursuit safety framing and appropriate asset licensing.
-- Check production build/deployment instructions, static hosting base path, asset loading, debug removal, privacy and browser/device constraints. Do not deploy without user authorization. Document release candidate commit and unresolved blockers.
+- Check production build/deployment instructions, static hosting base path, asset loading, debug removal, privacy and browser/device constraints. Do not deploy without user authorization. Document the existing baseline commit, working-tree diff for the release candidate and unresolved blockers; do not create a release commit.
 - Ensure future handoff contains aggregate result or unresolved status, not private vote, and no requirement to rebuild the polling-unit simulation for collation.
 
 - Audit full discovery → report → official secure → reduced capability → frozen intensity → visible crisis/pursuit difference → final report. Include benign, no-threat, partial, duplicate, expiry, revision and persistence fixtures. Confirm no realistic weapon or concealment mechanics.
+
+- Verify F31–F35 in RELEASE_1_ACCEPTANCE.md: all four post-vote profiles, same-ID returns without repeat voting, active observer crowd, cap fairness, count gathering and reset/resume. Include deterministic tests and a full calm run with actual population traces.
 
 ## Acceptance and verification
 - Release gate passes only if all mandatory criteria in RELEASE_1_ACCEPTANCE.md are demonstrated; explicitly list untested or failed criteria.
@@ -1406,11 +1535,12 @@ Validate the complete playable polling-unit release and establish a clean future
 No automatic deployment, collation, online services or speculative expansion. Stop and report if release blockers remain.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 64`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 65`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Provide an end-to-end Medium playthrough checklist and reproducible fixtures for every terminal branch, including prevention, revision recovery, fictional pursuit success and escape.
 - Give exact test/build/production-preview commands and the release acceptance checklist; identify unverified real-device checks and blockers rather than claiming a pass.
 - Provide exact manual tests for exploration, witness/phone leads, benign clearing and paired weakened-crisis outcomes; verify no double credit across revision/reload.
 
+- Provide a calm full-run crowd retention walkthrough and fixtures for all four intentions, same-ID return, count gathering and cap/reset checks.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
@@ -1418,4 +1548,4 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 # Completion gate
 
-Use `RELEASE_1_ACCEPTANCE.md`. Prompt 64 must pass before proceeding to result transport or collation.
+Use `RELEASE_1_ACCEPTANCE.md`. Prompt 65 must pass before proceeding to result transport or collation.

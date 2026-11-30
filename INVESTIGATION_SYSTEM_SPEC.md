@@ -1,7 +1,7 @@
 # Investigation System Specification
-## Implementation reference for Prompts 35–52; resource integration through Prompt 64
+## Implementation reference for Prompts 35–53; resource integration through Prompt 65
 
-**Implemented contracts:** `src/investigation/` and `docs/adr/0001-investigation-scenario-contracts.md` (Prompt 36). Where the ADR is more specific (e.g. snake_case `TopicIntent` values, `away`/`gone` availability, revision refusal rules), the ADR and code win. Universal conversations, the shared bilingual casual library and bounded social memory are implemented per `docs/adr/0003-universal-conversations-and-social-memory.md` (Prompt 39); real scenario-issued witnesses and antagonists remain Prompts 40–41.
+**Implemented contracts:** `src/investigation/` and `docs/adr/0001-investigation-scenario-contracts.md` (Prompt 36). Where the ADR is more specific (e.g. snake_case `TopicIntent` values, `away`/`gone` availability, revision refusal rules), the ADR and code win. Universal conversations, the shared bilingual casual library and bounded social memory are implemented per `docs/adr/0003-universal-conversations-and-social-memory.md` (Prompt 39); mission graph/evidence journal is completed per developer report (Prompt 40); real scenario-issued witnesses and antagonists remain planned for Prompt 42.
 
 This is a design contract, not a requirement to use exact names or create duplicate modules. Inspect existing systems first. Runtime must be fully rule-based; author and validate content during development. No live LLM, remote inference, real-world attack planning or personal political data.
 
@@ -22,6 +22,10 @@ This is a design contract, not a requirement to use exact names or create duplic
 | Director | eligibility/cadence/cooldowns | selects authored events; does not mutate all states |
 | UI/phone | projections and input | player-known facts only |
 | Persistence | versioned snapshots | consistent restore/reset |
+
+### Population availability extension (Prompt 41)
+
+Reuse the NPC lifecycle and completed mission graph. Stable per-run post-vote intention, deposit time, dwell deadline, return window, presence/activity and voted status belong to the existing population/roster owner; scene meshes are only projections. Seed the four provisional profiles (10/25/40/25) once. Temporary stay uses 30–60 fictional minutes after deposit; long stay refers to the count/terminal milestone, not a new clock. An away source is distinct from permanently gone; keep knowledge, source independence and social memory intact. A player-known return lead is available only when discovered, and all essential objectives retain a reachable alternative or meaningful partial outcome. Returning voted civilians cannot queue or vote again. Avoid forced eviction; bounded admission and staggered routes respect the overall actor cap. Mood may influence safe decisions through one owner; director only schedules eligible events. Restore existing supported checkpoint state without rerolls; test full persistence in Prompt 62. Count gathering is connected at Prompt 56.
 
 ## 2. Conceptual data model
 
@@ -102,7 +106,7 @@ Minimum practical content: one full primary chain, at least two alternate source
 
 Test matrix: all roles greeting; busy/defer; unknowledgeable source; multi-turn branches; repeated talk; cancellation; witness departure; contradictory/duplicate source; cover-safe greeting; sensitive choice/revision; old evidence preserved; save during revision; time expiry; seed reproducibility; mobile and English/Pidgin; all difficulty prevention paths. See `RELEASE_1_ACCEPTANCE.md` for full release gate.
 
-## 10. Physical discovery and Threat Capability (Prompts 49–50)
+## 10. Physical discovery and Threat Capability (Prompts 50–51)
 
 Physical exploration is a third protection path alongside information verification and civic coordination. Players can notice generic suspicious fictional props in the game environment, receive an authored witness clue or an in-game observer message. Props are not all threats. Some are ordinary belongings or civic utility props. Discovery is optional; no exhaustive search is necessary to finish or prevent the crisis.
 
@@ -122,9 +126,9 @@ Revision preserves secured IDs, official findings and historical observations. I
 
 ### Consequence contract
 
-At Prompt 56, freeze the resource summary alongside the existing pre-count decision inputs. Readiness and credible reporting govern the prevention branch; remaining capability sets a separate bounded authored intensity tier. With other inputs fixed, securing more units must never increase intensity or challenge. At low readiness, both paired fixtures may still produce box loss, but the reduced-capability branch must visibly be less intense and offer a more forgiving fictional arcade recovery challenge (Prompts 57–58). Keep the initial 1 km Medium threshold and other difficulty threshold policies unless playtesting justifies a separate approved change. Strong coordination can prevent loss on every difficulty without finding every object. No-threat scenarios never attack. No player blame for simulated violence or incentive to cause a chase.
+At Prompt 57, freeze the resource summary alongside the existing pre-count decision inputs. Readiness and credible reporting govern the prevention branch; remaining capability sets a separate bounded authored intensity tier. With other inputs fixed, securing more units must never increase intensity or challenge. At low readiness, both paired fixtures may still produce box loss, but the reduced-capability branch must visibly be less intense and offer a more forgiving fictional arcade recovery challenge (Prompts 58–59). Keep the initial 1 km Medium threshold and other difficulty threshold policies unless playtesting justifies a separate approved change. Strong coordination can prevent loss on every difficulty without finding every object. No-threat scenarios never attack. No player blame for simulated violence or incentive to cause a chase.
 
-Final report (Prompt 60) attributes unique player-known secured/cleared findings and any actual intensity reduction. It does not reveal undiscovered locations. No-resource/no-threat runs are not scored as incomplete search. Optional civilian utility props (e.g. flashlight where useful) can be deferred if they add no real gameplay; they are not threat resources.
+Final report (Prompt 61) attributes unique player-known secured/cleared findings and any actual intensity reduction. It does not reveal undiscovered locations. No-resource/no-threat runs are not scored as incomplete search. Optional civilian utility props (e.g. flashlight where useful) can be deferred if they add no real gameplay; they are not threat resources.
 
 ### Verification
 

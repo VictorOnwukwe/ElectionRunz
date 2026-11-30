@@ -17,7 +17,7 @@ Then, as needed:
 
 - `PRD.md`: product requirements
 - `ELECTION_DAY_EXTENDED_GAME_VISION.md`: full game vision (supersedes the old combat-first concept)
-- `ACT_2_IMPLEMENTATION_PROMPTS.md`: current implementation plan, resume at Prompt 40; final release gate Prompt 64
+- `ACT_2_IMPLEMENTATION_PROMPTS.md`: current implementation plan, resume at Prompt 41; final release gate Prompt 65
 - `INVESTIGATION_SYSTEM_SPEC.md`: investigation, evidence and physical discovery contracts
 - `RELEASE_1_ACCEPTANCE.md`: mandatory release checks
 - Existing Act 1 prompt file: completed historical reference
@@ -26,9 +26,9 @@ These planning documents are the project's source of truth.
 
 ## Current milestone
 
-**Act 2: Investigation and prevention — completed through Prompt 39 (developer-reported).** Act 1 is complete. Clock, investigation contracts, NPC identity/routines, conditional MCQ dialogue and universal conversation/social memory are documented in `PROJECT_CONTEXT.md` and the existing ADRs. Next: Prompt 40 — mission graph, clue discovery and evidence journal model.
+**Act 2: Investigation and prevention — completed through Prompt 40 (developer-reported).** Act 1 is complete. Clock, investigation contracts, NPC identity/routines, conditional MCQ dialogue and universal conversation/social memory are documented in `PROJECT_CONTEXT.md` and the existing ADRs. Mission graph/clues/evidence journal (Prompt 40) is complete per developer report. Next: Prompt 41 — post-voting population retention, social activities, departure and return behavior.
 
-Planned extension: optional fictional object discovery and official securing (49–50), independent Threat Capability and visible reduced crisis intensity (56–58), then final report and release gate (64). These are planned features, not implemented controls. Motorcycle arrival retrofit is Prompt 54. No runtime LLM, real weapon handling or actual threat tactics. Each prompt must provide manual playtest steps with observable expected results.
+Planned extension: optional fictional object discovery and official securing (50–51), independent Threat Capability and visible reduced crisis intensity (57–59), then final report and release gate (65). These are planned features, not implemented controls. Motorcycle arrival retrofit is Prompt 55. No runtime LLM, real weapon handling or actual threat tactics. Post-vote profiles and count crowd are planned, not implemented yet. Each prompt must end with the exact DeepSeek-style manual playtest format in the prompt file. Agents never stage, commit or push changes.
 
 The technical sections below retain useful historical implementation notes from the uploaded README. Some predate the autonomous polling and Act 2 changes. Current code and ADRs override historical values, controls and debug flags; confirm exact commands and availability in the repository before relying on them. In particular, polling must run independently of the player, private voting and deposit are complete, and old deferred-feature lists are not the current roadmap.
 

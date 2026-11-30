@@ -1,20 +1,19 @@
-# Documentation update — after Prompt 39
+# Documentation update — after Prompt 40
 
-**Next task: Prompt 40 — Implement mission graph, clue discovery and evidence journal model.**
+**Next task: Prompt 41 — Enhance post-voting population retention, social activities, departure and return behavior.**
 
-Replace the matching documentation files with this bundle, preserving existing source code, ADRs and Act 1 prompt history. The uploaded Prompts 31–39 are retained verbatim. Prompts 40–48 retain their original order with small forward-compatible resource seams. New Prompts 49–50 introduce optional physical discovery and official securing; former Prompts 49–62 are now 51–64. Do not execute the superseded unfinished sequence. Use canonical filenames; adapt directory placement to the repository.
+Replace matching documentation files using canonical names; preserve source code, ADRs and Act 1 prompt history. Prompts 31–40 are preserved verbatim (apart from moving the section boundary to place Prompt 40 in completed history). Old Prompts 41–64 become 42–65. The new Prompt 41 precedes seeded investigation scenario generation. There are 25 remaining prompts (41–65).
 
 ## Files
 
-- `ACT_2_IMPLEMENTATION_PROMPTS.md` — complete Act 2 plan, 25 remaining prompts (40–64), with feature-specific manual playtests.
-- `PROJECT_CONTEXT.md`, `AGENTS.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md` — synchronized checkpoint, architecture, product and narrative requirements.
-- `INVESTIGATION_SYSTEM_SPEC.md` — additional physical discovery, resource state, evidence, revision and capability contracts.
-- `RELEASE_1_ACCEPTANCE.md` — added functional paths F25–F30 and resource-related release checks.
-- `README.md` — updated current milestone, preserved useful historical technical notes with stale claims flagged.
-- `README_DOC_UPDATE.md` — pointer replacing the obsolete Prompt 24 update instructions.
+- `ACT_2_IMPLEMENTATION_PROMPTS.md` — new task, renumbered later tasks and integration checks; exact DeepSeek-style manual playtest and no-commit contract retained.
+- `PROJECT_CONTEXT.md`, `AGENTS.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md` — checkpoint, architecture and product/narrative requirements.
+- `INVESTIGATION_SYSTEM_SPEC.md` — stable NPC availability and witness fallback contract, retained discovery and evidence requirements.
+- `RELEASE_1_ACCEPTANCE.md` — additional F31–F35 checks for population behavior, cap, counting and persistence.
+- `README.md`, `README_DOC_UPDATE.md`, `README_UPDATE.md` — current milestone and replacement notes; historical technical notes preserved.
 
-## Decisions and provisional values
+## Decisions and assumptions
 
-Readiness remains the prevention signal; Threat Capability is a separate abstract intensity signal. Only official-confirmed secured fictional resources reduce it. Mere discovery, benign clearing or duplicate reporting does not. Initial target 4–6 generic resource props in eligible scenarios and 3–4 discovery templates; optional civilian utility tools are deferred if not useful. Use authored fictional props and avoid real-world weapon handling or concealment detail. Partial securing has a visible effect even if the loss branch occurs; no exhaustive search requirement. Keep the existing 30–40 minute target, one major revision cap and pursuit thresholds (Medium 1 km, Easy 1.2 km, Hard 0.8 km) provisional. The motorcycle retrofit is now Prompt 54. No runtime LLM. Existing model ladder retained: Gemini Flash primary, DeepSeek trial for bounded work, Sonnet architecture, Sol rescue, Opus/Astra for exceptional high-risk work. Every remaining prompt requires actionable manual verification.
+Provisional calm-baseline post-vote intentions: 10% leave soon, 25% linger 30–60 fictional minutes after deposit, 40% stay until count/outcome, 25% temporarily leave and intend to return. These are tuning proposals, not measured statistics. Mood, obligations, safety and capacity may affect actual attendance. Stable ID and memory persist across absence; no repeat vote. No forced attendance/eviction. Counting is later (Prompt 56); Prompt 41 tests the milestone seam without building count. The existing checkpoint boundary must be inspected; full persistence hardening is Prompt 62. Physical discovery remains Prompts 50–51; motorcycle retrofit Prompt 55; final gate Prompt 65. Existing 30–40 minute release target, fictional crisis capability rules, difficulty, no runtime LLM and model routing are unchanged.
 
-This is a documentation update based on the uploaded files and reported completion through Prompt 39. No live repository/code, build, browser or ADR file audit was performed. Agents must inspect the actual implementation and report real verification. No deployment or game code is included.
+The basis is the last revised documentation bundle plus its newer no-commit/playtest overlay, and the user-reported completion of Prompt 40. No fresh repository/source-code audit, build or browser playtest was performed. Agents must inspect actual code and ADRs and provide exact manual verification. Never stage, commit, amend, push or publish; leave edits in the working tree for the developer.

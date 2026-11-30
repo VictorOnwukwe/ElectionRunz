@@ -15,6 +15,10 @@ Every human NPC can acknowledge and converse. Ordinary greetings, jokes, complai
 
 The investigation uses authored MCQ choices, social memory, personality, mood, knowledge and willingness. Some conversations yield a lead, others only a greeting or no information. Alternative sources keep the story moving. Information is meaningful only when corroborated and used through appropriate civic channels. The player does not become a police officer or direct security tactics.
 
+### A living crowd after voting
+
+Only a small minority intends to depart immediately. Some stay for another half-hour or hour of fictional time, many remain until counting, and others leave and later return. The queue gradually gives way to a social and observing crowd, with groups talking, resting, moving and watching independently of the player. Returning people are recognizable and remember earlier conversations; they have already voted and do not vote again. Personal obligations and safe departure remain legitimate. A witness may be temporarily away, creating a meaningful choice to follow an alternative lead or return later. Preserve a believable crowd within mobile performance limits rather than emptying the compound to make room for arrivals.
+
 ### Discretion and changing circumstances
 
 A careless sensitive investigative conversation with a hidden antagonist can make the NPC visibly guarded and expose the investigation. Casual greetings and proximity remain harmless. Cover Integrity is a hidden gameplay signal, not a stealth meter to farm. At most one major scenario revision initially: a pre-authored fictional event condition changes, and some forecasts become outdated. Historical observations survive. The player can find a new lead, corroborate and continue. This is narrative adaptation, not a model of real-world attack tactics. No real polling-place routes or security weaknesses.
