@@ -72,6 +72,16 @@ Variants are a small, authored, finite set of broad fictional conditions. There 
 
 Declarative nodes/choices with semantic `TopicIntent`, a closed set of conditions and effects (no eval), max 4 choices, at least one unconditional choice per node, every reachable node can reach an exit. `greeting`, `small_talk` and `general_inquiry` can never carry `cover_signal` (validator). `disclose` only takes effect if the NPC actually holds that knowledge in the running variant.
 
+#### Update (Prompt 38): dialogue engine
+
+Implemented in `src/dialogue/` (`DialogueEngine`, `DialogueController`, `dialogueContent`) and `src/ui/DialoguePanel.ts`. Contract additions: conditions `personality_is`, `mood_at_most`, `choice_taken`; choice field `withheldNext`.
+
+- The engine owns the single active conversation, per-NPC trust (clamped, capped per step) and conversation memory (taken choices, resume node). Knowledge, cover and objectives stay with their owners: the engine only emits `domain` (`knowledge_disclosed`, `cover_signal`) and `objectiveRequested` events with deterministic ids, deduplicated, so a replayed or repeated choice never applies twice.
+- Content rule: do **not** gate a visible choice on `npc_knows` (the menu would reveal who knows). Use `disclose` + `withheldNext` so an ignorant NPC shows the same menu and answers in character. The example fixture's `npc_knows` gate is contract test data only.
+- Runtime guard: a `cover_signal` on a cover-safe intent is ignored even if content has one. Used investigative/sensitive choices close (are not offered again) unless nothing else would remain.
+- Busy/private/away/gone NPCs get a brief acknowledgement (`deferred`), never a lock. A conversation closes on walk-away, NPC `away`/`gone`/`private`, act change, reset; `busy` does not interrupt. Interrupted talks resume at their node (not after completion or reset).
+- Game wiring: world answers for knowledge/evidence/objectives are empty stubs until Prompts 40-41. The player-facing "talk" affordance for every NPC is Prompt 39; until then F8 (dev only) opens a conversation with the nearest person. The engine's `snapshot()/restore()` exist but are not yet in the checkpoint (Prompt 59).
+
 ### 7. Terminal state invariants
 
 `TERMINAL_OUTCOMES`: `secure`, `prevented`, `contained`, `recovered_cleared`, `recovered_held`, `lost_unresolved`. One outcome per run, decided once at the count milestone from a frozen snapshot, immutable except the explicit recovery transitions from a loss; benign variants end `secure`; prevention never grades below comparable recovery. Objective terminal statuses (`partial`, `resolved`, `expired`, `superseded`) are never left, except active/available → superseded by a revision.

@@ -708,3 +708,44 @@ html, body { touch-action: manipulation; }
   white-space: pre;
 }
 .clock-debug button { font: inherit; padding: 2px 6px; margin-right: 3px; }
+
+/* Conversation card: bottom sheet, thumb-reachable, 44px+ targets. Movement is locked while open; looking is free. */
+.dialogue-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(94vw, 460px);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: rgba(13, 17, 23, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 12px;
+  color: #f0f6fc;
+  z-index: 17;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.dialogue-line { margin: 0; font-size: 15px; line-height: 1.45; }
+.dialogue-choices { display: flex; flex-direction: column; gap: 6px; }
+.dialogue-choice, .dialogue-leave {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  background: #1f2933;
+  color: #f0f6fc;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.dialogue-leave { background: transparent; text-align: center; color: #cbd5e1; }
+.dialogue-choice:focus-visible, .dialogue-leave:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.dialogue-hint { margin: 0; font-size: 11px; color: #94a3b8; }
+@media (max-height: 520px) {
+  .dialogue-card { gap: 4px; padding: 8px 12px; max-height: 70vh; }
+}

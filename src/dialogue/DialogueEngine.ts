@@ -1,0 +1,437 @@
+import { TypedEmitter } from '../core/TypedEmitter';
+import {
+  COVER_SAFE_INTENTS,
+  DIALOGUE_EXIT,
+  domainEventId,
+  type ChoiceId,
+  type DialogueChoice,
+  type DialogueCondition,
+  type DialogueGraph,
+  type DialogueId,
+  type DialogueNode,
+  type DialogueNodeId,
+  type InvestigationDomainEvent,
+  type KnowledgeId,
+  type NpcAvailability,
+  type NpcId,
+  type ObjectiveId,
+  type ObjectiveStatus,
+  type PersonalityId,
+  type TextKey,
+  type TopicIntent,
+} from '../investigation/contracts';
+import { EventDeduper } from '../investigation/investigationRules';
+import { CROWD_MOOD_STATES, type CrowdMoodState } from '../election/mood/crowdMoodTypes';
+
+/**
+ * Finite, data-driven conversation engine. Pure logic: no DOM, no scene, no timers of its own.
+ *
+ * It owns exactly three things: the single active conversation (a lock), per-NPC trust, and per-NPC
+ * conversation memory (which choices were taken, where an interrupted talk can resume). Everything else is
+ * asked of the injected `DialogueWorld` and changed only by emitting events that the real owners consume
+ * (knowledge, cover, objectives). Consequences are deduplicated by deterministic event ids, so replaying a
+ * choice, a reload of the same graph or a double click can never apply an effect twice.
+ *
+ * The menu is built only from visible choices, and a choice that discloses knowledge looks the same whether or
+ * not this NPC holds it: an NPC who does not know simply answers through `withheldNext`.
+ */
+
+/** What the engine may ask about the world. Every answer must come from the real owners. */
+export interface DialogueWorld {
+  availability(npcId: NpcId): NpcAvailability;
+  personality(npcId: NpcId): PersonalityId | undefined;
+  mood(): CrowdMoodState;
+  /** Whether this NPC holds the knowledge in the running scenario variant (hidden: used only for outcomes). */
+  knows(npcId: NpcId, knowledgeId: KnowledgeId): boolean;
+  evidenceAtLeast(claimId: string, status: 'unverified' | 'corroborated'): boolean;
+  objectiveStatus(objectiveId: ObjectiveId): ObjectiveStatus | undefined;
+  /** Fictional minutes since midnight (from the election clock). */
+  clockMinutes(): number;
+  atSeconds(): number;
+  scenarioRevision(): number;
+}
+
+export type DialogueEndReason = 'completed' | 'user' | 'walked_away' | 'npc_unavailable' | 'interrupted' | 'reset';
+
+export type DialogueStartResult =
+  | { readonly ok: true; readonly resumed: boolean }
+  | { readonly ok: false; readonly reason: 'busy_conversation' | 'unknown_dialogue' | 'deferred'; readonly deferKey?: TextKey };
+
+export interface DialogueChoiceView {
+  readonly id: ChoiceId;
+  readonly textKey: TextKey;
+  readonly intent: TopicIntent;
+}
+
+export interface DialogueView {
+  readonly npcId: NpcId;
+  readonly dialogueId: DialogueId;
+  readonly nodeId: DialogueNodeId;
+  readonly lineKey: TextKey;
+  readonly choices: readonly DialogueChoiceView[];
+}
+
+export interface DialogueEvents {
+  started: { readonly npcId: NpcId; readonly dialogueId: DialogueId; readonly resumed: boolean };
+  /** The visible node changed (also after a refresh). */
+  changed: { readonly view: DialogueView };
+  chose: { readonly npcId: NpcId; readonly choiceId: ChoiceId; readonly intent: TopicIntent };
+  /** Knowledge disclosed or a cover signal: consumed by the real owners, deduplicated by `eventId`. */
+  domain: { readonly event: InvestigationDomainEvent };
+  objectiveRequested: { readonly eventId: string; readonly objectiveId: ObjectiveId; readonly status: ObjectiveStatus };
+  trustChanged: { readonly npcId: NpcId; readonly value: number; readonly delta: number };
+  deferred: { readonly npcId: NpcId; readonly availability: NpcAvailability; readonly deferKey: TextKey };
+  ended: { readonly npcId: NpcId; readonly dialogueId: DialogueId; readonly reason: DialogueEndReason };
+}
+
+export interface DialogueEngineOptions {
+  readonly graphs: readonly DialogueGraph[];
+  readonly world: DialogueWorld;
+  /** Trust is clamped to [-trustLimit, trustLimit]; one effect moves at most `maxTrustStep`. */
+  readonly trustLimit?: number;
+  readonly maxTrustStep?: number;
+}
+
+export interface DialogueSnapshot {
+  readonly trust: Readonly<Record<string, number>>;
+  readonly taken: Readonly<Record<string, readonly string[]>>;
+  readonly resume: Readonly<Record<string, string>>;
+  readonly processedEventIds: readonly string[];
+}
+
+/** Brief acknowledgement shown when an NPC cannot talk right now. Keys exist in every language. */
+export const DEFER_KEYS: Readonly<Record<Exclude<NpcAvailability, 'available'>, TextKey>> = {
+  busy: 'dialogue.defer.busy',
+  private: 'dialogue.defer.private',
+  away: 'dialogue.defer.away',
+  gone: 'dialogue.defer.gone',
+};
+
+const MOOD_RANK = new Map<string, number>(CROWD_MOOD_STATES.map((m, i) => [m, i]));
+/** Bounds on remembered state so a long run can never grow without limit. */
+const MAX_TAKEN_PER_NPC = 64;
+const MAX_NPC_MEMORY = 256;
+
+interface Active {
+  readonly npcId: NpcId;
+  readonly graph: DialogueGraph;
+  nodeId: DialogueNodeId;
+}
+
+export class DialogueEngine {
+  readonly events = new TypedEmitter<DialogueEvents>();
+
+  private readonly graphs = new Map<DialogueId, DialogueGraph>();
+  private readonly nodeIndex = new Map<DialogueId, Map<DialogueNodeId, DialogueNode>>();
+  private readonly world: DialogueWorld;
+  private readonly trustLimit: number;
+  private readonly maxTrustStep: number;
+  private active: Active | null = null;
+  private readonly trust = new Map<NpcId, number>();
+  private readonly taken = new Map<NpcId, Set<ChoiceId>>();
+  private readonly resume = new Map<string, DialogueNodeId>();
+  private deduper = new EventDeduper();
+
+  constructor(options: DialogueEngineOptions) {
+    this.world = options.world;
+    this.trustLimit = options.trustLimit ?? 5;
+    this.maxTrustStep = options.maxTrustStep ?? 2;
+    for (const g of options.graphs) {
+      this.graphs.set(g.id, g);
+      this.nodeIndex.set(g.id, new Map(g.nodes.map((n) => [n.id, n])));
+    }
+  }
+
+  // ------------------------------------------------------------------ reading
+
+  /** The single conversation lock: true while any conversation is open. */
+  get isActive(): boolean {
+    return this.active !== null;
+  }
+
+  get activeNpcId(): NpcId | null {
+    return this.active?.npcId ?? null;
+  }
+
+  trustOf(npcId: NpcId): number {
+    return this.trust.get(npcId) ?? 0;
+  }
+
+  hasTaken(npcId: NpcId, choiceId: ChoiceId): boolean {
+    return this.taken.get(npcId)?.has(choiceId) ?? false;
+  }
+
+  hasDialogue(id: DialogueId): boolean {
+    return this.graphs.has(id);
+  }
+
+  /** What the player sees now, re-evaluated against the live world (so a phase or mission change shows at once). */
+  view(): DialogueView | null {
+    const a = this.active;
+    if (!a) return null;
+    const node = this.node(a.graph.id, a.nodeId);
+    if (!node) return null;
+    return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey: node.lineKey, choices: this.visibleChoices(a.npcId, node) };
+  }
+
+  // ------------------------------------------------------------------ control
+
+  /**
+   * Opens a conversation. Refused (never half-opened) when one is already open, the dialogue is unknown, or the
+   * NPC cannot talk now: then the caller gets a short acknowledgement key to show instead.
+   */
+  start(npcId: NpcId, dialogueId: DialogueId, options: { readonly resume?: boolean } = {}): DialogueStartResult {
+    if (this.active) {
+      return this.active.npcId === npcId && this.active.graph.id === dialogueId
+        ? { ok: true, resumed: true }
+        : { ok: false, reason: 'busy_conversation' };
+    }
+    const graph = this.graphs.get(dialogueId);
+    if (!graph) return { ok: false, reason: 'unknown_dialogue' };
+    const availability = this.world.availability(npcId);
+    if (availability !== 'available') {
+      // Greeting a busy or private NPC is always safe: a brief acknowledgement, no effects, no cover change.
+      const deferKey = DEFER_KEYS[availability];
+      this.events.emit('deferred', { npcId, availability, deferKey });
+      return { ok: false, reason: 'deferred', deferKey };
+    }
+    const saved = options.resume === false ? undefined : this.resume.get(this.resumeKey(npcId, dialogueId));
+    const resumed = saved !== undefined && this.node(dialogueId, saved) !== undefined;
+    this.active = { npcId, graph, nodeId: resumed ? saved : graph.entryNodeId };
+    this.resume.delete(this.resumeKey(npcId, dialogueId));
+    this.events.emit('started', { npcId, dialogueId, resumed });
+    this.emitChanged();
+    return { ok: true, resumed };
+  }
+
+  /**
+   * Takes a visible choice. Effects run once per (NPC, choice); revisiting a choice still navigates.
+   * Returns false for a choice that is not currently visible (so a stale button press does nothing).
+   */
+  choose(choiceId: ChoiceId): boolean {
+    const a = this.active;
+    if (!a) return false;
+    const node = this.node(a.graph.id, a.nodeId);
+    if (!node || !this.visibleChoices(a.npcId, node).some((c) => c.id === choiceId)) return false;
+    const choice = node.choices.find((c) => c.id === choiceId)!;
+
+    this.events.emit('chose', { npcId: a.npcId, choiceId, intent: choice.intent });
+    const firstTime = !this.hasTaken(a.npcId, choiceId);
+    this.markTaken(a.npcId, choiceId);
+    const heldKnowledge = this.applyEffects(a.npcId, choice, firstTime);
+
+    const discloses = (choice.effects ?? []).some((e) => e.kind === 'disclose');
+    const next = discloses && !heldKnowledge && choice.withheldNext !== undefined ? choice.withheldNext : choice.next;
+    if (next === DIALOGUE_EXIT || !this.node(a.graph.id, next)) {
+      this.finish('completed', true);
+      return true;
+    }
+    a.nodeId = next;
+    this.emitChanged();
+    return true;
+  }
+
+  /** Closes the conversation from outside (walk away, NPC leaves, reset ...). Remembers where to resume. */
+  cancel(reason: Exclude<DialogueEndReason, 'completed'> = 'user'): void {
+    this.finish(reason, false);
+  }
+
+  /**
+   * Call once per frame (cheap). Closes the conversation when the NPC can no longer talk, and re-announces the
+   * node when the visible choices changed because the world moved on.
+   */
+  update(): void {
+    const a = this.active;
+    if (!a) return;
+    const availability = this.world.availability(a.npcId);
+    // 'busy' (a group is walking, a hold is refreshing) does not interrupt; leaving or going private does.
+    if (availability === 'away' || availability === 'gone' || availability === 'private') {
+      this.finish('npc_unavailable', false);
+      return;
+    }
+    const key = this.viewKey();
+    if (key !== this.lastViewKey) this.emitChanged();
+  }
+
+  /** New run: no conversation, no trust, no memory. */
+  reset(): void {
+    if (this.active) this.finish('reset', false);
+    this.trust.clear();
+    this.taken.clear();
+    this.resume.clear();
+    this.deduper = new EventDeduper();
+    this.lastViewKey = '';
+  }
+
+  snapshot(): DialogueSnapshot {
+    return {
+      trust: Object.fromEntries(this.trust),
+      taken: Object.fromEntries([...this.taken].map(([k, v]) => [k, [...v]])),
+      resume: Object.fromEntries(this.resume),
+      processedEventIds: this.deduper.ids(),
+    };
+  }
+
+  /** Restores remembered state only (never an open conversation). Unknown or malformed entries are dropped. */
+  restore(s: DialogueSnapshot | undefined): void {
+    this.reset();
+    if (!s || typeof s !== 'object') return;
+    for (const [id, v] of Object.entries(s.trust ?? {})) {
+      if (typeof v === 'number' && Number.isFinite(v) && this.trust.size < MAX_NPC_MEMORY) this.trust.set(id, this.clampTrust(v));
+    }
+    for (const [id, ids] of Object.entries(s.taken ?? {})) {
+      if (!Array.isArray(ids) || this.taken.size >= MAX_NPC_MEMORY) continue;
+      this.taken.set(id, new Set(ids.filter((x): x is string => typeof x === 'string').slice(0, MAX_TAKEN_PER_NPC)));
+    }
+    for (const [k, v] of Object.entries(s.resume ?? {})) if (typeof v === 'string') this.resume.set(k, v);
+    this.deduper = new EventDeduper((s.processedEventIds ?? []).filter((x): x is string => typeof x === 'string'));
+  }
+
+  dispose(): void {
+    this.active = null;
+    this.events.clear();
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private lastViewKey = '';
+
+  private node(dialogueId: DialogueId, nodeId: DialogueNodeId): DialogueNode | undefined {
+    return this.nodeIndex.get(dialogueId)?.get(nodeId);
+  }
+
+  private resumeKey(npcId: NpcId, dialogueId: DialogueId): string {
+    return `${npcId}|${dialogueId}`;
+  }
+
+  private viewKey(): string {
+    const v = this.view();
+    return v ? `${v.nodeId}:${v.choices.map((c) => c.id).join(',')}` : '';
+  }
+
+  private emitChanged(): void {
+    const view = this.view();
+    this.lastViewKey = this.viewKey();
+    if (view) this.events.emit('changed', { view });
+  }
+
+  private finish(reason: DialogueEndReason, completed: boolean): void {
+    const a = this.active;
+    if (!a) return;
+    this.active = null; // Lock released first so a listener may start another conversation.
+    const resumable = !completed && reason !== 'reset' && a.nodeId !== a.graph.entryNodeId;
+    if (resumable) this.resume.set(this.resumeKey(a.npcId, a.graph.id), a.nodeId);
+    this.lastViewKey = '';
+    this.events.emit('ended', { npcId: a.npcId, dialogueId: a.graph.id, reason: completed ? 'completed' : reason });
+  }
+
+  private markTaken(npcId: NpcId, choiceId: ChoiceId): void {
+    let set = this.taken.get(npcId);
+    if (!set) {
+      if (this.taken.size >= MAX_NPC_MEMORY) return;
+      set = new Set();
+      this.taken.set(npcId, set);
+    }
+    if (set.size < MAX_TAKEN_PER_NPC) set.add(choiceId);
+  }
+
+  private clampTrust(v: number): number {
+    return Math.max(-this.trustLimit, Math.min(this.trustLimit, v));
+  }
+
+  /**
+   * Applies a choice's effects once. Returns whether the NPC actually held any knowledge the choice discloses
+   * (used for routing; true when there is nothing to disclose).
+   */
+  private applyEffects(npcId: NpcId, choice: DialogueChoice, firstTime: boolean): boolean {
+    let heldAny = false;
+    let hasDisclose = false;
+    (choice.effects ?? []).forEach((e, i) => {
+      switch (e.kind) {
+        case 'disclose': {
+          hasDisclose = true;
+          if (!this.world.knows(npcId, e.knowledgeId)) return; // Nothing to reveal: the NPC does not know it.
+          heldAny = true;
+          const eventId = domainEventId('knowledge_disclosed', npcId, e.knowledgeId);
+          if (!this.deduper.accept(eventId)) return;
+          this.events.emit('domain', {
+            event: { type: 'knowledge_disclosed', npcId, knowledgeId: e.knowledgeId, eventId, atSeconds: this.world.atSeconds(), scenarioRevision: this.world.scenarioRevision() },
+          });
+          return;
+        }
+        case 'trust': {
+          if (!firstTime || !this.deduper.accept(`dialogue_trust:${npcId}:${choice.id}:${i}`)) return;
+          const step = Math.max(-this.maxTrustStep, Math.min(this.maxTrustStep, e.delta));
+          const before = this.trustOf(npcId);
+          const value = this.clampTrust(before + step);
+          this.trust.set(npcId, value);
+          if (value !== before) this.events.emit('trustChanged', { npcId, value, delta: value - before });
+          return;
+        }
+        case 'cover_signal': {
+          // Defence in depth: validated content cannot do this, but a bad graph still must not cost cover.
+          if (COVER_SAFE_INTENTS.includes(choice.intent)) return;
+          const eventId = domainEventId('cover_signal', npcId, choice.id);
+          if (!this.deduper.accept(eventId)) return;
+          this.events.emit('domain', {
+            event: { type: 'cover_signal', npcId, choiceId: choice.id, weight: e.weight, eventId, atSeconds: this.world.atSeconds(), scenarioRevision: this.world.scenarioRevision() },
+          });
+          return;
+        }
+        case 'set_objective': {
+          const eventId = `dialogue_objective:${npcId}:${choice.id}:${i}`;
+          if (!this.deduper.accept(eventId)) return;
+          this.events.emit('objectiveRequested', { eventId, objectiveId: e.objectiveId, status: e.status });
+          return;
+        }
+      }
+    });
+    return hasDisclose ? heldAny : true;
+  }
+
+  /**
+   * A choice is shown when all its conditions hold. Used investigative/sensitive choices that already did their
+   * work are not offered again (the topic is closed) unless that would leave the player with nothing to pick.
+   */
+  private visibleChoices(npcId: NpcId, node: DialogueNode): DialogueChoiceView[] {
+    const conditionOk = node.choices.filter((c) => this.isVisible(npcId, c));
+    const open = conditionOk.filter((c) => !this.isClosedTopic(npcId, c));
+    const chosen = open.length > 0 ? open : conditionOk;
+    return chosen.map((c) => ({ id: c.id, textKey: c.textKey, intent: c.intent }));
+  }
+
+  private isClosedTopic(npcId: NpcId, c: DialogueChoice): boolean {
+    return (c.intent === 'investigation' || c.intent === 'sensitive_disclosure') && (c.effects?.length ?? 0) > 0 && this.hasTaken(npcId, c.id);
+  }
+
+  private isVisible(npcId: NpcId, c: DialogueChoice): boolean {
+    return (c.conditions ?? []).every((cond) => this.holds(npcId, cond));
+  }
+
+  private holds(npcId: NpcId, c: DialogueCondition): boolean {
+    switch (c.kind) {
+      case 'npc_knows':
+        return this.world.knows(npcId, c.knowledgeId);
+      case 'evidence_at_least':
+        return this.world.evidenceAtLeast(c.claimId, c.status);
+      case 'objective_is': {
+        const s = this.world.objectiveStatus(c.objectiveId);
+        return s !== undefined && c.statuses.includes(s);
+      }
+      case 'trust_at_least':
+        return this.trustOf(npcId) >= c.value;
+      case 'clock_after':
+        return this.world.clockMinutes() >= c.minutes;
+      case 'personality_is': {
+        const p = this.world.personality(npcId);
+        return p !== undefined && c.personalityIds.includes(p);
+      }
+      case 'mood_at_most':
+        return (MOOD_RANK.get(this.world.mood()) ?? 0) <= (MOOD_RANK.get(c.mood) ?? 0);
+      case 'choice_taken':
+        return this.hasTaken(npcId, c.choiceId);
+      case 'not':
+        return !this.holds(npcId, c.condition);
+    }
+  }
+}

@@ -231,6 +231,9 @@ function validateDialogue(g: DialogueGraph, ctx: DialogueCtx): void {
         break;
       case 'trust_at_least':
       case 'clock_after':
+      case 'personality_is':
+      case 'mood_at_most':
+      case 'choice_taken':
         break;
     }
   };
@@ -255,6 +258,7 @@ function validateDialogue(g: DialogueGraph, ctx: DialogueCtx): void {
       choiceIds.add(c.id);
       ctx.textKey(c.textKey, cpath);
       if (c.next !== DIALOGUE_EXIT && !nodes.has(c.next)) ctx.add('missing_ref', cpath, `Next node "${c.next}" does not exist`);
+      if (c.withheldNext !== undefined && !nodes.has(c.withheldNext)) ctx.add('missing_ref', cpath, `Withheld node "${c.withheldNext}" does not exist`);
       for (const cond of c.conditions ?? []) checkCondition(cond, cpath);
       for (const e of c.effects ?? []) checkEffect(e, cpath);
       if (COVER_SAFE_INTENTS.includes(c.intent) && (c.effects ?? []).some((e) => e.kind === 'cover_signal')) {
@@ -272,7 +276,10 @@ function validateDialogue(g: DialogueGraph, ctx: DialogueCtx): void {
     const id = queue.pop()!;
     if (reachable.has(id)) continue;
     reachable.add(id);
-    for (const c of nodes.get(id)?.choices ?? []) if (c.next !== DIALOGUE_EXIT && nodes.has(c.next)) queue.push(c.next);
+    for (const c of nodes.get(id)?.choices ?? []) {
+      if (c.next !== DIALOGUE_EXIT && nodes.has(c.next)) queue.push(c.next);
+      if (c.withheldNext !== undefined && nodes.has(c.withheldNext)) queue.push(c.withheldNext);
+    }
   }
   for (const id of nodes.keys()) if (!reachable.has(id)) ctx.add('dialogue_unreachable_node', `${base}.nodes.${id}`, 'Not reachable from the entry node');
 

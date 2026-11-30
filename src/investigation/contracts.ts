@@ -225,6 +225,12 @@ export type DialogueCondition =
   | { readonly kind: 'objective_is'; readonly objectiveId: ObjectiveId; readonly statuses: readonly ObjectiveStatus[] }
   | { readonly kind: 'trust_at_least'; readonly value: number }
   | { readonly kind: 'clock_after'; readonly minutes: number }
+  /** The NPC's (visible, seeded) personality. Never hidden allegiance or knowledge. */
+  | { readonly kind: 'personality_is'; readonly personalityIds: readonly PersonalityId[] }
+  /** Current crowd mood is this or calmer (calm < concerned < frustrated < anxious < panicked). */
+  | { readonly kind: 'mood_at_most'; readonly mood: 'calm' | 'concerned' | 'frustrated' | 'anxious' | 'panicked' }
+  /** The player already took this choice with this same NPC (prior conversation). */
+  | { readonly kind: 'choice_taken'; readonly choiceId: ChoiceId }
   | { readonly kind: 'not'; readonly condition: DialogueCondition };
 
 /** Applied once per (npc, choice) via deduplicated domain events. */
@@ -243,6 +249,12 @@ export interface DialogueChoice {
   readonly conditions?: readonly DialogueCondition[];
   readonly effects?: readonly DialogueEffect[];
   readonly next: DialogueNodeId | typeof DIALOGUE_EXIT;
+  /**
+   * Where to go instead of `next` when the choice has `disclose` effects and this NPC holds none of that
+   * knowledge. A plain in-character "I don't know" node. Using this (not an `npc_knows` condition on the
+   * choice) keeps the menu identical for NPCs who know and NPCs who don't.
+   */
+  readonly withheldNext?: DialogueNodeId;
 }
 
 /** Every node needs at least one unconditional choice, so the player can always leave or move on. */

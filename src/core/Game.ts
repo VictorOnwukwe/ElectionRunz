@@ -32,6 +32,10 @@ import { ReadinessDebugPanel } from '../ui/ReadinessDebugPanel';
 import { ElectionClock } from '../election/clock/ElectionClock';
 import { ClockIndicator } from '../ui/ClockIndicator';
 import { ClockDebugPanel } from '../ui/ClockDebugPanel';
+import { DialogueEngine, type DialogueWorld } from '../dialogue/DialogueEngine';
+import { DialogueController } from '../dialogue/DialogueController';
+import { DialoguePanel } from '../ui/DialoguePanel';
+import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
@@ -126,6 +130,9 @@ export class Game {
   readonly readiness: PollingUnitReadiness;
   /** The one simulation clock (fictional time). Routines, missions, the director and the HUD read it; none keep their own timer. */
   readonly clock: ElectionClock;
+  /** Branching conversations: one active at a time. Knowledge, cover and objectives are consumed from its events by their own owners. */
+  readonly dialogue: DialogueEngine;
+  readonly dialogueController: DialogueController;
   readonly observation: ObservationSystem;
   readonly mood: CrowdMood;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
@@ -157,6 +164,7 @@ export class Game {
   private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
   private readonly readinessDebugPanel: ReadinessDebugPanel | null;
   private readonly clockIndicator: ClockIndicator;
+  private readonly dialoguePanel: DialoguePanel;
   private readonly clockDebugPanel: ClockDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
@@ -333,10 +341,35 @@ export class Game {
     this.wireCrowdMood();
     this.observationView = new ObservationView();
     this.world.scene.add(this.observationView.root);
+    // Conversations. The world answers come from the real owners; knowledge, evidence and objectives have no
+    // owner yet (Prompts 40-41), so those answers are empty: nobody knows anything and no objective exists.
+    const dialogueWorld: DialogueWorld = {
+      availability: (id) => this.population.roster.availability(id),
+      personality: (id) => this.population.roster.get(id)?.profile.personalityId,
+      mood: () => this.mood.state,
+      knows: () => false,
+      evidenceAtLeast: () => false,
+      objectiveStatus: () => undefined,
+      clockMinutes: () => this.clock.minutesOfDay,
+      atSeconds: () => this.clock.elapsedSeconds,
+      scenarioRevision: () => 0,
+    };
+    this.dialogue = new DialogueEngine({ graphs: DIALOGUE_GRAPHS, world: dialogueWorld });
+    this.dialogueController = new DialogueController({
+      engine: this.dialogue,
+      bodyOf: (id) => {
+        const bodyId = this.population.roster.get(id)?.bodyId;
+        return this.population.civilians.find((c) => c.id === bodyId) ?? null;
+      },
+      candidates: () => this.population.roster.records().map((r) => r.profile.id),
+      canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive && !this.clock.isPaused,
+    });
+    this.dialogue.events.on('deferred', ({ deferKey }) => this.interactionPrompt.showMessage(this.i18n.t(deferKey), 3000));
     this.assistanceView = new AssistanceView(this.assistance);
     this.assistanceView.setMarkerGuidance(profile);
     this.world.scene.add(this.assistanceView.root);
     this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance, guidance: profile });
+    this.dialoguePanel = new DialoguePanel({ parent: options.hud, i18n: this.i18n, engine: this.dialogue });
     // The people who ask for help are solid, so nobody (player or voter) walks through them.
     for (const r of ASSISTANCE_REQUESTS) {
       this.world.collision.addCollider({ id: `assist_${r.id}`, minX: r.x - 0.28, maxX: r.x + 0.28, minZ: r.z - 0.28, maxZ: r.z + 0.28 });
@@ -488,6 +521,8 @@ export class Game {
       if (to === 'arrival') this.cameraRig.startFollow();
     });
     this.progress.events.on('reset', () => this.resetWorldState());
+    // A conversation does not survive a change of act; within an act it re-reads the world as phases change.
+    this.progress.events.on('actChanged', () => this.dialogue.cancel('interrupted'));
 
     // Act 2: same world, same people, same difficulty and civic metric. Only the act and its save change.
     this.act2.events.on('started', () => {
@@ -889,6 +924,8 @@ export class Game {
     this.resizeObserver.observe(options.container);
     window.addEventListener('resize', this.handleResize);
     if (this.pedestrianDebugView) window.addEventListener('keydown', this.handleDebugKeys);
+    // Dev only: F8 starts a conversation with the nearest person until the player-facing talk prompt exists (Prompt 39).
+    if (import.meta.env.DEV && this.config.debug.enabled) window.addEventListener('keydown', this.handleDialogueDebugKey);
     document.addEventListener('visibilitychange', this.handleVisibility);
 
     // Resume from saved checkpoint if available and past setup
@@ -977,6 +1014,9 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
+    this.dialoguePanel.dispose();
+    this.dialogueController.dispose();
+    this.dialogue.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
     this.observationView.dispose();
@@ -1006,6 +1046,7 @@ export class Game {
     this.officials.dispose();
     this.population.dispose();
     window.removeEventListener('keydown', this.handleDebugKeys);
+    window.removeEventListener('keydown', this.handleDialogueDebugKey);
     this.pedestrianDebugView?.dispose();
     this.queueDebugView?.dispose();
     this.queueView.dispose();
@@ -1040,7 +1081,7 @@ export class Game {
     this.input.consumeLook(this.lookDelta);
     // The clock starts when the player takes control (Act 1 leaves setup) and slows while a conversation is read.
     if (active) this.clock.start();
-    this.clock.setReading(this.assistance.isActive);
+    this.clock.setReading(this.assistance.isActive || this.dialogue.isActive);
     // Explicit pause (settings menu, dev pause): the simulation holds still; only the display redraws.
     if (this.clock.isPaused) {
       this.clockIndicator.update();
@@ -1052,7 +1093,7 @@ export class Game {
     this.clockIndicator.update();
     this.clockDebugPanel?.render();
     // While the accreditation card is up the player stands still; looking around stays free.
-    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked;
+    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked || this.dialogueController.isControlLocked;
     if (active) {
       this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
       if (!locked) this.playerController.update(dt, this.cameraRig.yaw);
@@ -1069,6 +1110,7 @@ export class Game {
     this.observationView.update(dt, this.observation.markers());
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
     if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
+    this.dialogueController.update(pos.x, pos.z);
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
     this.assistanceView.update(dt, pos.x, pos.z, this.scenarios.markerTargets());
@@ -1125,7 +1167,7 @@ export class Game {
 
   /** Interactions are offered once the player has control and no card is covering the screen. */
   private canInteract(): boolean {
-    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked;
+    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked && !this.dialogueController.isControlLocked;
   }
 
   private tutorialPromptVisible(): boolean {
@@ -1171,6 +1213,7 @@ export class Game {
     this.population.reset(); // Also resets the queue before reseeding civilians.
     this.chatter.reset();
     this.assistance.reset();
+    this.dialogueController.reset(); // After the population reset: the held body is already gone, releasing it is harmless.
     this.assistancePanel.update();
     this.accreditation.reset();
     this.officials.reset();
@@ -1182,6 +1225,14 @@ export class Game {
   private render(_frame: FrameInfo): void {
     this.renderer.render(this.world.scene, this.cameraRig.camera);
   }
+
+  private readonly handleDialogueDebugKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'F8') return;
+    e.preventDefault();
+    const p = this.world.player.root.position;
+    const npc = this.dialogueController.nearestNpc(p.x, p.z, 4);
+    if (npc) this.dialogueController.talkTo(npc);
+  };
 
   /** Dev only: F6 toggles collider boxes + body radii, F7 toggles walking routes. */
   private readonly handleDebugKeys = (e: KeyboardEvent): void => {
