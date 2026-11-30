@@ -48,6 +48,16 @@ export type CivilianState =
 
 export type StationName = 'accreditation' | 'ballot_collection' | 'voting_booth' | 'ballot_deposit';
 export type PostVoteChoice = 'leave' | 'observe' | 'socialize' | 'stand_alone';
+export type PostVoteIntention = 'immediate' | 'temporary_stay' | 'long_stay' | 'leave_and_return';
+
+export type CivilianPresenceState =
+  | 'present_unvoted'
+  | 'present_post_vote'
+  | 'departing'
+  | 'temporarily_away'
+  | 'returning'
+  | 'observing'
+  | 'permanently_gone';
 
 export interface CivilianVoterTimings {
   readonly accreditationDuration: number;
@@ -81,6 +91,7 @@ export interface CivilianException {
 export interface CivilianOptions {
   readonly timings?: Partial<CivilianVoterTimings>;
   readonly postVoteChoice?: PostVoteChoice;
+  readonly postVoteIntention?: PostVoteIntention;
   readonly leaveProbability?: number;
   readonly initialState?: CivilianState;
 }
@@ -119,8 +130,32 @@ export class Civilian {
   hasVoted = false;
   isAccredited = false;
   postVoteChoice: PostVoteChoice = 'leave';
+  postVoteIntention: PostVoteIntention = 'long_stay';
+  dwellDeadline = Infinity;
+  depositTime = 0;
+  returnAt: number | null = null;
+  hasReturned = false;
   stateTimer = 0;
   readonly radius = 0.35;
+
+  get presenceState(): CivilianPresenceState {
+    if (this.state === 'departed') {
+      return this.returnAt !== null ? 'temporarily_away' : 'permanently_gone';
+    }
+    if (this.state === 'leaving_polling_area' || this.state === 'leaving') {
+      return 'departing';
+    }
+    if (this.hasReturned && this.isMoving && this.state === 'staying_to_observe') {
+      return 'returning';
+    }
+    if (this.state === 'staying_to_observe') {
+      return 'observing';
+    }
+    if (this.hasVoted) {
+      return 'present_post_vote';
+    }
+    return 'present_unvoted';
+  }
 
   /**
    * Set while a procedural scenario owns this civilian. The population director does not make
@@ -183,6 +218,9 @@ export class Civilian {
     } else {
       const p = options?.leaveProbability ?? 0.65;
       this.postVoteChoice = hChoice < p ? 'leave' : 'observe';
+    }
+    if (options?.postVoteIntention) {
+      this.postVoteIntention = options.postVoteIntention;
     }
   }
 
@@ -640,6 +678,11 @@ export class Civilian {
     this.hasBallot = false;
     this.hasVoted = false;
     this.isAccredited = false;
+    this.postVoteIntention = 'long_stay';
+    this.dwellDeadline = Infinity;
+    this.depositTime = 0;
+    this.returnAt = null;
+    this.hasReturned = false;
     this.stateTimer = 0;
     this.route = [];
     this.routeIndex = 0;

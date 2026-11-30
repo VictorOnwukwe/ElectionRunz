@@ -40,6 +40,7 @@ import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
 import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
+import { PopulationDebugPanel } from '../ui/PopulationDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
 import { ChatterBubbleView } from '../ui/ChatterBubbleView';
 import { QueueDebugView } from '../debug/QueueDebugView';
@@ -187,6 +188,7 @@ export class Game {
   private readonly clockIndicator: ClockIndicator;
   private readonly dialoguePanel: DialoguePanel;
   private readonly clockDebugPanel: ClockDebugPanel | null;
+  private readonly populationDebugPanel: PopulationDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -753,6 +755,10 @@ export class Game {
     this.clockIndicator = new ClockIndicator({ parent: options.hud, i18n: this.i18n, clock: this.clock });
     this.clockDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled ? new ClockDebugPanel({ parent: options.hud, clock: this.clock }) : null;
+    this.populationDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled
+        ? new PopulationDebugPanel({ parent: options.hud, director: this.population })
+        : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
       : null;
@@ -1118,6 +1124,7 @@ export class Game {
     this.readinessDebugPanel?.dispose();
     this.readiness.dispose();
     this.clockDebugPanel?.dispose();
+    this.populationDebugPanel?.dispose();
     this.clockIndicator.dispose();
     this.clock.dispose();
     this.scenarios.dispose();
@@ -1178,12 +1185,14 @@ export class Game {
     if (this.clock.isPaused) {
       this.clockIndicator.update();
       this.clockDebugPanel?.render();
+      this.populationDebugPanel?.render();
       this.input.endFrame();
       return;
     }
     this.clock.update(dt);
     this.clockIndicator.update();
     this.clockDebugPanel?.render();
+    this.populationDebugPanel?.render();
     // While the accreditation card is up the player stands still; looking around stays free.
     const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked || this.dialogueController.isControlLocked;
     if (active) {

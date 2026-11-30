@@ -155,6 +155,14 @@ export const config = {
     preVotePauseProbability: 0.15,
     /** After a queue cutoff, this many more voters arrive and are turned away; then arrivals stop. */
     lateArrivalsAfterCutoff: 2,
+    postVoteDistribution: {
+      immediate: 0.10,
+      temporaryStay: 0.25,
+      longStay: 0.40,
+      leaveAndReturn: 0.25,
+    },
+    reservedQueueThroughput: 5,
+    maxPostVoteCivilians: 12,
   },
 
   /**
