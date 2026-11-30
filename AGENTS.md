@@ -4,7 +4,7 @@
 
 Read `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant section of `ACT_2_IMPLEMENTATION_PROMPTS.md` before substantial edits.
 
-Prompts 1–34 are completed according to the developer. Prompt 35 (clock) and Prompt 36 (investigation contracts, see `docs/adr/0001-investigation-scenario-contracts.md`) are implemented; Prompt 37 (NPC identity/routines, see `docs/adr/0002-npc-identity-and-routines.md`) is implemented; Prompt 38 (conditional MCQ dialogue) and Prompt 39 (universal conversations and social memory, see `docs/adr/0003-universal-conversations-and-social-memory.md`) are implemented; next is **Prompt 40**. Do not rerun completed work. The original Act 2 prompts after 34 are superseded. Actual repository state must be inspected, not inferred from documents. Use the current task's scope, and update docs when implementation decisions change.
+Prompts 1–39 are completed according to the developer. Prompt 35 (clock) and Prompt 36 (investigation contracts, see `docs/adr/0001-investigation-scenario-contracts.md`) are implemented; Prompt 37 (NPC identity/routines, see `docs/adr/0002-npc-identity-and-routines.md`) is implemented; Prompt 38 (conditional MCQ dialogue) and Prompt 39 (universal conversations and social memory, see `docs/adr/0003-universal-conversations-and-social-memory.md`) are implemented; next is **Prompt 40**. Do not rerun completed work. Earlier unfinished Act 2 sequences after 39 are superseded; current release gate is Prompt 64. Actual repository state must be inspected, not inferred from documents. Use the current task's scope, and update docs when implementation decisions change.
 
 ## Product invariants
 
@@ -13,6 +13,7 @@ Prompts 1–34 are completed according to the developer. Prompt 35 (clock) and P
 - All essential missions have valid clues and alternative sources or graceful partial/expired outcomes. Evidence is provenance-aware; independent corroboration cannot be farmed. Scenario revision preserves observed facts and supports re-verification.
 - No runtime LLM, AI API, real-world attack planning, real election feeds or personalized political persuasion. All parties/candidates/results are fictional. Never expose or log private vote choice for later gameplay.
 - Election officials retain procedural decisions; user role is civilian. Verify applicable official INEC sources before factual procedure copy, record publication/version and date consulted. Unverified details must stay explicitly simplified/fictional.
+- Physical discovery is planned for Prompts 49–50. Use generic fictional props, benign objects and an official-led secure/clear state. Only unique confirmed secured resources reduce Threat Capability; never player weapon pickup/use, real concealment guidance or operational modeling. Maintain one ledger, distinct from Readiness; preserve secured IDs on revision and restore, and consume frozen capability at crisis evaluation. Partial securing must visibly reduce authored intensity even on a loss branch; prevention remains achievable without exhaustive discovery.
 - Fictional crisis and optional arcade pursuit are not real-world civic safety guidance. Do not simulate real attack tactics, actual security weaknesses or pursuit/evasion techniques. Respect safe civilian departure; no victim-blaming scores.
 
 ## Architecture
@@ -55,3 +56,5 @@ These model labels reflect developer preferences; do not assume availability, pr
 5. Commit a scoped stable change if workflow authorizes it, using prompt's commit message. Otherwise report proposed message. Never claim a commit or test not performed.
 
 Completion report: Changed / Behavior / Tests and evidence / Remaining blockers / Commit status.
+
+End every implementation response with **Manual Playtest — Prompt N** as defined in the prompt file: actual startup commands and conditions, numbered player actions paired with observable expected results, deterministic dev fixtures for rare events, negative/regression/reset checks, pass/fail and evidence to capture. Never invent controls or claim a test not run. Review-only tasks supply an executable verification plan; implementing agent delivers actual instructions.

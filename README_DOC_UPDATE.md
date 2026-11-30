@@ -1,24 +1,5 @@
-# Updated Election Day Project Documentation
+# Election Day documentation update
 
-This bundle reflects the project state after **Prompt 24**.
+**Current checkpoint: Prompt 39 completed; run Prompt 40 next.**
 
-Replace/update the corresponding files in the repository.
-
-## Files
-
-- `PROJECT_CONTEXT.md` — read first by coding agents
-- `AGENTS.md` — engineering/agent rules
-- `PRD.md` — current product requirements
-- `ELECTION_DAY_EXTENDED_GAME_VISION.md` — extended design direction
-- `ACT_1_IMPLEMENTATION_PROMPTS_CURRENT.md` — current prompt sequence; Prompts 1–24 completed, Prompt 25 next
-
-## Next Step
-
-Run:
-
-**Prompt 25 — Add Game Difficulty Profiles and Difficulty-Aware Act 1 Systems**
-
-Recommended workflow:
-- Claude Sonnet: architecture review
-- Gemini 3.8 Flash High: implementation
-- GPT-6.2 Sol: only if difficult implementation rescue is required
+The earlier Prompt 24 update instructions are superseded. See `README_UPDATE.md` for the current replacement instructions and the complete change summary. Use `ACT_2_IMPLEMENTATION_PROMPTS.md` for all remaining work through Prompt 64. Keep completed Act 1 and Act 2 prompt history and existing ADRs. Do not rerun completed prompts.

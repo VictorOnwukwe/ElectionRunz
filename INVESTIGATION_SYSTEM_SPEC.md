@@ -1,5 +1,5 @@
 # Investigation System Specification
-## Implementation reference for Prompts 35–50
+## Implementation reference for Prompts 35–52; resource integration through Prompt 64
 
 **Implemented contracts:** `src/investigation/` and `docs/adr/0001-investigation-scenario-contracts.md` (Prompt 36). Where the ADR is more specific (e.g. snake_case `TopicIntent` values, `away`/`gone` availability, revision refusal rules), the ADR and code win. Universal conversations, the shared bilingual casual library and bounded social memory are implemented per `docs/adr/0003-universal-conversations-and-social-memory.md` (Prompt 39); real scenario-issued witnesses and antagonists remain Prompts 40–41.
 
@@ -16,6 +16,7 @@ This is a design contract, not a requirement to use exact names or create duplic
 | Mission | objectives/prerequisites, deadline, progress | clue/evidence/report events |
 | Evidence | claim/source/time/status/applicability | verified or conflicting discoveries |
 | Cover | hidden exposure state | sensitive choice, revision request |
+| Resource ledger (planned) | fictional prop lifecycle, stable secured IDs and remaining capability | official assessment/secure events, frozen outcome summary |
 | Incident | active civic problems, locks, resolution | pressure/mood/readiness signals |
 | Metrics | trust, readiness, local mood, pressure | deduplicated domain events |
 | Director | eligibility/cadence/cooldowns | selects authored events; does not mutate all states |
@@ -100,3 +101,31 @@ Phone exposes active/partial/expired objectives, clues, discovered evidence and 
 Minimum practical content: one full primary chain, at least two alternate source paths, one revision recovery path, 2–3 optional mission templates, 2–3 authored compatible variants, modest bilingual greeting/context pool (30–50 exchanges as starting target). Expand after playtests, not by arbitrary quota. DeepSeek V4.1 Flash may draft structured content/tests in a bounded trial; review localization and truth consistency. No runtime generative dialogue.
 
 Test matrix: all roles greeting; busy/defer; unknowledgeable source; multi-turn branches; repeated talk; cancellation; witness departure; contradictory/duplicate source; cover-safe greeting; sensitive choice/revision; old evidence preserved; save during revision; time expiry; seed reproducibility; mobile and English/Pidgin; all difficulty prevention paths. See `RELEASE_1_ACCEPTANCE.md` for full release gate.
+
+## 10. Physical discovery and Threat Capability (Prompts 49–50)
+
+Physical exploration is a third protection path alongside information verification and civic coordination. Players can notice generic suspicious fictional props in the game environment, receive an authored witness clue or an in-game observer message. Props are not all threats. Some are ordinary belongings or civic utility props. Discovery is optional; no exhaustive search is necessary to finish or prevent the crisis.
+
+### Ownership and state
+
+The scenario owns hidden assignment/variant compatibility. A small resource ledger (or an extension of the scenario owner) owns stable object identities, abstract weights and lifecycle. Observation/interaction owns noticing and the interaction affordance; mission owns optional objectives; evidence owns player-known observations; officials own fictional assessment/secure/clear transitions. The director controls cadence only. UI never mutates truth or capability. Use existing ADR names and event APIs; extend the ADR only if justified. No real-world concealment, weapons handling, weapon effectiveness or operational threat modeling.
+
+Conceptual lifecycle: undiscovered → noticed → reported → assessed → secured (confirmed resource) or cleared (benign). A pending or unconfirmed report does not alter capability. An official may defer and provide a fallback channel. The player never picks up or uses dangerous objects. Benign utility items are separate and never reduce capability. Use semantic interaction and bounded optional tasks; no mandatory survival inventory.
+
+For a scenario with positive initial resource units, remaining capability = remaining units / initial units, bounded 0–1. Only unique confirmed secured IDs subtract their configured units; repeated events do nothing. With zero initial units, capability is zero and the report shows not applicable. Start with equal abstract units unless playtests justify different weights. Readiness and Threat Capability remain separate; do not double-score a single action or infer real-world attacker capability. The scenario may have an external fictional threat even at zero resource units; an explicit no-threat variant never generates a crisis.
+
+### Clues, revision and persistence
+
+Initial content target: 4–6 generic fictional resource props in eligible credible-threat variants, a few benign props and 3–4 templates. Assign via isolated seeded stream and compatible authored game-only anchors; validate reachability, IDs, time windows, alternatives and accessibility. No actual polling-site map, detailed hiding locations or real-world search guidance. Clues refer to fictional scene props or broad context and are authored, not generated at runtime. Preserve existing universal talk and cover-safe casual interaction. Difficulty changes hint clarity, time pressure and optional overlap, not object truth or official authority. Good-faith uncertainty is not a punishable false accusation; repeated spam does not earn credit.
+
+Revision preserves secured IDs, official findings and historical observations. It may supersede revision-dependent unconfirmed leads; a secured prop never respawns or becomes available again. Save pending reports, assessment state, object assignment and ledger alongside seed/revision; restore atomically and idempotently. New-run reset clears state and regenerates compatible assignments. Debug fixtures may expose test truth only in development. Journal displays player-known noticed/reported/pending/secured/cleared status, not total undiscovered objects or hidden truth.
+
+### Consequence contract
+
+At Prompt 56, freeze the resource summary alongside the existing pre-count decision inputs. Readiness and credible reporting govern the prevention branch; remaining capability sets a separate bounded authored intensity tier. With other inputs fixed, securing more units must never increase intensity or challenge. At low readiness, both paired fixtures may still produce box loss, but the reduced-capability branch must visibly be less intense and offer a more forgiving fictional arcade recovery challenge (Prompts 57–58). Keep the initial 1 km Medium threshold and other difficulty threshold policies unless playtesting justifies a separate approved change. Strong coordination can prevent loss on every difficulty without finding every object. No-threat scenarios never attack. No player blame for simulated violence or incentive to cause a chase.
+
+Final report (Prompt 60) attributes unique player-known secured/cleared findings and any actual intensity reduction. It does not reveal undiscovered locations. No-resource/no-threat runs are not scored as incomplete search. Optional civilian utility props (e.g. flashlight where useful) can be deferred if they add no real gameplay; they are not threat resources.
+
+### Verification
+
+Include fixtures for discovery without securing, benign clearing, duplicate events, busy official, optional expiry, zero units, revision with pending and secured records, save/load and reset. Validate same-seed consistency and reachable optional tasks. Compare paired crisis runs with identical seed/readiness/difficulty and different secured totals; ensure visible reduced intensity and fairer arcade challenge while custody/count invariants hold. Test prevention without exhaustive discovery on all modes. Every implementation prompt ends with specific manual playtest actions and expected results based on actual controls.

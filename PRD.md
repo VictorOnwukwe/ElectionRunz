@@ -1,7 +1,7 @@
 # Election Day — Product Requirements Document
-## Release 1: The Polling Unit · Revision after Prompt 34
+## Release 1: The Polling Unit · Revision after Prompt 39
 
-**Status:** Prompts 1–34 completed per developer report; next Prompt 35. These are requirements, not proof of implemented behavior. The original Act 2 continuation is superseded. Refer to the implementation sequence and release acceptance matrix.
+**Status:** Prompts 1–39 completed per developer report; next Prompt 40. These are requirements, not proof of implemented behavior. Earlier unfinished Act 2 continuations are superseded; release gate is Prompt 64. Refer to the implementation sequence and release acceptance matrix.
 
 ## 1. Product identity and pillars
 
@@ -15,7 +15,7 @@ The process is the game. Social judgment, investigation, time management and civ
 |---|---|
 | Act 1 | Setup/language/appearance/difficulty; motorcycle arrival and parking retrofit; accreditation, private vote, deposit |
 | Act 2A | Observe, clue discovery, NPC conversations and information gathering |
-| Act 2B | Verification, reporting, civic assistance and coordination |
+| Act 2B | Verification, reporting, civic assistance, physical discovery and coordination |
 | Act 2C | Time pressure, competing incidents, cover consequences, readiness evaluation |
 | Act 2D | Conditional prevention/containment or fictional ballot-box loss and optional motorcycle recovery |
 | Act 2E | Official integrity assessment, count where permitted, aggregate record or unresolved outcome, report/replay |
@@ -66,6 +66,7 @@ Election Director selects eligible authored missions/incidents and controls cade
 | Intelligence quality | Corroborated information, with relevance/recency |
 | Cover Integrity | Investigation exposure |
 | Election Pressure | Bounded unresolved civic conditions |
+| Threat Capability | Remaining abstract fictional resources; controls authored crisis intensity independently of readiness |
 
 Each has a single owner and idempotent causal updates. Readiness and evidence-based reporting affect outcome probability/severity; external fictional threat uncertainty remains independent. No score implies real citizens are responsible for violence. No points for repeatedly greeting or reporting the same fact.
 
@@ -77,9 +78,18 @@ Each has a single owner and idempotent causal updates. Readiness and evidence-ba
 | Incident overlap | Usually one | Occasional two | More frequent two within caps |
 | Rumors/pressure | Slow, easy recovery | Baseline | Faster, persistent consequences |
 | Cover feedback | Explicit | Contextual | Discovered contradiction/reaction |
+| Discovery | Clear contextual clues | Moderate guidance | Subtler clues, more competing tasks; no inaccessible objectives |
 | Ride/pursuit | Assisted, generous | Standard | Less assisted, tighter |
 
 All modes preserve election rules, ordinary conversation safety and accessibility. Excellent performance can prevent the crisis in every mode. Initial thresholds and multipliers are tuning values, not real statistics.
+
+## 9A. Physical discovery and resource reduction
+
+During ongoing voting, the player may discover generic suspicious fictional objects in the polling-unit environment through exploration, NPC clues or phone messages. Some are benign belongings. Inspecting or reporting records an observation; appropriate fictional officials assess and either secure a confirmed resource or clear a benign object. Only unique confirmed secured resources reduce the independent Threat Capability ledger. The player never picks up or uses dangerous objects. Use generic authored scene props and accessible game-only anchors; no realistic weapon types, concealment techniques or real polling-site layouts.
+
+Initial tuning targets: 4–6 discoverable resources in credible-threat variants, a few benign props, and 3–4 discovery templates. No-threat variants need not have resources. Discovery is optional and competes for time with investigation and civic duties. Partial securing matters; completing every search is not required. Seeded assignments, stable IDs, status/evidence journal and official acknowledgement must survive revision/save without respawning secured objects. Benign/no-resource runs are not penalized. Difficulty affects cues and workload, not hidden truth. A small benign utility tool (e.g. flashlight where relevant) is optional and distinct from threat resources; no survival inventory.
+
+Freeze remaining capability at the same milestone as readiness-based evaluation. Reduced capability must produce a visibly less intense authored fictional crisis and a more forgiving arcade recovery challenge if loss still occurs. Compare equal-readiness/difficulty/seed fixtures with different secured totals. Do not simulate actual attacker capability or weapons. High readiness remains a sufficient prevention path in all modes even without exhaustive discovery. The final report explains actual partial benefits without exposing undiscovered objects.
 
 ## 10. Motorcycle and neighborhood
 
@@ -87,13 +97,13 @@ A player-owned motorcycle introduces riding before voting, through a short tutor
 
 ## 11. Conditional crisis and recovery
 
-Evaluate one seeded outcome at a defined pre-count/count milestone, using scenario revision, readiness, acted-upon verified information, cover, unresolved pressure and difficulty. No-threat/secure, prevented, contained and fictional box-loss branches. Strong play can prevent loss; weak play may lead to loss. Do not guarantee an attack or reward deliberate mismanagement. Use abstract authored non-graphic scene, not operational attack details.
+Evaluate one seeded outcome at a defined pre-count/count milestone, using scenario revision, readiness, acted-upon verified information, cover, unresolved pressure and difficulty; freeze Threat Capability separately to choose abstract intensity. No-threat/secure, prevented, contained and fictional box-loss branches. Strong play can prevent loss; weak play may lead to loss. Do not guarantee an attack or reward deliberate mismanagement. Use abstract authored non-graphic scene, not operational attack details.
 
 If box loss occurs, pause/hold count, offer optional motorcycle recovery; declining or failing ends with unresolved materials. Pursuit is an arcade fictional course, not advice on responding to violence. Track lead along the course using consistent units. Initial Medium escape threshold 1 km, Easy 1.2 km and Hard 0.8 km as provisional tuning; grace period, course end and abandonment also matter. Test scale and feasibility. Recovery is nonviolent; return to official for assessment, not automatic validation. Unique box custody and count ledger must remain coherent.
 
 ## 12. Counting and endings
 
-Closing respects applicable verified procedure and previously eligible voters. Official-led count displays aggregate tally and permits observation/recording; hold while custody unresolved. Outcome branches: secure/prevented (including benign no-threat), contained, recovered and cleared for simplified count, recovered but held, lost/unresolved. No fabricated result when count cannot conclude. Final report summarizes participation, verified information acted on, resolved issues, readiness, discretion, difficulty and outcome. Prevention grade at least as good as comparable recovery. Replay available. Handoff record for later releases includes aggregate tally only where valid or unresolved status.
+Closing respects applicable verified procedure and previously eligible voters. Official-led count displays aggregate tally and permits observation/recording; hold while custody unresolved. Outcome branches: secure/prevented (including benign no-threat), contained, recovered and cleared for simplified count, recovered but held, lost/unresolved. No fabricated result when count cannot conclude. Final report summarizes participation, verified information acted on, resolved issues, readiness, discretion, confirmed resource securing, actual intensity reduction, difficulty and outcome. Prevention grade at least as good as comparable recovery. Replay available. Handoff record for later releases includes aggregate tally only where valid or unresolved status.
 
 ## 13. Phone, accessibility, tone
 
@@ -105,4 +115,4 @@ TypeScript, Three.js, Vite, GLB/glTF, local persistence, Web Audio where useful.
 
 ## 15. Scope and release priorities
 
-Must ship: coherent primary investigation, universal casual conversation, one controlled scenario revision, time/mission/evidence, lawful coordination, incident pressure, all three difficulties, motorcycle arrival and pursuit branch, counting/integrity outcomes, replay, robust persistence and mobile controls. Content targets are modest: 2–3 compatible fictional variants, one complete primary mission chain plus alternatives, 2–3 optional mission templates, a reviewed casual dialogue pool; reuse existing civic incidents. Add more only after stability. Defer large city, extra chase types, free-text conversations, voice acting for all NPCs, multiplayer, collation and social sharing. See acceptance matrix; do not release if must-fix criteria fail. Development estimates are not verified against repository; cut optional scope before sacrificing reliability.
+Must ship: coherent primary investigation, universal casual conversation, one controlled scenario revision, time/mission/evidence, lawful coordination, optional physical discovery with verified securing and visible capability consequences, incident pressure, all three difficulties, motorcycle arrival and pursuit branch, counting/integrity outcomes, replay, robust persistence and mobile controls. Content targets are modest: 2–3 compatible fictional variants, one complete primary mission chain plus alternatives, 2–3 optional mission templates, a reviewed casual dialogue pool; reuse existing civic incidents. Add more only after stability. Defer large city, extra chase types, free-text conversations, voice acting for all NPCs, multiplayer, collation and social sharing. See acceptance matrix; do not release if must-fix criteria fail. Development estimates are not verified against repository; cut optional scope before sacrificing reliability.

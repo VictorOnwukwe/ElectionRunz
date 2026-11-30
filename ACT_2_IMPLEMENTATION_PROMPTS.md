@@ -1,13 +1,17 @@
 # Election Day — Act 2 Implementation Prompts
-## Release 1: The Polling Unit · Revision after Prompt 34
+## Release 1: The Polling Unit · Revision after Prompt 39
 
-**Completed and committed (user-reported): Prompts 1–34.** Prompts 31–34 below are retained verbatim as history. Start at **Prompt 35**. Do not execute the superseded old Prompts 35–50. Do not rerun completed tasks except for a demonstrated regression or a specifically scoped extension.
+**Completed through Prompt 39 (user-reported).** Prompts 31–39 below are retained verbatim as history. Start at **Prompt 40**. This revision supersedes all earlier unfinished Act 2 sequences. Do not rerun completed tasks except for a demonstrated regression or a specifically scoped extension.
 
 ## Release contract
 
 The first public release includes the complete single-polling-unit story: motorcycle arrival and voting; investigation, verification and coordination during polling; a conditional fictional ballot-box crisis; optional recovery pursuit; counting or an integrity-related outcome; and a final report. No collation, result convoy or higher-level declaration in this release. Act 1 remains completed; the vehicle introduction is a later targeted extension. Act 2 includes the polling-unit conclusion originally planned as early Act 3.
 
 The definitive Act 2 objective is **gather credible information and prevent negative outcomes**. All human NPCs have ordinary conversation access where safe and available. Mission relevance and hidden allegiance must not be exposed by UI. Casual greetings never compromise cover. Investigative disclosure to a hidden antagonist may expose the investigation; an authored, versioned fictional scenario change can follow. Good preparation can prevent the crisis on every difficulty. No runtime LLM, remote inference, live political content or operational real-world threat modeling.
+
+## New release requirement: physical discovery and threat capability
+
+Alongside information gathering and civic coordination, players can discover suspicious fictional props hidden in authored, accessible parts of the game environment, follow witness/phone leads, inspect and request official assessment. Only confirmed, secured fictional threat resources reduce a separate Threat Capability value. Mere discovery, duplicate reports and benign objects do not. Readiness governs prevention; capability governs abstract crisis intensity, including when the box-loss branch still occurs. No player weapon handling, usable weapon inventory, real-world hiding-site guidance or tactical simulation. Official response is a fictional state transition. See `INVESTIGATION_SYSTEM_SPEC.md` for invariants. New Prompts 49–50 implement this system; previous Prompts 49–62 move to 51–64. The motorcycle retrofit is now Prompt 54.
 
 ## Shared execution contract (applies to every new prompt)
 
@@ -30,7 +34,7 @@ Keep the manual guide focused on this prompt's changes, not a full game walkthro
 
 Use the model labels supplied by the developer/user's tools; availability and capability in the local tooling are not verified here. Gemini 3.8 Flash Medium for routine work; High for multi-system implementation. DeepSeek V4.1 Flash is a trial candidate for structured dialogue/content, tests and bounded coding: compare against acceptance criteria before expanding its role. Claude Sonnet for architecture and diagnosis; GPT-6.2 Sol for difficult implementation rescue. Claude Opus for exceptional architectural decisions; GPT Astra for exceptionally difficult integration or independent review where risk warrants it. Gemini 4 Hydrogen selectively for 3D/spatial tasks; GPT-6 Luna for mechanical edits. No mandatory two-model handoff for routine work. Premium models are justified by uncertainty and downstream risk, not prestige. None of these models is a runtime dependency.
 
-## Completed Act 2 history
+## Completed Act 2 history (31–39)
 
 # Prompt 31 — Add Act 2 Phase Architecture
 
@@ -245,8 +249,6 @@ Run tests/build.
 
 ---
 
-# Remaining implementation sequence
-
 # Prompt 35 — Introduce the authoritative election clock and release progression
 
 **Recommended model:** Claude Sonnet for a brief design review; Gemini 3.8 Flash High for implementation
@@ -430,6 +432,8 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
+# Remaining implementation sequence
+
 # Prompt 40 — Implement mission graph, clue discovery and evidence journal model
 
 **Recommended model:** Claude Sonnet for design; Gemini 3.8 Flash High implementation; Opus only if graph invariants remain unclear
@@ -449,6 +453,8 @@ Create a mission-driven investigation loop with clue-based identification, branc
 - Corroboration must require genuinely independent sources; repeated conversation or hearsay echo cannot count twice. Separate trust in speaker from truth of claim.
 - Expose journal read model and mission progress events. Record only player-discovered facts; do not leak hidden scenario state into hints or logs.
 - Support graceful failure and alternative paths rather than forcing restart; no requirement to collect every clue to reach ending.
+
+- Permit later object-discovery objectives and stable object-source references alongside NPC sources. Distinguish an observation/report from official confirmation; do not implement the resource ledger or search mechanic yet. No object clue counts as independent corroboration merely because a dialogue repeats it.
 
 ## Acceptance and verification
 - Fixture mission discover → identify → converse → obtain partial claim → corroborate → coordinate action works.
@@ -485,6 +491,8 @@ Provide replayability using consistent authored scenarios, not improvised runtim
 - Validate each generated graph for solvability and timing: at least one attainable route to meaningful prevention; no mandatory witness can vanish without fallback; misleading accounts never make objective truth unknowable in every route.
 - Keep threat variant timing as broad fictional phase/window; never model actual polling-place vulnerabilities, attack tactics, entry routes or adversarial optimization. The objective is civic reporting and verification.
 - Serialize seed, selected variant and scenario revision; preserve across reload. Provide dev fixture selector and seed export (no player-facing hidden truth).
+
+- Reserve an isolated deterministic RNG stream or compatible seam for later fictional prop assignments; validate only existing content now. Future props must not require any real-world concealment model.
 
 ## Acceptance and verification
 - Run automated seed sweep (e.g. 100+ seeds) for valid assignments, reachable leads and reproducibility.
@@ -523,6 +531,8 @@ Make investigative mistakes meaningful while keeping ordinary conversations safe
 - Provide recovery route via a new lead, re-verification and reporting to officials. Never invalidate all progress or automatically force failure. Readiness and evidence quality still matter.
 - Log debug events without exposing hidden state in production. Support save/resume without reroll or repeat penalties.
 
+- Document the extension seam for resource-state revision: a later secured item is a durable fact, never restored by scenario changes; only applicable future leads may be superseded. Do not implement the resource system here.
+
 ## Acceptance and verification
 - Greeting every NPC including hidden antagonists leaves cover unchanged. Innocent unfriendly NPC does not trigger revision simply due to personality.
 - Sensitive choice produces expected reaction and at most one revision; repeated choice cannot farm effects.
@@ -559,6 +569,8 @@ Give the player an accessible mission tool without revealing hidden answers.
 - Easy gives clearer contextual hints; Medium limited interpretation; Hard requires more inference. Keep essential accessibility guidance in all modes. Do not show exact hidden cover or scenario values in normal play.
 - Integrate bounded alert queue, read/unread state, deduplication and mobile controls. Time policy follows Prompt 35; no free indefinite time freeze.
 - Localization and UI state survive reset/resume. No ballot choice in journal, notifications, metrics or analytics.
+
+- Allow future object observations and official acknowledgement statuses in the same journal; do not reveal undiscovered objects or their hidden classifications.
 
 ## Acceptance and verification
 - Open/close phone during movement, conversation, pause and timed mission without input leakage.
@@ -704,6 +716,8 @@ Unify causal gameplay consequences without creating duplicate scores or punishin
 - Support benign causal chains (delay → frustration → rumors → reduced confidence) with caps, cooldown and recovery. Avoid detailed adversary exploitation models.
 - Provide developer-only per-event trace and player-facing qualitative summaries. Keep independent external threat uncertainty distinct from player performance.
 
+- Reserve Threat Capability as a separate later signal representing remaining abstract fictional resources, not another name for Readiness or a second reward for the same report. Implement the owner in Prompt 49; do not invent a second ledger here.
+
 ## Acceptance and verification
 - Controlled fixtures show expected positive and negative changes exactly once; values bounded across long runs.
 - Repeated greetings/reporting cannot farm score. High performance can recover after error.
@@ -740,6 +754,8 @@ Turn gathered information into meaningful prevention actions.
 - Provide tangible prevention payoff: acknowledgement, civilians reassured, mission resolution and final report reason. High-performing players should feel successful even if no crisis occurs.
 - Integrate clock, evidence, cover and director eligibility; essential objective has fallback channel if an NPC is busy.
 
+- Reuse the reporting/acknowledgement channel for future object reports; the official assessment will be added in Prompt 49. A report alone must not imply that an item is secured.
+
 ## Acceptance and verification
 - Verified evidence plus correct reporting improves readiness once; collecting without action is not enough.
 - Unverified report does not label NPC a criminal; player can correct it.
@@ -757,7 +773,83 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 49 — Implement lightweight Election Director
+# Prompt 49 — Implement suspicious-object discovery and the Threat Capability ledger
+
+**Recommended model:** Claude Sonnet for ownership review; Gemini 3.8 Flash High for implementation. Claude Opus only if scenario revision, evidence and persistence ownership conflict; GPT-6.2 Sol or GPT Astra for genuinely unresolved high-risk integration.
+
+**Commit message:** `feat: add fictional object discovery and threat capability ledger`
+
+```text
+Apply the shared execution contract at the top of this file. Read the physical discovery section of INVESTIGATION_SYSTEM_SPEC.md before editing.
+
+## Objective
+Add a physical exploration mechanic during ongoing voting. Discovering and responsibly reporting suspicious fictional objects can lead to their official confirmation and securing. The latter permanently reduces an abstract antagonist resource budget even if a fictional crisis still occurs. Preserve the NPC conversation and investigation systems completed through Prompt 39 and extended in Prompts 40–48.
+
+## Implementation requirements
+- Inspect existing observation, world markers, interaction, scenario, mission/evidence, official-reporting and persistence owners. Add one typed resource ledger owned by the scenario or a dedicated small service; do not create parallel observation or inventory systems. Stable run-scoped object IDs must be independent of mesh/pool IDs. UI only reads discovered facts.
+- Use generic fictional props and a small set of authored game-only interaction anchors in accessible parts of the existing level. Hide some from immediate view without requiring real-world knowledge, searching actual security-sensitive locations, entering private voting spaces or breaking collision. Start with placeholder visual assets if needed. Validate anchors and reachable interaction space. Do not document realistic weapon concealment, weapon types, actual polling-place vulnerabilities or methods of handling dangerous items.
+- Use a lifecycle such as undiscovered → noticed → reported → assessed → secured or cleared. Benign props can be assessed/cleared; no ability reduction. An official-led fictional confirmation and securing event is the only transition that reduces capability. Report status is visible, but underlying object classification is hidden until confirmed. Never require player pickup, transport, disarmament or use of dangerous props. A cleared object remains recorded, not collectible again.
+- Track initial and remaining abstract resource units with stable IDs, nonnegative configurable weights and a bounded derived capability. A simple starting rule is remaining units divided by initial units; zero initial units yields zero capability and no divide-by-zero. Count only active scenario-linked confirmed secured IDs once. Use existing event deduplication and reason traces; do not mutate Readiness simply because capability changes or award the same event twice. Discovery alone is not proof of danger and not a reduction.
+- Scope a deterministic fictional fixture with real resource props and benign props. Reserve independent seeded assignment for Prompt 50. Keep ledger stable across scenario revision: secured resources cannot reappear, old observations survive, and only affected unresolved leads may be superseded. Persist IDs, status, weights/variant association and revision; restore without reapplying rewards. Reset clears run state and visuals. Do not allow the director or scene rebuild to replenish secured items.
+- Integrate semantic interaction, safe cancellation, official busy/defer fallback, bilingual status feedback, keyboard/touch, and ordinary NPC/queue continuity. Report/assessment may complete asynchronously within simulated game time but must not block mandatory missions. During this task only demonstrate ledger changes in fixtures and legitimate player-known status feedback; the later crisis evaluator consumes capability.
+
+## Acceptance and verification
+- Discover, report and secure a confirmed fictional item; only the secure transition changes the ledger. Duplicate inspect/report/secure events cannot reduce capability again. Benign and unconfirmed items never reduce it.
+- Same Readiness, different secured resources produces different capability; same capability can coexist with different Readiness. A no-resource scenario is stable and safe.
+- Check inaccessible/duplicate IDs, cancellation, busy official fallback, revision while pending, reload of pending/secured objects, reset, and hidden truth not visible in normal UI. Confirm ordinary voting and conversations still work.
+
+## Scope boundaries
+No usable weapons, combat inventory, real-world hiding locations, physical handling, actual attack planning, or final crisis selection. Threat Capability is an arcade narrative intensity parameter, not a model of real-world attacker effectiveness.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 49`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use the actual dev fixture and ordinary interaction controls to discover a generic fictional object, report it and receive official confirmation; show how to observe status and capability before/after each action.
+- Test a benign object, repeat report, canceled interaction and busy-official path. Explain expected unchanged capability and safe continuation of polling.
+- Reload a secured and pending item, exercise the revision fixture and reset; confirm no duplicated resource, reward or restored secured item. State explicitly that visible crisis differences arrive later.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
+```
+
+---
+
+# Prompt 50 — Add replayable discovery missions, benign props and civilian utility tools
+
+**Recommended model:** Gemini 3.8 Flash High; DeepSeek V4.1 Flash trial for bounded bilingual clue content, schema fixtures and tests; Claude Sonnet for review if mission availability becomes complex.
+
+**Commit message:** `feat: add resource discovery missions and civic utility props`
+
+```text
+Apply the shared execution contract at the top of this file. Reuse Prompt 49's resource ledger, investigation graphs and shared official-reporting path.
+
+## Objective
+Make physical exploration a meaningful parallel route to protecting the fictional polling unit, not a compulsory scavenger hunt. Let the player choose between gathering information, coordinating civilians and investigating suspicious-object leads while voting continues.
+
+## Implementation requirements
+- Author a small set of generic fictional prop configurations and benign lookalikes using approved non-operational game anchors. Initial tuning target: 4–6 discoverable threat-resource props in a credible-threat variant, a few benign props, and 3–4 discovery templates (incidental observation, witness clue, observer message and optional follow-up/clarification). No-threat variants may contain only benign objects. Never force every seed to contain all templates or all resources. Use isolated seeded variation; validate IDs, anchor reachability, clue compatibility, timing and bounded counts.
+- Enable multiple discovery paths: notice a prop while exploring; obtain a contextual fictional clue in ordinary/mission conversation; receive a simulated in-game observer report. Reuse the existing evidence and mission graph. A witness's claim is not confirmation. Clues should be solvable without a real-world search method; avoid instructive placement, concealment, actual weapon descriptions, operational security or attack routes.
+- Journal tracks noticed/reported/pending/secured/cleared only as player-known facts. Include discovered context, uncertainty and official acknowledgement. Do not reveal hidden prop counts, coordinates or threat membership. All benign-object interactions are respectful; good-faith uncertain reports are not automatically punished. Repeated false certainty or duplicate spam can consume fictional time or receive corrective feedback, not unjustified accusations.
+- Easy supplies more explicit contextual hints and helpful follow-ups; Medium ordinary hints; Hard subtler evidence and more competing objectives, still accessible and solvable. No color-only clues. Maintain one clock, existing event caps, NPC schedules, alternate sources and quiet windows. Do not make clearing all items mandatory for prevention or progression; even incomplete securing has meaningful effects. No per-frame random spawns or collectible farming.
+- Optionally add one benign civic utility prop if it already serves a real in-game action (e.g. a flashlight for readability in low-light scenes). Keep phone as existing mission tool; optional flashlight, first-aid assistance token or power-bank flavor may be deferred if there is no corresponding gameplay. No survival battery/health system, item-management UI, real medical instructions or usable weapons. Utility items do not change Threat Capability.
+- Prepare director eligibility inputs (discovery templates, unresolved status, cooldown, availability and optional budget) for Prompt 51. Reserve scarce mission time; don't force a new event every time an object is discovered. Support revision with alternative leads; secured records persist. No future crisis or pursuit implementation in this task.
+
+## Acceptance and verification
+- Fixed seeds produce valid prop assignments, different optional clues, benign and confirmed objects; identical seed/reload does not reroll. All discovery routes can be exercised via actual authored fixtures.
+- Compare full, partial and zero securing at equal Readiness; ledger differs monotonically and no score farming occurs. No-threat variant has no hidden resource reduction opportunity and is not penalized.
+- Verify optional expiry/ignored leads, false reports, alternate witnesses, revision, English/Pidgin, keyboard/touch, mission time/caps and ordinary polling. Run seed validation (at least 100 where practical).
+
+## Scope boundaries
+No mandatory inventory, real-world weapons search guide, direct handling, combat or extra crisis types. Keep asset requirements modest. Do not reveal exact hidden locations in production UI.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 50`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Demonstrate one exploration-led, one witness-led and one phone-led fictional discovery using the actual controls and a documented developer-only seed. Show journal updates and how official resolution is obtained.
+- Demonstrate benign and partial/expired mission outcomes, a no-threat seed, and equivalent Easy/Hard hint differences; ordinary NPC greetings and voting still work.
+- Show actual seed validation and replay commands, confirm secured records survive revision/reload, and test the benign utility feature only if it was actually implemented. Record any deferred optional utility.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
+```
+
+---
+
+# Prompt 51 — Implement lightweight Election Director
 
 **Recommended model:** Claude Sonnet design review; Gemini 3.8 Flash High; Claude Opus only if orchestration conflicts remain
 
@@ -776,24 +868,30 @@ Replace isolated timers with coherent, replayable mission and incident pacing.
 - Respect dialogue reading allowance and pause. Guarantee attainable lead recovery within remaining fictional time or offer partial/failure outcome; avoid endless rerolls.
 - No major crisis decisions yet. Add simulation harness and developer event log of eligibility/rejection reason.
 
+- Add eligible discovery missions and pending official assessments to the same cadence budget. The director does not own the resource ledger, relocate secured items or respawn hidden props. Preserve an attainable main investigation path while optional search competes for time.
+
 ## Acceptance and verification
 - Run seeded headless simulations across all difficulties and idle/active player strategies; no deadlock, event spam or milestone starvation.
 - Medium feels balanced, Easy guided, Hard more demanding; quiet periods persist.
 - Test reset, reload, duplicate tick and long frames.
 
+- Test that discovery missions coexist with civic incidents and do not starve primary investigation.
+
 ## Scope boundaries
 No omniscient UI, adaptive real-world adversary behavior or giant AI planner.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 49`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 51`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Run a documented seeded session, observe event cadence, quiet windows and overlapping issue limits; show how to view the developer trace.
 - Give the headless simulation command and reset/reload check; confirm essential missions remain attainable without event spam.
+- Exercise a seed with concurrent discovery and civic tasks; verify event caps, quiet periods and no resource respawn.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 50 — Author and integrate investigation mission chains
+# Prompt 52 — Author and integrate investigation mission chains
 
 **Recommended model:** DeepSeek V4.1 Flash trial for structured bilingual content/test fixtures; Claude Sonnet review; Gemini 3.8 Flash High integration
 
@@ -812,24 +910,30 @@ Ship a small coherent investigation campaign rather than hundreds of shallow con
 - Write 2–4 plausible choices per meaningful exchange, with personality-appropriate reactions and multiple acceptable paths. Avoid a universal correct moral answer. Use explicit authored text and reviewed English/Pidgin.
 - Keep seed variation logically compatible; validation and test fixtures are part of content delivery. Do not inflate authored content counts to meet a quota.
 
+- Integrate discovery leads into the authored primary/optional content where appropriate. Ensure at least one discovery path can be reached without a witness, while others use ordinary conversations or phone reports. Keep discovery optional, and never expose an operational hiding or attack method.
+
 ## Acceptance and verification
 - Play primary chain with successful, partial, wrong-person and revised-scenario paths; no soft lock or contradiction.
 - All ordinary NPCs remain conversational; key facts only from appropriate sources.
 - Verify time pressure, competing civic incidents, alternate witness and difficulty-specific hint behavior.
 
+- Verify a primary chain can complete with zero secured resources and that a partially completed discovery branch still benefits the later outcome.
+
 ## Scope boundaries
 No runtime text generation, real-world covert intelligence tasks or mandatory exhaustive dialogue.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 50`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 52`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Provide a complete spoiler-light primary mission walkthrough using a fixed seed, actual clue text/controls and expected objective updates.
 - Provide separate dev-fixture tests for partial progress, wrong-person outcome, alternate witness and revision recovery; verify ordinary conversations still work.
+- Demonstrate a primary investigation with an optional discovery lead, and another run skipping it; report the different ledger states.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 51 — Build a lightweight motorcycle controller and vehicle state
+# Prompt 53 — Build a lightweight motorcycle controller and vehicle state
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for spatial checks; GPT-6.2 Sol for difficult physics/input bugs
 
@@ -857,7 +961,7 @@ Introduce a responsive arcade motorcycle controller for arrival and later fictio
 No chase, traffic simulation, weapon mechanics or open-world expansion yet.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 51`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 53`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Mount, accelerate, steer, brake, park, dismount and remount the test bike using actual keyboard and touch controls.
 - Test collision, stuck-bike recovery, camera and on-foot input after dismount; verify one bike remains after reset.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -865,7 +969,7 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 52 — Expand bounded neighborhood and retrofit Act 1 motorcycle arrival
+# Prompt 54 — Expand bounded neighborhood and retrofit Act 1 motorcycle arrival
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for layout/geometry review
 
@@ -884,6 +988,8 @@ Integrate the motorcycle naturally before it is needed for the climax.
 - Place mission source routines within reachable, collision-safe areas. Do not make evidence dependent on inaccessible geometry. Bound world streaming/culling and mobile draw calls.
 - Abstract route course length sufficient for pursuit distance rule; use fictional non-geographic layout, not real attack routes.
 
+- Revalidate all existing discovery interaction anchors after map changes, preserving stable IDs and checkpoint states. Do not relocate secured props or introduce inaccessible objectives.
+
 ## Acceptance and verification
 - Complete new-game motorcycle arrival through Act 1 vote to Act 2; bike stays parked and available.
 - Legacy checkpoint loads safely. Test wrong parking, reset, clipping and reachable witness locations.
@@ -893,7 +999,7 @@ Integrate the motorcycle naturally before it is needed for the climax.
 No expanded city, enterable buildings, real polling maps or dynamic traffic AI.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 52`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 54`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start a new game, ride the tutorial route, park, dismount, complete voting and confirm the same bike remains available in Act 2.
 - Check a legacy checkpoint and reachable neighborhood locations; verify collision and safe parking using the implemented controls.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -901,7 +1007,7 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 53 — Implement polling closure, counting and fictional result record
+# Prompt 55 — Implement polling closure, counting and fictional result record
 
 **Recommended model:** Claude Sonnet for procedure/state design; Gemini 3.8 Flash High
 
@@ -929,7 +1035,7 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 No real result submission, detailed legal adjudication or collation.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 53`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use a pre-close fixture, advance the clock, observe existing eligible voters finish and confirm new arrivals do not incorrectly join.
 - Observe a clean count and compare the aggregate record; test count hold/resume and reload without duplicate tally or private ballot disclosure.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -937,7 +1043,7 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 54 — Evaluate conditional fictional crisis outcomes at the count milestone
+# Prompt 56 — Evaluate conditional fictional crisis outcomes at the count milestone
 
 **Recommended model:** Claude Opus for release-critical outcome design; Gemini 3.8 Flash High; GPT Astra only if unresolved cross-system risk
 
@@ -956,24 +1062,31 @@ Make preparation matter and make prevention achievable on every difficulty.
 - Provide preview/qualitative feedback based on player-known state only. Avoid incentivizing intentional poor play: prevention earns equal or better grade than chase; optional standalone chase practice may come later.
 - Ensure one outcome per milestone and immutable resolution decision except explicit recovery transition.
 
+- Freeze resource ledger summary (initial units, secured units, remaining capability and applicable reason codes) in the same immutable decision snapshot. Evaluate prevention/containment/loss using the existing civic-readiness decision; then use remaining capability to select a bounded authored abstract intensity tier (minimal/reduced/standard). Lower capability must never worsen intensity at otherwise identical inputs; securing all resources gives a minimal or abandoned fictional event, not a guarantee about real-world safety. Keep excellent coordination sufficient for prevention even with zero secured objects. Use no-threat and zero-resource handling without division by zero.
+- Include explicit paired fixtures in which loss still occurs at the same low-readiness/seed inputs but the resource-reduced run has a lower intensity tier. No extra probability roll on load or double-count of readiness/resource events. Use abstract presentation and arcade challenge modifiers only; do not model weapon effectiveness or attacker tactics.
+
 ## Acceptance and verification
 - Table-driven tests for all difficulties and high/medium/low performance; strong coordination prevents crisis, poor coordination can trigger it, no-threat scenario never spawns attack.
 - Verify seed reproducibility, revision effect, reload idempotency and reason trace.
 - All outcome branches remain reachable in development fixtures.
 
+- Paired tests hold seed, difficulty, readiness, pressure and cover fixed while varying secured resources; prove monotonic intensity reduction and verify full/partial/zero cases, no-threat and revision.
+
 ## Scope boundaries
 No actual snatch scene, enemy AI tactics or pursuit yet.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 54`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 56`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Run deterministic prevention, containment and loss-eligible outcome fixtures using actual developer controls or test commands; inspect outcome and reason code.
 - Compare strong and weak performance across difficulty and reload the decision; verify the no-threat case and note that the crisis scene is not implemented yet.
+- Run paired loss-eligible fixtures with zero and several secured objects, compare the capability and intensity reason codes, and verify prevention remains achievable without exhaustive search.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 55 — Add conditional ballot-box crisis and safe world-state transition
+# Prompt 57 — Add conditional ballot-box crisis and safe world-state transition
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol for difficult state integration
 
@@ -986,30 +1099,36 @@ Apply the shared execution contract at the top of this file.
 Deliver a dramatic fictional set piece only on the eligible outcome branch.
 
 ## Implementation requirements
-- Consume the one-time decision from Prompt 54. For prevention/containment, provide satisfying narrative feedback and continue counting. For loss, use a short authored non-graphic fictional cutscene/state transition that changes the box to missing and opens an optional recovery objective.
+- Consume the one-time decision from Prompt 56. For prevention/containment, provide satisfying narrative feedback and continue counting. For loss, use a short authored non-graphic fictional cutscene/state transition that changes the box to missing and opens an optional recovery objective.
 - Use an abstract staged event, not a simulation of real attack methods, access weaknesses, distraction tactics or routes. No weapons or combat system needed.
 - Officials pause or hold count as appropriate, civilians react safely, and player receives a concise objective and option to decline/stop. Never require confrontation in a real-world sense; include clear fictional-game framing.
 - Maintain unique ballot-box identity and custody state; never duplicate box or count while missing. Vehicle remains where parked; player can reach it through normal movement.
 - Lock conflicting modals/mission transitions and keep world coherent. Debug trigger each outcome; no production force-spawn.
+
+- Consume the frozen intensity tier from Prompt 56. Reflect reduced capability visibly through authored non-graphic presentation (less intense fictional disruption, calmer reactions and/or simpler arcade objective setup), rather than merely showing a score. Preserve the same custody/count/optional-pursuit guarantees. No weapons or combat mechanics. Do not spawn an item already secured earlier.
 
 ## Acceptance and verification
 - Prevention and containment branches do not spawn loss or chase; count proceeds as allowed.
 - Loss branch starts once, box missing, count held, player can choose pursuit or safe unresolved ending.
 - Reset/reload mid-transition is consistent; no duplicate box, timer or actors.
 
+- With the same eligible loss outcome, compare standard and reduced-intensity presentation; both may offer recovery, and the reduced version is perceptibly less demanding.
+
 ## Scope boundaries
 No real-world attack choreography, weapons, violence tutorials or tactical opponent planning.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 57`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Trigger each abstract fictional crisis outcome with development fixtures; check prevention feedback, count state, unique box custody and optional recovery objective.
 - Decline recovery or reset/reload mid-transition and confirm a coherent state; do not require the future pursuit controller.
+- Trigger two otherwise equivalent loss fixtures with different secured-resource totals and identify visible intensity differences; verify box custody and count hold in both.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 56 — Build fictional motorcycle pursuit and distance-based failure
+# Prompt 58 — Build fictional motorcycle pursuit and distance-based failure
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol for vehicle/state bugs; GPT Astra only for exceptional multi-system integration
 
@@ -1028,24 +1147,30 @@ Provide an optional, bounded action recovery mission using the existing motorcyc
 - Adjust assist level, target pace and grace via shared difficulty profile. Recovery via non-violent arcade finish/checkpoint interaction; no tackling or real-world interception instructions.
 - Keep mobile controls, camera, collision, route progression and return destination coherent. Use placeholder assets if necessary; avoid open-world traffic.
 
+- Consume the frozen intensity tier only through bounded arcade challenge parameters such as assistance or forgiving grace, using the shared difficulty profile. Do not change the user-agreed initial distance thresholds solely due to securing resources. At equivalent difficulty, reduced capability must not increase challenge. No real-world weapon, pursuit or evasion model.
+
 ## Acceptance and verification
 - Test successful recovery, threshold failure, grace recovery, course-end failure, abandon, collision/out-of-bounds and reload/reset.
 - Verify route-distance logic with corners, loops/projection and all difficulties; course length makes configured threshold meaningful.
 - Confirm no failure while paused or due to hidden-tab time jump; no duplicated target or vehicle.
 
+- Compare standard vs reduced intensity on the same course and difficulty; demonstrate a measurable, fair benefit with unchanged threshold policy.
+
 ## Scope boundaries
 No real-world pursuit techniques, combat, traffic AI or expanded city.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 56`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 58`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start the fictional arcade course using the existing controls, test normal progress and the nonviolent recovery finish.
 - Use fixtures to verify the configured lead limit, warning/grace recovery, escape, abandon and pause behavior across difficulties; include actual measured values.
+- Compare the paired pursuit fixtures using the actual implemented arcade assistance/forgiveness differences; confirm lower capability does not make pursuit harder.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 57 — Implement recovery, return and official integrity assessment
+# Prompt 59 — Implement recovery, return and official integrity assessment
 
 **Recommended model:** Claude Sonnet for state review; Gemini 3.8 Flash High
 
@@ -1072,7 +1197,7 @@ Resolve recovered or lost materials without implying physical recovery automatic
 No legal adjudication simulation or real-world advice to chase attackers.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 57`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 59`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Use recovered, held and lost/abandoned fixtures; follow the implemented return interaction and inspect custody and official assessment.
 - Reload at a recovery/return boundary and confirm no duplicate box, score or accepted tally during hold.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
@@ -1080,7 +1205,7 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 ---
 
-# Prompt 58 — Add release endings, performance report and result handoff
+# Prompt 60 — Add release endings, performance report and result handoff
 
 **Recommended model:** Gemini 3.8 Flash Medium/High; DeepSeek V4.1 Flash for bounded bilingual copy/test fixtures
 
@@ -1099,24 +1224,30 @@ Give the first release a complete payoff independent of later collation.
 - Add replay/new game with seed/difficulty options and optional seed reproduction in debug. Preserve release result handoff contract for future result transport/collation; no implementation of that next release.
 - Provide clear fictional safety note: real election violence should be avoided and reported to appropriate authorities; pursuit is fictional.
 
+- Add a resource-discovery report section showing player-known noticed, reported, confirmed secured and cleared counts, plus a plain-language explanation of actual reduced crisis intensity where applicable. Do not expose undiscovered locations or hidden identities. Give credit for partial securing without ranking recovery above prevention. Benign/no-resource runs display not applicable rather than a failure percentage.
+
 ## Acceptance and verification
 - Every outcome fixture ends exactly once; no blank screen, impossible report or fake tally.
 - Grade tests prevent chase reward inversion; no private vote in report/save export.
 - Verify bilingual, mobile, replay and future handoff record version.
 
+- Report derives counts from unique ledger records; mere discovery/benign items are not secured. Verify resource-related reason codes match actual outcome and no-threat is not penalized.
+
 ## Scope boundaries
 No leaderboard, social sharing, account system or collation required.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 58`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 60`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Reach each terminal outcome using fixtures and inspect the ending report, aggregate result status and replay action.
 - Compare prevention and recovery grades at equivalent performance; verify no hidden identities or private ballot choice in the report and handoff.
+- Compare an ending after partial securing with one without securing; confirm report attribution, cleared-object counts and no hidden information leakage.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 59 — Harden persistence, reset and deterministic replay
+# Prompt 61 — Harden persistence, reset and deterministic replay
 
 **Recommended model:** Gemini 3.8 Flash High; GPT-6.2 Sol if migration difficult
 
@@ -1135,24 +1266,30 @@ Ensure all new systems survive reload and reset without broken or contradictory 
 - Reset all per-run subscriptions, timers, reservations, modal locks, Three.js resources and scheduler state; preserve user settings on ordinary replay as intended.
 - Test corrupt/incomplete saves, invalid IDs and version mismatch with graceful recovery. No real personal data or private party-choice persistence.
 
+- Persist stable prop IDs, assigned anchor IDs, lifecycle status, pending assessment, scenario applicability, resource ledger and frozen intensity decision. Legacy saves migrate deterministically without restoring secured props; if an exact migration cannot be reconstructed, document a safe boundary and do not invent prior accomplishments.
+
 ## Acceptance and verification
 - Automated snapshot round-trips at mission, revision, pre-count, crisis, recovery and ending milestones.
 - Run repeated resets (at least five) and compare timers/listeners/NPC counts; no leak or duplicate state.
 - Reproduce seeded outcome after reload; no expired mission due solely to offline time.
 
+- Round-trip discovered, reported, secured and cleared items plus the frozen outcome; repeated restore cannot replenish resources or rescore.
+
 ## Scope boundaries
 No backend, login, cloud save or speculative distributed state.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 59`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 61`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Save and reload at representative mission, revision, crisis and ending checkpoints; specify the state that should persist.
 - Run repeated resets and a corrupt/legacy save fixture using a safe test profile; show expected cleanup/migration and same-seed reproducibility.
+- Save/reload a pending report and secured prop, then reset and replay the same seed; verify ledger and visual state at each step.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 60 — Balance difficulty, mission pacing and release performance
+# Prompt 62 — Balance difficulty, mission pacing and release performance
 
 **Recommended model:** Claude Sonnet for review; Gemini 3.8 Flash High implementation
 
@@ -1171,24 +1308,30 @@ Make all modes genuinely different while preserving a stable, fair first release
 - Profile rendering, simulation tick, dialogue UI, vehicle course and long-run memory. Use existing caps, culling, shared materials and low-frequency systems. Document target vs measured FPS (target ~30 mobile / ~60 desktop where feasible).
 - Prioritize bug fixes, clear clues and performance over extra content. No false claim of real-device testing from viewport emulation.
 
+- Balance discovery lead frequency, time cost, benign props and intensity reduction with the same-seed difficulty comparison. Test partial securing and zero securing; prevention remains achievable on all modes without exhaustive collecting. Keep good-faith reporting fair.
+
 ## Acceptance and verification
 - Complete at least one Medium run and targeted Easy/Hard paths; compare timing, overlap, clues, consequences and prevention reachability.
 - Test idle, aggressive completion, wrong source/revision and pursuit failure; verify no event starvation.
 - Record actual performance environment and unresolved bottlenecks.
 
+- Compare paired crisis/pursuit fixtures at equal readiness and difficulty; weaker resource capability must reduce intensity and not introduce a new failure path.
+
 ## Scope boundaries
 No city expansion, extra crisis types or runtime LLM.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 60`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 62`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Compare equivalent seeded runs in Easy, Medium and Hard; specify observable differences, elapsed playtime, and objective completion checks.
 - Provide actual profiling steps and expected caps/targets, including a sustained mobile-sized session and reset check; distinguish measured results from goals.
+- Test a run prioritizing investigation, one prioritizing civic coordination and one pursuing optional discovery; verify attainable outcomes and time budget without mandatory completion of all objectives.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 61 — Polish assets, UI, animation, audio and accessibility
+# Prompt 63 — Polish assets, UI, animation, audio and accessibility
 
 **Recommended model:** Gemini 3.8 Flash High; Gemini 4 Hydrogen for 3D layout; DeepSeek trial for localized copy
 
@@ -1207,24 +1350,30 @@ Turn the working systems into a cohesive browser game ready for external playtes
 - Use restrained ambient sound, contextual cues and optional music; no dependence on voice generation. Track asset licenses/attribution and replace unlicensed placeholders before release.
 - Polish opening ride → vote → investigation → outcome transitions. Avoid visual clutter, excessive popups and repeated greetings.
 
+- Polish generic prop readability and accessible interaction status; avoid revealing hidden classifications or giving realistic concealment/weapon-handling guidance. Add concise bilingual secured/cleared feedback and visible reduced-crisis cues.
+
 ## Acceptance and verification
 - Full flow on desktop and narrow viewport; test input conflicts and language switch.
 - Verify key scenes readable with sound off and reduced motion; no missing asset errors.
 - Review all endings, prevention feedback and casual dialogue quality. Record real-device/asset gaps honestly.
 
+- Verify ordinary exploration can notice generic props without visual clutter; all prop status changes are readable with sound off and on touch.
+
 ## Scope boundaries
 No new core systems or content explosion during polish.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 61`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 63`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Walk through the opening, conversations and ending screens with keyboard and touch, English/Pidgin, sound off and reduced motion where available.
 - Specify concrete visual/audio/input acceptance observations and how to reproduce any missing asset or camera issue.
+- Test prop interactions and their status text on desktop/mobile with sound off, and compare reduced-intensity feedback in crisis fixtures.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
 
-# Prompt 62 — Final first-release architecture, acceptance and deployment gate
+# Prompt 64 — Final first-release architecture, acceptance and deployment gate
 
 **Recommended model:** Claude Opus for final high-risk review; Gemini 3.8 Flash High for ordinary fixes; GPT-6.2 Sol then GPT Astra for genuinely difficult unresolved blockers
 
@@ -1244,18 +1393,24 @@ Validate the complete playable polling-unit release and establish a clean future
 - Check production build/deployment instructions, static hosting base path, asset loading, debug removal, privacy and browser/device constraints. Do not deploy without user authorization. Document release candidate commit and unresolved blockers.
 - Ensure future handoff contains aggregate result or unresolved status, not private vote, and no requirement to rebuild the polling-unit simulation for collation.
 
+- Audit full discovery → report → official secure → reduced capability → frozen intensity → visible crisis/pursuit difference → final report. Include benign, no-threat, partial, duplicate, expiry, revision and persistence fixtures. Confirm no realistic weapon or concealment mechanics.
+
 ## Acceptance and verification
 - Release gate passes only if all mandatory criteria in RELEASE_1_ACCEPTANCE.md are demonstrated; explicitly list untested or failed criteria.
 - Run all terminal paths with deterministic fixtures; full Medium playthrough plus targeted Easy/Hard checks; repeated reset, save/resume and browser performance.
 - Opus identifies no outstanding architecture blockers; use Astra independent review only if material uncertainty remains. Update docs to match actual implemented code and mark release complete only with evidence.
 
+- Demonstrate paired loss fixtures at equal Readiness/difficulty with different secured totals, verify visible difference, and confirm prevention achievable without exhaustive discovery. Treat ledger corruption, no observable benefit, hidden truth leak and mandatory search soft locks as release blockers.
+
 ## Scope boundaries
 No automatic deployment, collation, online services or speculative expansion. Stop and report if release blockers remain.
 
 ## Required manual playtest handoff
-Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 62`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 64`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Provide an end-to-end Medium playthrough checklist and reproducible fixtures for every terminal branch, including prevention, revision recovery, fictional pursuit success and escape.
 - Give exact test/build/production-preview commands and the release acceptance checklist; identify unverified real-device checks and blockers rather than claiming a pass.
+- Provide exact manual tests for exploration, witness/phone leads, benign clearing and paired weakened-crisis outcomes; verify no double credit across revision/reload.
+
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
@@ -1263,4 +1418,4 @@ If a case depends on unavailable future functionality, use an existing executabl
 
 # Completion gate
 
-Use `RELEASE_1_ACCEPTANCE.md`. Prompt 62 must pass before proceeding to result transport or collation.
+Use `RELEASE_1_ACCEPTANCE.md`. Prompt 64 must pass before proceeding to result transport or collation.
