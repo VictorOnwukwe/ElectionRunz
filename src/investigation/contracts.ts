@@ -203,6 +203,25 @@ export interface ObjectiveDef {
   readonly fallbackObjectiveId?: ObjectiveId;
 }
 
+/**
+ * An authored, in-world description of where a lead can be found, e.g. "someone who sells near the gate". It
+ * names the source's visible ROLE, never a person, an appearance or an allegiance. Shown to the player only
+ * while its objective is available or active. The validator proves it can be satisfied in every variant where
+ * its claim is true, so a clue never points at nobody.
+ */
+export interface ClueDef {
+  readonly id: string;
+  readonly objectiveId: ObjectiveId;
+  /** Must equal the objective's claim. */
+  readonly claimId: ClaimId;
+  readonly textKey: TextKey;
+  /** Visible role of the people who can hold the claim (roles are public; knowledge and allegiance are not). */
+  readonly sourceRoleId: RoleId;
+}
+
+/** Derived from its objectives; never stored. */
+export type MissionStatus = 'locked' | 'in_progress' | 'complete' | 'partial' | 'failed';
+
 export interface MissionDef {
   readonly id: MissionId;
   readonly kind: 'primary' | 'optional';
@@ -305,6 +324,7 @@ export interface InvestigationContent {
   readonly variants: readonly ScenarioVariantDef[];
   readonly missions: readonly MissionDef[];
   readonly dialogues: readonly DialogueGraph[];
+  readonly clues?: readonly ClueDef[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -366,4 +386,6 @@ export interface InvestigationSnapshotV1 {
   readonly objectives: Readonly<Record<ObjectiveId, ObjectiveStatus>>;
   readonly evidence: readonly EvidenceRecord[];
   readonly processedEventIds: readonly string[];
+  /** Report objectives whose claim was reported while still unverified (Prompt 40). */
+  readonly reportedUnverified?: readonly ObjectiveId[];
 }

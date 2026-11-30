@@ -126,6 +126,12 @@ export const EXAMPLE_INVESTIGATION: InvestigationContent = {
       ],
     },
   ],
+  clues: [
+    { id: 'clue_stall_near_gate', objectiveId: 'obj_hear_concern', claimId: 'claim_visitors_asked_closing', textKey: 'inv.clue.stall_near_gate', sourceRoleId: 'vendor' },
+    { id: 'clue_street_neighbour', objectiveId: 'obj_corroborate_visitors', claimId: 'claim_visitors_asked_closing', textKey: 'inv.clue.street_neighbour', sourceRoleId: 'resident' },
+    { id: 'clue_observer_badge', objectiveId: 'obj_learn_window', claimId: 'claim_disruption_near_close', textKey: 'inv.clue.observer_badge', sourceRoleId: 'observer' },
+    { id: 'clue_resident_again', objectiveId: 'obj_reverify_window', claimId: 'claim_disruption_midday', textKey: 'inv.clue.resident_again', sourceRoleId: 'resident' },
+  ],
   dialogues: [
     {
       id: 'dlg_vendor_stall',

@@ -28,7 +28,10 @@ export type ValidationCode =
   | 'dialogue_unreachable_node'
   | 'dialogue_no_exit_path'
   | 'cover_unsafe_intent'
-  | 'missing_text_key';
+  | 'missing_text_key'
+  | 'clue_mismatch'
+  | 'clue_unsatisfiable'
+  | 'orphan_objective';
 
 export interface ValidationIssue {
   readonly code: ValidationCode;
@@ -149,6 +152,32 @@ export function validateInvestigationContent(content: InvestigationContent, opti
     }
   }
   for (const cycle of findCycles(objectives)) add('prerequisite_cycle', `objectives.${cycle[0]}`, `Prerequisite cycle: ${cycle.join(' -> ')}`);
+
+  // Orphans: a locked-until-opened objective nothing ever opens can never become available.
+  const opened = new Set<string>();
+  for (const v of variants.values()) for (const id of v.opens ?? []) opened.add(id);
+  for (const o of objectives.values()) if (o.fallbackObjectiveId) opened.add(o.fallbackObjectiveId);
+  for (const o of objectives.values()) {
+    if (o.startsLocked && !opened.has(o.id)) add('orphan_objective', `objectives.${o.id}`, 'Starts locked but no variant opens it and no objective falls back to it');
+  }
+
+  // Clues: well-formed, and satisfiable in every variant where the claim is true and the objective still applies.
+  const clues = index(content.clues ?? [], 'clues');
+  const roleOf = new Map(content.npcs.map((n) => [n.id, n.roleId]));
+  const kClaim = new Map(content.knowledge.map((k) => [k.id, k.claimId]));
+  for (const c of clues.values()) {
+    const path = `clues.${c.id}`;
+    textKey(c.textKey, path);
+    const obj = objectives.get(c.objectiveId);
+    if (!obj) add('missing_ref', path, `Unknown objective "${c.objectiveId}"`);
+    else if (obj.requirement.claimId !== c.claimId) add('clue_mismatch', path, 'Clue claim differs from its objective\'s claim');
+    if (!claims.has(c.claimId)) add('missing_ref', path, `Unknown claim "${c.claimId}"`);
+    for (const v of variants.values()) {
+      if (!v.truth[c.claimId] || (v.supersedes ?? []).includes(c.objectiveId)) continue;
+      const holder = v.assignments.some((a) => roleOf.get(a.npcId) === c.sourceRoleId && a.knowledgeIds.some((k) => kClaim.get(k) === c.claimId));
+      if (!holder) add('clue_unsatisfiable', path, `In variant "${v.id}" nobody with role "${c.sourceRoleId}" holds the claim`);
+    }
+  }
 
   // Dialogues
   for (const g of content.dialogues) validateDialogue(g, { knowledge, claims, objectives, add, textKey });

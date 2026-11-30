@@ -72,7 +72,7 @@ describe('validateInvestigationContent', () => {
   it('rejects an essential objective that expires on a single source', () => {
     const c = fixture();
     c.variants[0]!.assignments = c.variants[0]!.assignments.filter((a) => a.npcId !== 'npc_resident_01');
-    expect(codes(c)).toEqual(['single_source_essential']);
+    expect(codes(c)).toContain('single_source_essential');
   });
 
   it('rejects a revision without recovery, chained revisions and missing fallbacks', () => {

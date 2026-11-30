@@ -35,6 +35,7 @@ import { ClockDebugPanel } from '../ui/ClockDebugPanel';
 import { DialogueEngine, type DialogueWorld } from '../dialogue/DialogueEngine';
 import { DialogueController, type DialogueBody } from '../dialogue/DialogueController';
 import { DialoguePanel } from '../ui/DialoguePanel';
+import { InvestigationRuntime } from '../investigation/InvestigationRuntime';
 import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
 import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
@@ -150,6 +151,9 @@ export class Game {
   /** Branching conversations: one active at a time. Knowledge, cover and objectives are consumed from its events by their own owners. */
   readonly dialogue: DialogueEngine;
   readonly dialogueController: DialogueController;
+  /** Missions, objectives and the evidence journal (Prompt 40). Inert until content is loaded (generator: Prompt 41; authored chains: Prompt 50). */
+  readonly investigation: InvestigationRuntime;
+  private investigationTimer = 0;
   readonly observation: ObservationSystem;
   readonly mood: CrowdMood;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
@@ -373,8 +377,17 @@ export class Game {
     this.wireCrowdMood();
     this.observationView = new ObservationView();
     this.world.scene.add(this.observationView.root);
-    // Conversations. The world answers come from the real owners; knowledge, evidence and objectives have no
-    // owner yet (Prompts 40-41), so those answers are empty: nobody knows anything and no objective exists.
+    this.investigation = new InvestigationRuntime(
+      {
+        clockMinutes: () => this.clock.minutesOfDay,
+        // Content people are bound to roster people by the scenario generator (Prompt 41). Until then an id the roster
+        // has never seen is "not bound yet", not "gone", so a fixture's sources are not judged unreachable.
+        availability: (id) => (this.population.roster.get(id) ? this.population.roster.availability(id) : 'available'),
+      },
+      () => this.clock.elapsedSeconds,
+    );
+    // Conversations. The world answers come from the real owners: the investigation runtime for knowledge, evidence
+    // and objectives (empty until content is loaded, so nobody knows anything and no objective exists).
     // A dev-only fixture may mark a witness as knowing something, to prove casual talk never discloses it.
     const dialogueWorld: DialogueWorld = {
       availability: (id) => this.population.roster.availability(id),
@@ -382,12 +395,12 @@ export class Game {
       role: (id) => this.population.roster.get(id)?.profile.roleId,
       mood: () => this.mood.state,
       queueState: () => this.currentQueueState(),
-      knows: (id, knowledgeId) => this.devSocial?.knows(id, knowledgeId) ?? false,
-      evidenceAtLeast: () => false,
-      objectiveStatus: () => undefined,
+      knows: (id, knowledgeId) => this.investigation.knows(id, knowledgeId) || (this.devSocial?.knows(id, knowledgeId) ?? false),
+      evidenceAtLeast: (claimId, minimum) => this.investigation.evidence.isAtLeast(claimId, minimum),
+      objectiveStatus: (id) => this.investigation.missions.statusOf(id),
       clockMinutes: () => this.clock.minutesOfDay,
       atSeconds: () => this.clock.elapsedSeconds,
-      scenarioRevision: () => 0,
+      scenarioRevision: () => this.investigation.scenarioState?.revision ?? 0,
     };
     this.dialogue = new DialogueEngine({ graphs: DIALOGUE_GRAPHS, world: dialogueWorld });
     this.dialogueController = new DialogueController({
@@ -408,6 +421,9 @@ export class Game {
         return !['voting_privately', 'casting_ballot', 'departed', 'leaving', 'leaving_polling_area'].includes(body.state);
       },
     });
+    // What a conversation reveals becomes evidence; dialogue may point at an objective but never resolves one.
+    this.dialogue.events.on('domain', ({ event }) => this.investigation.handleDialogueDomain(event));
+    this.dialogue.events.on('objectiveRequested', ({ objectiveId, status }) => this.investigation.handleObjectiveRequest(objectiveId, status));
     this.dialogue.events.on('deferred', ({ deferKey }) => this.interactionPrompt.showMessage(this.i18n.t(deferKey), 3000));
     // The people who ask for help are also human NPCs with their own conversation card. Their meetings and the
     // helped flag are tracked in the same bounded social memory (no score or readiness effect is added here).
@@ -1092,6 +1108,7 @@ export class Game {
     this.dialoguePanel.dispose();
     this.dialogueController.dispose();
     this.dialogue.dispose();
+    this.investigation.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
     this.observationView.dispose();
@@ -1187,6 +1204,12 @@ export class Game {
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
     if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
     this.dialogueController.update(pos.x, pos.z);
+    // Windows closing and witnesses leaving depend on the clock, not on an event: re-check about once a second.
+    this.investigationTimer += dt;
+    if (this.investigationTimer >= 1) {
+      this.investigationTimer = 0;
+      this.investigation.update();
+    }
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
     this.assistanceView.update(dt, pos.x, pos.z, this.scenarios.markerTargets());
@@ -1330,6 +1353,8 @@ export class Game {
     this.assistance.reset();
     this.dialogueController.reset(); // After the population reset: the held body is already gone, releasing it is harmless.
     this.devSocial?.reset();
+    this.investigation.reset();
+    this.investigationTimer = 0;
     this.talkPos.npcId = null;
     this.talkPos.x = Number.POSITIVE_INFINITY;
     this.talkPos.z = Number.POSITIVE_INFINITY;
