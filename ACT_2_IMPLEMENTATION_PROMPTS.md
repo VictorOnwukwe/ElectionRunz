@@ -11,7 +11,20 @@ The definitive Act 2 objective is **gather credible information and prevent nega
 
 ## Shared execution contract (applies to every new prompt)
 
-Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant prompt. Inspect the actual code and latest commit; names below are conceptual, not instructions to duplicate existing modules. Identify owners and dependencies, adapt to repository reality, preserve completed behavior, and make the smallest coherent change. Use existing test/build commands; add focused automated regression tests, deterministic debug fixtures and manual browser checks where appropriate. Never claim tests, mobile-device checks or commits you did not perform. Fix recoverable errors rather than stopping at a patch mismatch. If blocked by missing assets, use labeled placeholders and record the gap. Do not commit secrets, real voter details or runtime model keys. Commit only the scoped, working change when authorized by the workflow; otherwise report the proposed commit. End with Changed / Behavior / Tests and evidence / Remaining blockers / Commit status.
+Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant prompt. Inspect the actual code and latest commit; names below are conceptual, not instructions to duplicate existing modules. Identify owners and dependencies, adapt to repository reality, preserve completed behavior, and make the smallest coherent change. Use existing test/build commands; add focused automated regression tests, deterministic debug fixtures and manual browser checks where appropriate. Never claim tests, mobile-device checks or commits you did not perform. Fix recoverable errors rather than stopping at a patch mismatch. If blocked by missing assets, use labeled placeholders and record the gap. Do not commit secrets, real voter details or runtime model keys. Commit only the scoped, working change when authorized by the workflow; otherwise report the proposed commit. Report Changed / Behavior / Tests and evidence / Remaining blockers / Commit status, then finish with the mandatory Manual Playtest section below.
+
+## Mandatory developer-facing playtest handoff (every prompt)
+
+After implementing each prompt, **give the user concrete, reproducible steps to personally verify the newly added behavior**. This is required even if automated tests and the production build pass. A generic statement such as “test the feature” is not sufficient. Apply this contract to every prompt, including completed historical prompts if they are ever revisited. Do not rerun completed prompts solely to add a report.
+
+End every implementation response with a section titled **Manual Playtest — Prompt N**. Include:
+
+1. **How to start:** exact existing command(s), actual local URL/port if known, new-game or resume instructions, required difficulty, seed/fixture and starting phase. If a prerequisite is unavailable, say so and give the closest valid test.
+2. **Numbered actions and expected results:** for each case, tell the user exactly what to click, press, select, say, observe or wait for, using the controls and labels actually implemented. Put an observable expected result immediately after each action. Include the main success path, a meaningful edge/failure path and a regression/reset check where applicable. Separate cases that require a fresh run. Do not assume features from future prompts exist.
+3. **Deterministic verification:** for rare or time-dependent events, provide the actual development-only fixture, debug menu action, command or test invocation, plus exact inputs and expected state/output. If none exists, add a minimal safe developer-only fixture when justified by the task; otherwise explain the limitation. Never invent commands, keys, IDs, URLs, shortcuts or UI labels. Keep hidden information and debug controls out of production gameplay.
+4. **Pass/fail:** clearly state the condition for passing each case and what evidence to capture on failure (e.g. screenshot, console error, seed, clock, phase or relevant debug state). Give an honest distinction between checks you ran and checks the user still needs to perform. For architecture-only prompts, provide an executable fixture/test or a specific inspection procedure and explicitly state that no new visible behavior is expected.
+
+Keep the manual guide focused on this prompt's changes, not a full game walkthrough every time. Aim for 3–6 short cases, more only when warranted. Include desktop/touch or difficulty comparisons when the feature affects them. If a model is only reviewing/designing, it must supply an executable verification plan for the implementation model rather than claim changes were tested. The implementing model must deliver the final steps based on the actual code. **The user should be able to follow the guide without reading the implementation or guessing what to do.** Do not mark a blocked feature as verified.
 
 ## Model routing
 
@@ -262,6 +275,12 @@ Extend the completed Act 2 phase architecture into the full polling-unit release
 
 ## Scope boundaries
 No new mission content, crisis, vehicles or official-hours claims. Preserve completed Prompts 31–34.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 35`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Show how to start a fresh run, read the clock, advance it using the actual dev control and observe a milestone exactly once.
+- Pause/resume, hide the tab and reload; specify the expected clock behavior and verify ordinary NPC voting continues when unpaused.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -293,6 +312,12 @@ Define how authored missions, NPC knowledge, evidence, cover and scenario change
 
 ## Scope boundaries
 No runtime LLM, procedural attack optimization, full implementation of future systems, or speculative ECS.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 36`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Give exact commands for the contract validator and valid/invalid fixtures (missing ID, cycle, dangling reference), including expected output or exit status.
+- Show how to verify the existing voting-to-Act-2 transition still works; state explicitly if this task adds no visible gameplay.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -323,6 +348,12 @@ Make civilians recognizable and available for conversations and investigations a
 
 ## Scope boundaries
 No role-specific clue assignment or conversation graph implementation yet.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 37`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Identify an NPC by the real debug identity/schedule display, observe a routine transition, and confirm identity stays stable.
+- Advance to a schedule boundary while a voter is queued; check safe transition, slot integrity and the unavailable-source fallback fixture.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -353,6 +384,12 @@ Create a reusable, finite branching dialogue system integrated with existing int
 
 ## Scope boundaries
 No separate RPG dialogue system, real-world interrogation guidance or hidden role labels.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 38`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use the actual dialogue fixture and select two different response paths from a clean state; show expected revealed/withheld information and the relevant state changes.
+- Cancel or walk away mid-dialogue, reopen a conversation, and verify movement, NPC behavior and effects recover without duplicates.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -383,6 +420,12 @@ Ensure ordinary NPCs are as approachable as mission sources, without making ever
 
 ## Scope boundaries
 No mandatory voice acting, exhaustive unique scripts or runtime LLM. Do not give every NPC evidence.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 39`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Approach representatives of the available NPC roles, including ordinary uninformed civilians and a dev-only hidden-role fixture; give exact greeting and repeat-conversation steps.
+- Check that casual greetings do not reveal evidence, farm score or expose cover; verify changed context or familiarity and bilingual fallback.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -414,6 +457,12 @@ Create a mission-driven investigation loop with clue-based identification, branc
 
 ## Scope boundaries
 No real election threat intelligence, route/entry detail, or complete phone UI yet.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 40`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use a fixture to discover a clue, find its source, collect partial evidence and corroborate it with an independent source; specify where progress is observable in current UI or debug output.
+- Repeat a source, introduce a conflicting account and make a source unavailable; verify no duplicate corroboration and an attainable fallback.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -444,6 +493,12 @@ Provide replayability using consistent authored scenarios, not improvised runtim
 
 ## Scope boundaries
 No dynamic threat revision yet; no live LLM or actual election data.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 41`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Start two documented seeds and compare generated leads and NPC knowledge via dev fixtures; replay the same seed and verify identical assignments.
+- Give the exact seed-sweep command and expected result, and show how to exercise the no-threat variant without future crisis mechanics.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -476,6 +531,12 @@ Make investigative mistakes meaningful while keeping ordinary conversations safe
 
 ## Scope boundaries
 No tactical concealment/evasion tutorial, real-world counter-surveillance, targeting or procedural attack planning.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 42`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use a fictional dev fixture to compare harmless greetings with a sensitive dialogue choice, showing the observable reaction and cover-state change.
+- Trigger the authored revision, inspect which evidence remains valid or becomes outdated, follow the recovery lead, then reload to verify no duplicate revision.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -506,6 +567,12 @@ Give the player an accessible mission tool without revealing hidden answers.
 
 ## Scope boundaries
 No real reporting endpoints, external messages or social media integration.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 43`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Open and close the phone using actual controls; inspect a mission, evidence record and message, then perform corroboration and observe the journal update.
+- Exercise a revised-evidence fixture and compare hints across difficulties; check narrow-screen controls and movement focus after closing.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -536,6 +603,12 @@ Make unsupported claims affect local mood while offering evidence-based verifica
 
 ## Scope boundaries
 No real-world rumor campaigns, forwarding mechanics or live election feed.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 44`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Trigger each of the three fictional rumors, observe its local effect, verify via the actual in-game source and correct it.
+- Repeat a correction and test expiry or reset; show that duplicate hearsay does not count as independent evidence.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -566,6 +639,12 @@ Provide one incident owner for civic problems and future release events.
 
 ## Scope boundaries
 No heavyweight generic workflow engine; no major crisis implementation.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 45`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Trigger two compatible incidents in a fixture, resolve one and confirm the other stays active; demonstrate prioritization using current UI or debug state.
+- Test cap enforcement, expiration and reset with explicit commands/actions and expected cleanup.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -596,6 +675,12 @@ Make investigation compete with ordinary polling-unit needs.
 
 ## Scope boundaries
 No combat, panic stampede or detailed hardware failure simulation.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 46`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Trigger queue disagreement, blocked access and accreditation delay separately; provide the actual response actions and expected civilian/process changes.
+- Observe a departure/return case and a canceled interaction; confirm queue membership, one-vote constraints and normal polling recovery.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -626,6 +711,12 @@ Unify causal gameplay consequences without creating duplicate scores or punishin
 
 ## Scope boundaries
 No final threat resolution or probability balancing yet.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 47`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Run controlled positive and negative event fixtures and specify where to observe each metric and its reason trace.
+- Repeat an already-scored action and compare Easy/Hard recovery using equivalent fixtures; verify bounded values and no score farming.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -656,6 +747,12 @@ Turn gathered information into meaningful prevention actions.
 
 ## Scope boundaries
 No real security tactics or enforcement powers.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 48`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Obtain corroborated fictional evidence, use the actual reporting interaction, confirm receipt and observe the readiness effect.
+- Try an unverified claim, a repeated report and a busy-official fallback; specify expected feedback without revealing hidden identities.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -686,6 +783,12 @@ Replace isolated timers with coherent, replayable mission and incident pacing.
 
 ## Scope boundaries
 No omniscient UI, adaptive real-world adversary behavior or giant AI planner.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 49`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Run a documented seeded session, observe event cadence, quiet windows and overlapping issue limits; show how to view the developer trace.
+- Give the headless simulation command and reset/reload check; confirm essential missions remain attainable without event spam.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -716,6 +819,12 @@ Ship a small coherent investigation campaign rather than hundreds of shallow con
 
 ## Scope boundaries
 No runtime text generation, real-world covert intelligence tasks or mandatory exhaustive dialogue.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 50`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Provide a complete spoiler-light primary mission walkthrough using a fixed seed, actual clue text/controls and expected objective updates.
+- Provide separate dev-fixture tests for partial progress, wrong-person outcome, alternate witness and revision recovery; verify ordinary conversations still work.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -746,6 +855,12 @@ Introduce a responsive arcade motorcycle controller for arrival and later fictio
 
 ## Scope boundaries
 No chase, traffic simulation, weapon mechanics or open-world expansion yet.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 51`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Mount, accelerate, steer, brake, park, dismount and remount the test bike using actual keyboard and touch controls.
+- Test collision, stuck-bike recovery, camera and on-foot input after dismount; verify one bike remains after reset.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -776,6 +891,12 @@ Integrate the motorcycle naturally before it is needed for the climax.
 
 ## Scope boundaries
 No expanded city, enterable buildings, real polling maps or dynamic traffic AI.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 52`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Start a new game, ride the tutorial route, park, dismount, complete voting and confirm the same bike remains available in Act 2.
+- Check a legacy checkpoint and reachable neighborhood locations; verify collision and safe parking using the implemented controls.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -806,6 +927,12 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 
 ## Scope boundaries
 No real result submission, detailed legal adjudication or collation.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 53`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use a pre-close fixture, advance the clock, observe existing eligible voters finish and confirm new arrivals do not incorrectly join.
+- Observe a clean count and compare the aggregate record; test count hold/resume and reload without duplicate tally or private ballot disclosure.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -836,6 +963,12 @@ Make preparation matter and make prevention achievable on every difficulty.
 
 ## Scope boundaries
 No actual snatch scene, enemy AI tactics or pursuit yet.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 54`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Run deterministic prevention, containment and loss-eligible outcome fixtures using actual developer controls or test commands; inspect outcome and reason code.
+- Compare strong and weak performance across difficulty and reload the decision; verify the no-threat case and note that the crisis scene is not implemented yet.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -866,6 +999,12 @@ Deliver a dramatic fictional set piece only on the eligible outcome branch.
 
 ## Scope boundaries
 No real-world attack choreography, weapons, violence tutorials or tactical opponent planning.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Trigger each abstract fictional crisis outcome with development fixtures; check prevention feedback, count state, unique box custody and optional recovery objective.
+- Decline recovery or reset/reload mid-transition and confirm a coherent state; do not require the future pursuit controller.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -896,6 +1035,12 @@ Provide an optional, bounded action recovery mission using the existing motorcyc
 
 ## Scope boundaries
 No real-world pursuit techniques, combat, traffic AI or expanded city.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 56`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Start the fictional arcade course using the existing controls, test normal progress and the nonviolent recovery finish.
+- Use fixtures to verify the configured lead limit, warning/grace recovery, escape, abandon and pause behavior across difficulties; include actual measured values.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -925,6 +1070,12 @@ Resolve recovered or lost materials without implying physical recovery automatic
 
 ## Scope boundaries
 No legal adjudication simulation or real-world advice to chase attackers.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 57`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Use recovered, held and lost/abandoned fixtures; follow the implemented return interaction and inspect custody and official assessment.
+- Reload at a recovery/return boundary and confirm no duplicate box, score or accepted tally during hold.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -955,6 +1106,12 @@ Give the first release a complete payoff independent of later collation.
 
 ## Scope boundaries
 No leaderboard, social sharing, account system or collation required.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 58`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Reach each terminal outcome using fixtures and inspect the ending report, aggregate result status and replay action.
+- Compare prevention and recovery grades at equivalent performance; verify no hidden identities or private ballot choice in the report and handoff.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -985,6 +1142,12 @@ Ensure all new systems survive reload and reset without broken or contradictory 
 
 ## Scope boundaries
 No backend, login, cloud save or speculative distributed state.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 59`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Save and reload at representative mission, revision, crisis and ending checkpoints; specify the state that should persist.
+- Run repeated resets and a corrupt/legacy save fixture using a safe test profile; show expected cleanup/migration and same-seed reproducibility.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -1015,6 +1178,12 @@ Make all modes genuinely different while preserving a stable, fair first release
 
 ## Scope boundaries
 No city expansion, extra crisis types or runtime LLM.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 60`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Compare equivalent seeded runs in Easy, Medium and Hard; specify observable differences, elapsed playtime, and objective completion checks.
+- Provide actual profiling steps and expected caps/targets, including a sustained mobile-sized session and reset check; distinguish measured results from goals.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -1045,6 +1214,12 @@ Turn the working systems into a cohesive browser game ready for external playtes
 
 ## Scope boundaries
 No new core systems or content explosion during polish.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 61`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Walk through the opening, conversations and ending screens with keyboard and touch, English/Pidgin, sound off and reduced motion where available.
+- Specify concrete visual/audio/input acceptance observations and how to reproduce any missing asset or camera issue.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
@@ -1076,6 +1251,12 @@ Validate the complete playable polling-unit release and establish a clean future
 
 ## Scope boundaries
 No automatic deployment, collation, online services or speculative expansion. Stop and report if release blockers remain.
+
+## Required manual playtest handoff
+Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 62`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
+- Provide an end-to-end Medium playthrough checklist and reproducible fixtures for every terminal branch, including prevention, revision recovery, fictional pursuit success and escape.
+- Give exact test/build/production-preview commands and the release acceptance checklist; identify unverified real-device checks and blockers rather than claiming a pass.
+If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
 ---
