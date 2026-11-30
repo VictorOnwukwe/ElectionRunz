@@ -76,6 +76,12 @@ export interface NpcAssignment {
  */
 export type NpcAvailability = 'available' | 'busy' | 'private' | 'away' | 'gone';
 
+/**
+ * How busy the line at this polling unit is, as a coarse visible context (Prompt 39). Used only to pick a fitting
+ * casual line; it never changes queue order, capacity or voter lifecycles.
+ */
+export type QueueState = 'quiet' | 'steady' | 'long' | 'closed';
+
 // ---------------------------------------------------------------------------------------------------------------
 // Claims, knowledge and evidence
 // ---------------------------------------------------------------------------------------------------------------
@@ -227,6 +233,12 @@ export type DialogueCondition =
   | { readonly kind: 'clock_after'; readonly minutes: number }
   /** The NPC's (visible, seeded) personality. Never hidden allegiance or knowledge. */
   | { readonly kind: 'personality_is'; readonly personalityIds: readonly PersonalityId[] }
+  /** The NPC's visible role (voter, vendor, official, ...). Never hidden allegiance or knowledge. */
+  | { readonly kind: 'role_is'; readonly roleIds: readonly RoleId[] }
+  /** How busy the line is right now (a coarse, visible context). */
+  | { readonly kind: 'queue_is'; readonly states: readonly QueueState[] }
+  /** Prior encounters with this same NPC: capped social familiarity (0 = never spoken). */
+  | { readonly kind: 'familiarity_at_least'; readonly value: number }
   /** Current crowd mood is this or calmer (calm < concerned < frustrated < anxious < panicked). */
   | { readonly kind: 'mood_at_most'; readonly mood: 'calm' | 'concerned' | 'frustrated' | 'anxious' | 'panicked' }
   /** The player already took this choice with this same NPC (prior conversation). */
@@ -257,10 +269,22 @@ export interface DialogueChoice {
   readonly withheldNext?: DialogueNodeId;
 }
 
+/**
+ * One authored way an NPC may phrase a node's line. The first variant whose conditions all hold is shown; the
+ * node's `lineKey` is the fallback. Variants change flavour only: the choices stay the same, so speaking to the
+ * same person in a different context (or for the second time) can never change what the conversation can do.
+ */
+export interface DialogueLineVariant {
+  readonly textKey: TextKey;
+  readonly conditions?: readonly DialogueCondition[];
+}
+
 /** Every node needs at least one unconditional choice, so the player can always leave or move on. */
 export interface DialogueNode {
   readonly id: DialogueNodeId;
   readonly lineKey: TextKey;
+  /** Optional context/personality/role phrasings of `lineKey`, tried in order. Same choices either way. */
+  readonly lineVariants?: readonly DialogueLineVariant[];
   readonly choices: readonly DialogueChoice[];
 }
 

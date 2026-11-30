@@ -1,7 +1,7 @@
 # Investigation System Specification
 ## Implementation reference for Prompts 35–50
 
-**Implemented contracts:** `src/investigation/` and `docs/adr/0001-investigation-scenario-contracts.md` (Prompt 36). Where the ADR is more specific (e.g. snake_case `TopicIntent` values, `away`/`gone` availability, revision refusal rules), the ADR and code win.
+**Implemented contracts:** `src/investigation/` and `docs/adr/0001-investigation-scenario-contracts.md` (Prompt 36). Where the ADR is more specific (e.g. snake_case `TopicIntent` values, `away`/`gone` availability, revision refusal rules), the ADR and code win. Universal conversations, the shared bilingual casual library and bounded social memory are implemented per `docs/adr/0003-universal-conversations-and-social-memory.md` (Prompt 39); real scenario-issued witnesses and antagonists remain Prompts 40–41.
 
 This is a design contract, not a requirement to use exact names or create duplicate modules. Inspect existing systems first. Runtime must be fully rule-based; author and validate content during development. No live LLM, remote inference, real-world attack planning or personal political data.
 

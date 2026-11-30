@@ -1,4 +1,4 @@
-import type { NpcId } from '../investigation/contracts';
+import type { NpcAvailability, NpcId } from '../investigation/contracts';
 import type { DialogueEngine, DialogueStartResult } from './DialogueEngine';
 import { BASIC_DIALOGUE_ID } from './dialogueContent';
 
@@ -19,10 +19,20 @@ export interface DialogueControllerOptions {
   readonly candidates: () => readonly NpcId[];
   /** False while something else (a card, the tutorial, another conversation) owns the player's attention. */
   readonly canStart: () => boolean;
+  /** Current availability, so a person who is voting in private is never offered a chat prompt. */
+  readonly availabilityOf?: (npcId: NpcId) => NpcAvailability;
+  /** An extra, visible-only filter (e.g. do not offer talk to someone walking past). */
+  readonly canTalkTo?: (npcId: NpcId) => boolean;
   /** Walking farther than this from the person closes the conversation. */
   readonly leaveDistance?: number;
   /** How long one hold lasts before it must be refreshed; keeps a stranded hold from ever lasting. */
   readonly holdSeconds?: number;
+}
+
+export interface TalkTarget {
+  readonly npcId: NpcId;
+  readonly x: number;
+  readonly z: number;
 }
 
 /**
@@ -66,6 +76,29 @@ export class DialogueController {
       const d = (b.x - px) ** 2 + (b.z - pz) ** 2;
       if (d <= bestSq) {
         best = id;
+        bestSq = d;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The person the universal Talk prompt should offer: nearest body in range that is not private, away or gone,
+   * and that the game's visible filter accepts. Busy people are included on purpose: greeting them is safe and
+   * they answer with a short deferral. Returns null when nobody is close enough.
+   */
+  talkTarget(px: number, pz: number, maxDistance = 2.2): TalkTarget | null {
+    let best: TalkTarget | null = null;
+    let bestSq = maxDistance * maxDistance;
+    for (const id of this.options.candidates()) {
+      if (this.options.canTalkTo && !this.options.canTalkTo(id)) continue;
+      const availability = this.options.availabilityOf?.(id);
+      if (availability === 'private' || availability === 'away' || availability === 'gone') continue;
+      const b = this.options.bodyOf(id);
+      if (!b) continue;
+      const d = (b.x - px) ** 2 + (b.z - pz) ** 2;
+      if (d <= bestSq) {
+        best = { npcId: id, x: b.x, z: b.z };
         bestSq = d;
       }
     }

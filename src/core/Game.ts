@@ -33,9 +33,10 @@ import { ElectionClock } from '../election/clock/ElectionClock';
 import { ClockIndicator } from '../ui/ClockIndicator';
 import { ClockDebugPanel } from '../ui/ClockDebugPanel';
 import { DialogueEngine, type DialogueWorld } from '../dialogue/DialogueEngine';
-import { DialogueController } from '../dialogue/DialogueController';
+import { DialogueController, type DialogueBody } from '../dialogue/DialogueController';
 import { DialoguePanel } from '../ui/DialoguePanel';
 import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
+import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
 import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
@@ -47,7 +48,7 @@ import { AccreditationService } from '../election/accreditation/AccreditationSer
 import { OfficialView } from '../npc/officials/OfficialView';
 import { TutorialProgression } from '../election/tutorial/TutorialProgression';
 import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
-import { InteractionSystem } from '../interaction/InteractionSystem';
+import { InteractionSystem, type InteractionPoint } from '../interaction/InteractionSystem';
 import {
   getMarker,
   getMarkerRadius,
@@ -93,6 +94,22 @@ export interface GameOptions {
   i18n?: LocalizationService;
   checkpoint?: CheckpointStore;
 }
+
+/** The universal "talk to the nearest person" affordance. */
+const TALK_INTERACTION_ID = 'talk_person';
+/** How close the player must be for the Talk prompt to appear. */
+const TALK_RADIUS = 2.2;
+/** Where the dev fixture may put the player relative to the person it is inspecting. */
+const DEV_FIXTURE_OFFSETS: readonly { x: number; z: number }[] = [
+  { x: 0, z: 1.4 },
+  { x: 1.4, z: 0 },
+  { x: -1.4, z: 0 },
+  { x: 0, z: -1.4 },
+  { x: 1, z: 1 },
+  { x: -1, z: 1 },
+  { x: 1, z: -1 },
+  { x: -1, z: -1 },
+];
 
 /**
  * Top-level coordinator. Creates core services, wires the loop, handles
@@ -179,6 +196,15 @@ export class Game {
   private readonly stickVisual: TouchStickVisual;
   private readonly ballotIndicator: BallotIndicator;
   private readonly civicIndicator: CivicIndicator;
+  /** Dev only: names three existing people as ordinary / witness / hidden antagonist for UI-parity checks. */
+  private devSocial: DevSocialFixture | null = null;
+  /** The person the universal Talk prompt currently offers (read through `talkPoint`'s getters). */
+  private readonly talkPos: { npcId: string | null; x: number; z: number } = {
+    npcId: null,
+    x: Number.POSITIVE_INFINITY,
+    z: Number.POSITIVE_INFINITY,
+  };
+  private readonly talkPoint: InteractionPoint;
   private queueDisruptionCount = 0;
   private readonly soundEffects = new SoundEffects();
   private readonly atmosphereAudio = new AtmosphereAudio();
@@ -199,6 +225,12 @@ export class Game {
 
   constructor(options: GameOptions) {
     this.config = options.config ?? config;
+    // Developer-only social fixture, loaded lazily so its role labels never reach a production bundle.
+    if (import.meta.env.DEV) {
+      void import('../dialogue/devSocialFixture').then(({ DevSocialFixture }) => {
+        if (!this.disposed) this.devSocial = new DevSocialFixture();
+      });
+    }
 
     this.renderer = new Renderer(options.container, this.config.renderer);
     this.cameraRig = new CameraRig(this.config.camera);
@@ -343,11 +375,14 @@ export class Game {
     this.world.scene.add(this.observationView.root);
     // Conversations. The world answers come from the real owners; knowledge, evidence and objectives have no
     // owner yet (Prompts 40-41), so those answers are empty: nobody knows anything and no objective exists.
+    // A dev-only fixture may mark a witness as knowing something, to prove casual talk never discloses it.
     const dialogueWorld: DialogueWorld = {
       availability: (id) => this.population.roster.availability(id),
       personality: (id) => this.population.roster.get(id)?.profile.personalityId,
+      role: (id) => this.population.roster.get(id)?.profile.roleId,
       mood: () => this.mood.state,
-      knows: () => false,
+      queueState: () => this.currentQueueState(),
+      knows: (id, knowledgeId) => this.devSocial?.knows(id, knowledgeId) ?? false,
       evidenceAtLeast: () => false,
       objectiveStatus: () => undefined,
       clockMinutes: () => this.clock.minutesOfDay,
@@ -357,14 +392,52 @@ export class Game {
     this.dialogue = new DialogueEngine({ graphs: DIALOGUE_GRAPHS, world: dialogueWorld });
     this.dialogueController = new DialogueController({
       engine: this.dialogue,
-      bodyOf: (id) => {
-        const bodyId = this.population.roster.get(id)?.bodyId;
-        return this.population.civilians.find((c) => c.id === bodyId) ?? null;
-      },
+      bodyOf: (id) => this.bodyForNpc(id),
       candidates: () => this.population.roster.records().map((r) => r.profile.id),
       canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive && !this.clock.isPaused,
+      availabilityOf: (id) => this.population.roster.availability(id),
+      // Only people who are standing still and not in the middle of a private act are offered a chat. Busy people
+      // (an official at the desk, a voter waiting) still answer with a short deferral.
+      canTalkTo: (id) => {
+        const record = this.population.roster.get(id);
+        if (!record) return false;
+        if (record.profile.roleId === 'official') return true;
+        const body = this.population.civilians.find((c) => c.id === record.bodyId);
+        if (!body) return false;
+        if (body.isMoving) return false;
+        return !['voting_privately', 'casting_ballot', 'departed', 'leaving', 'leaving_polling_area'].includes(body.state);
+      },
     });
     this.dialogue.events.on('deferred', ({ deferKey }) => this.interactionPrompt.showMessage(this.i18n.t(deferKey), 3000));
+    // The people who ask for help are also human NPCs with their own conversation card. Their meetings and the
+    // helped flag are tracked in the same bounded social memory (no score or readiness effect is added here).
+    this.assistance.events.on('opened', ({ id }) => this.dialogue.social.noteConversation(id, this.clock.elapsedSeconds));
+    this.assistance.events.on('helped', ({ id }) => this.dialogue.markHelped(id));
+    // One neutral prompt for every person: it yields to any context action (board, line, desk, help, booth), so it
+    // never covers official service or a private voter, and it carries no role, allegiance or knowledge cue.
+    const talkPos = this.talkPos;
+    this.talkPoint = {
+      id: TALK_INTERACTION_ID,
+      radius: TALK_RADIUS,
+      labelKey: 'interaction.talk',
+      yields: true,
+      get x(): number {
+        return talkPos.x;
+      },
+      get z(): number {
+        return talkPos.z;
+      },
+      enabled: () =>
+        this.talkPos.npcId !== null &&
+        this.canInteract() &&
+        !this.tutorialPromptVisible() &&
+        !this.assistance.isActive &&
+        !this.clock.isPaused,
+      onInteract: () => {
+        const npcId = this.talkPos.npcId;
+        if (npcId) this.dialogueController.talkTo(npcId);
+      },
+    };
     this.assistanceView = new AssistanceView(this.assistance);
     this.assistanceView.setMarkerGuidance(profile);
     this.world.scene.add(this.assistanceView.root);
@@ -394,6 +467,8 @@ export class Game {
       : null;
     if (this.pedestrianDebugView) this.world.scene.add(this.pedestrianDebugView.root);
     this.interactions = new InteractionSystem();
+    // A fallback prompt, so any contextual point in range wins over it.
+    this.interactions.register(this.talkPoint);
 
     const zone = getMarker('arrival_zone');
     const zoneRadius = zone ? getMarkerRadius(zone) : undefined;
@@ -1101,6 +1176,7 @@ export class Game {
 
     const pos = this.world.player.root.position;
     this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
+    this.updateTalkTarget(pos.x, pos.z);
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
@@ -1170,6 +1246,45 @@ export class Game {
     return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked && !this.dialogueController.isControlLocked;
   }
 
+  /** A coarse, visible description of the line, used only to pick a fitting casual line. */
+  private currentQueueState(): 'quiet' | 'steady' | 'long' | 'closed' {
+    if (this.queue.isClosed) return 'closed';
+    const length = this.queue.length;
+    return length <= 2 ? 'quiet' : length <= 6 ? 'steady' : 'long';
+  }
+
+  /**
+   * Where a logical NPC's body is, if it has one now. Officials stand behind the desk and are never moved by a
+   * conversation, so their body only supplies a position and no-op holds.
+   */
+  private bodyForNpc(id: string): DialogueBody | null {
+    const record = this.population.roster.get(id);
+    if (!record) return null;
+    const civilian = this.population.civilians.find((c) => c.id === record.bodyId);
+    if (civilian) return civilian;
+    if (record.profile.roleId === 'official') {
+      const marker = getMarker(record.bodyId);
+      if (marker) {
+        return { x: marker.position.x, z: marker.position.z, hold: () => {}, releaseHold: () => {} };
+      }
+    }
+    return null;
+  }
+
+  /** Refreshes which person the neutral Talk prompt points at. Called once per frame before interactions. */
+  private updateTalkTarget(px: number, pz: number): void {
+    if (!this.canInteract() || this.dialogue.isActive) {
+      this.talkPos.npcId = null;
+      this.talkPos.x = Number.POSITIVE_INFINITY;
+      this.talkPos.z = Number.POSITIVE_INFINITY;
+      return;
+    }
+    const target = this.dialogueController.talkTarget(px, pz, TALK_RADIUS);
+    this.talkPos.npcId = target?.npcId ?? null;
+    this.talkPos.x = target?.x ?? Number.POSITIVE_INFINITY;
+    this.talkPos.z = target?.z ?? Number.POSITIVE_INFINITY;
+  }
+
   private tutorialPromptVisible(): boolean {
     const snap = this.tutorial.snapshot();
     return snap.state === 'active' && !!snap.step;
@@ -1214,6 +1329,10 @@ export class Game {
     this.chatter.reset();
     this.assistance.reset();
     this.dialogueController.reset(); // After the population reset: the held body is already gone, releasing it is harmless.
+    this.devSocial?.reset();
+    this.talkPos.npcId = null;
+    this.talkPos.x = Number.POSITIVE_INFINITY;
+    this.talkPos.z = Number.POSITIVE_INFINITY;
     this.assistancePanel.update();
     this.accreditation.reset();
     this.officials.reset();
@@ -1226,13 +1345,60 @@ export class Game {
     this.renderer.render(this.world.scene, this.cameraRig.camera);
   }
 
+  /**
+   * Dev only: F8 talks to the nearest person; F9 cycles the social-role fixture (ordinary / key witness / hidden
+   * antagonist), teleporting next to them and opening the same neutral casual conversation.
+   */
   private readonly handleDialogueDebugKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'F8') return;
+    if (e.key !== 'F8' && e.key !== 'F9') return;
     e.preventDefault();
-    const p = this.world.player.root.position;
-    const npc = this.dialogueController.nearestNpc(p.x, p.z, 4);
-    if (npc) this.dialogueController.talkTo(npc);
+    if (e.key === 'F8') {
+      const p = this.world.player.root.position;
+      const npc = this.dialogueController.nearestNpc(p.x, p.z, 4);
+      if (npc) this.dialogueController.talkTo(npc);
+      return;
+    }
+    this.runDevSocialFixture();
   };
+
+  private runDevSocialFixture(): void {
+    const fixture = this.devSocial;
+    if (!fixture) return;
+    if (this.queue.isPlayerQueued) {
+      this.interactionPrompt.showMessage('DEV social fixture: leave the queue first, then press F9.', 4000);
+      return;
+    }
+    fixture.ensure(this.population.roster.records());
+    const assignment = fixture.next();
+    if (!assignment) {
+      this.interactionPrompt.showMessage('DEV social fixture: no people to assign yet.', 4000);
+      return;
+    }
+    const body = this.bodyForNpc(assignment.npcId);
+    if (!body) {
+      this.interactionPrompt.showMessage(`DEV social fixture: ${assignment.role} has no body right now.`, 4000);
+      return;
+    }
+    const spot = this.findDevSpotNear(body.x, body.z);
+    this.dialogue.cancel('user');
+    this.playerController.teleportTo({ x: spot.x, z: spot.z, yaw: Math.atan2(body.x - spot.x, body.z - spot.z) });
+    const result = this.dialogueController.talkTo(assignment.npcId);
+    const outcome = result.ok ? (result.resumed ? 'resumed' : 'opened') : result.reason;
+    this.interactionPrompt.showMessage(
+      `DEV social fixture: ${assignment.role} · ${assignment.npcId} (${assignment.bodyId}) · ${outcome}`,
+      6000,
+    );
+  }
+
+  /** A clear spot a short step from a person, so the dev fixture can stand the player in front of them. */
+  private findDevSpotNear(x: number, z: number): { x: number; z: number } {
+    for (const offset of DEV_FIXTURE_OFFSETS) {
+      const px = x + offset.x;
+      const pz = z + offset.z;
+      if (!this.world.collision.isBlocked(px, pz, 0.5)) return { x: px, z: pz };
+    }
+    return { x: x + 1.4, z };
+  }
 
   /** Dev only: F6 toggles collider boxes + body radii, F7 toggles walking routes. */
   private readonly handleDebugKeys = (e: KeyboardEvent): void => {
@@ -1388,6 +1554,7 @@ export class Game {
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
       `NPC routines ${this.population.roster.records().slice(0, 8).map(n => `${n.bodyId}→${n.profile.id.split(':').at(-1)} ${n.profile.scheduleId}/${n.availability}`).join(' | ')}\n` +
+      (this.devSocial ? `social fixture ${this.devSocial.summary()}  (F9 cycles)\n` : '') +
       `clock ${this.clock.timeText}${this.clock.started ? '' : ' (not started)'}${this.clock.isPaused ? ' PAUSED' : ''}\n` +
       `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  mood ${this.mood.state} ${this.mood.snapshot().intensity.toFixed(0)}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
       `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +

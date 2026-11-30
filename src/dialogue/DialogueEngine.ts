@@ -17,30 +17,38 @@ import {
   type ObjectiveId,
   type ObjectiveStatus,
   type PersonalityId,
+  type QueueState,
+  type RoleId,
   type TextKey,
   type TopicIntent,
 } from '../investigation/contracts';
 import { EventDeduper } from '../investigation/investigationRules';
 import { CROWD_MOOD_STATES, type CrowdMoodState } from '../election/mood/crowdMoodTypes';
+import { SocialMemory, type SocialMemorySnapshot } from './SocialMemory';
 
 /**
  * Finite, data-driven conversation engine. Pure logic: no DOM, no scene, no timers of its own.
  *
- * It owns exactly three things: the single active conversation (a lock), per-NPC trust, and per-NPC
- * conversation memory (which choices were taken, where an interrupted talk can resume). Everything else is
- * asked of the injected `DialogueWorld` and changed only by emitting events that the real owners consume
- * (knowledge, cover, objectives). Consequences are deduplicated by deterministic event ids, so replaying a
+ * It owns exactly three things: the single active conversation (a lock), per-NPC trust, and bounded per-NPC
+ * social memory (conversations, familiarity, discussed topics, helped flag, where an interrupted talk can resume).
+ * Everything else is asked of the injected `DialogueWorld` and changed only by emitting events that the real owners
+ * consume (knowledge, cover, objectives). Consequences are deduplicated by deterministic event ids, so replaying a
  * choice, a reload of the same graph or a double click can never apply an effect twice.
  *
  * The menu is built only from visible choices, and a choice that discloses knowledge looks the same whether or
- * not this NPC holds it: an NPC who does not know simply answers through `withheldNext`.
+ * not this NPC holds it: an NPC who does not know simply answers through `withheldNext`. Line variants may differ
+ * with role, personality, mood, time, queue state and prior encounters, but never change what is on offer.
  */
 
 /** What the engine may ask about the world. Every answer must come from the real owners. */
 export interface DialogueWorld {
   availability(npcId: NpcId): NpcAvailability;
   personality(npcId: NpcId): PersonalityId | undefined;
+  /** The NPC's visible role. Used only for flavour lines, never to label or mark a person in the UI. */
+  role(npcId: NpcId): RoleId | undefined;
   mood(): CrowdMoodState;
+  /** How busy the line is, a coarse visible context for casual talk. */
+  queueState(): QueueState;
   /** Whether this NPC holds the knowledge in the running scenario variant (hidden: used only for outcomes). */
   knows(npcId: NpcId, knowledgeId: KnowledgeId): boolean;
   evidenceAtLeast(claimId: string, status: 'unverified' | 'corroborated'): boolean;
@@ -94,7 +102,10 @@ export interface DialogueEngineOptions {
 
 export interface DialogueSnapshot {
   readonly trust: Readonly<Record<string, number>>;
-  readonly taken: Readonly<Record<string, readonly string[]>>;
+  /** Capped social memory (conversations, familiarity, topics, helped). */
+  readonly social?: SocialMemorySnapshot;
+  /** Legacy shape: choices taken per NPC. Still accepted on restore. */
+  readonly taken?: Readonly<Record<string, readonly string[]>>;
   readonly resume: Readonly<Record<string, string>>;
   readonly processedEventIds: readonly string[];
 }
@@ -116,6 +127,8 @@ interface Active {
   readonly npcId: NpcId;
   readonly graph: DialogueGraph;
   nodeId: DialogueNodeId;
+  /** Familiarity as it stood before this conversation began, so the opening line does not count itself. */
+  readonly familiarityAtStart: number;
 }
 
 export class DialogueEngine {
@@ -128,7 +141,8 @@ export class DialogueEngine {
   private readonly maxTrustStep: number;
   private active: Active | null = null;
   private readonly trust = new Map<NpcId, number>();
-  private readonly taken = new Map<NpcId, Set<ChoiceId>>();
+  /** Bounded per-run social memory: conversations, familiarity, discussed topics, helped flag. */
+  readonly social = new SocialMemory();
   private readonly resume = new Map<string, DialogueNodeId>();
   private deduper = new EventDeduper();
 
@@ -158,7 +172,17 @@ export class DialogueEngine {
   }
 
   hasTaken(npcId: NpcId, choiceId: ChoiceId): boolean {
-    return this.taken.get(npcId)?.has(choiceId) ?? false;
+    return this.social.hasDiscussed(npcId, choiceId);
+  }
+
+  /** Capped familiarity with this person (0 = never spoken). Flavour only; never a score. */
+  familiarityOf(npcId: NpcId): number {
+    return this.social.familiarity(npcId);
+  }
+
+  /** Mark that the player helped this person. Owned by the system that grants the help; repeat calls are safe. */
+  markHelped(npcId: NpcId): void {
+    this.social.markHelped(npcId);
   }
 
   hasDialogue(id: DialogueId): boolean {
@@ -171,7 +195,7 @@ export class DialogueEngine {
     if (!a) return null;
     const node = this.node(a.graph.id, a.nodeId);
     if (!node) return null;
-    return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey: node.lineKey, choices: this.visibleChoices(a.npcId, node) };
+    return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey: this.lineKeyFor(a.npcId, node), choices: this.visibleChoices(a.npcId, node) };
   }
 
   // ------------------------------------------------------------------ control
@@ -197,8 +221,12 @@ export class DialogueEngine {
     }
     const saved = options.resume === false ? undefined : this.resume.get(this.resumeKey(npcId, dialogueId));
     const resumed = saved !== undefined && this.node(dialogueId, saved) !== undefined;
-    this.active = { npcId, graph, nodeId: resumed ? saved : graph.entryNodeId };
+    // Familiarity is captured before this meeting is counted: a first greeting must not read as a return visit.
+    const familiarityAtStart = this.social.familiarity(npcId);
+    this.active = { npcId, graph, nodeId: resumed ? saved : graph.entryNodeId, familiarityAtStart };
     this.resume.delete(this.resumeKey(npcId, dialogueId));
+    // One new meeting counts towards familiarity at most once; continuing an interrupted talk only updates the time.
+    this.social.noteConversation(npcId, this.world.atSeconds(), { resumed });
     this.events.emit('started', { npcId, dialogueId, resumed });
     this.emitChanged();
     return { ok: true, resumed };
@@ -257,7 +285,7 @@ export class DialogueEngine {
   reset(): void {
     if (this.active) this.finish('reset', false);
     this.trust.clear();
-    this.taken.clear();
+    this.social.reset();
     this.resume.clear();
     this.deduper = new EventDeduper();
     this.lastViewKey = '';
@@ -266,7 +294,7 @@ export class DialogueEngine {
   snapshot(): DialogueSnapshot {
     return {
       trust: Object.fromEntries(this.trust),
-      taken: Object.fromEntries([...this.taken].map(([k, v]) => [k, [...v]])),
+      social: this.social.snapshot(),
       resume: Object.fromEntries(this.resume),
       processedEventIds: this.deduper.ids(),
     };
@@ -279,9 +307,16 @@ export class DialogueEngine {
     for (const [id, v] of Object.entries(s.trust ?? {})) {
       if (typeof v === 'number' && Number.isFinite(v) && this.trust.size < MAX_NPC_MEMORY) this.trust.set(id, this.clampTrust(v));
     }
-    for (const [id, ids] of Object.entries(s.taken ?? {})) {
-      if (!Array.isArray(ids) || this.taken.size >= MAX_NPC_MEMORY) continue;
-      this.taken.set(id, new Set(ids.filter((x): x is string => typeof x === 'string').slice(0, MAX_TAKEN_PER_NPC)));
+    if (s.social) {
+      this.social.restore(s.social);
+    } else {
+      // Legacy snapshots kept only the choices taken; fold them into social memory.
+      const legacy = new SocialMemory();
+      for (const [id, ids] of Object.entries(s.taken ?? {})) {
+        if (!Array.isArray(ids)) continue;
+        for (const choiceId of ids.filter((x): x is string => typeof x === 'string').slice(0, MAX_TAKEN_PER_NPC)) legacy.noteTopic(id, choiceId);
+      }
+      this.social.restore(legacy.snapshot());
     }
     for (const [k, v] of Object.entries(s.resume ?? {})) if (typeof v === 'string') this.resume.set(k, v);
     this.deduper = new EventDeduper((s.processedEventIds ?? []).filter((x): x is string => typeof x === 'string'));
@@ -306,7 +341,7 @@ export class DialogueEngine {
 
   private viewKey(): string {
     const v = this.view();
-    return v ? `${v.nodeId}:${v.choices.map((c) => c.id).join(',')}` : '';
+    return v ? `${v.nodeId}:${v.lineKey}:${v.choices.map((c) => c.id).join(',')}` : '';
   }
 
   private emitChanged(): void {
@@ -326,13 +361,18 @@ export class DialogueEngine {
   }
 
   private markTaken(npcId: NpcId, choiceId: ChoiceId): void {
-    let set = this.taken.get(npcId);
-    if (!set) {
-      if (this.taken.size >= MAX_NPC_MEMORY) return;
-      set = new Set();
-      this.taken.set(npcId, set);
+    this.social.noteTopic(npcId, choiceId);
+  }
+
+  /**
+   * The line shown for a node: the first authored variant whose conditions hold, else the node's fallback line.
+   * Variants are flavour only, so this can never change which choices are offered.
+   */
+  private lineKeyFor(npcId: NpcId, node: DialogueNode): TextKey {
+    for (const variant of node.lineVariants ?? []) {
+      if ((variant.conditions ?? []).every((cond) => this.holds(npcId, cond))) return variant.textKey;
     }
-    if (set.size < MAX_TAKEN_PER_NPC) set.add(choiceId);
+    return node.lineKey;
   }
 
   private clampTrust(v: number): number {
@@ -426,6 +466,14 @@ export class DialogueEngine {
         const p = this.world.personality(npcId);
         return p !== undefined && c.personalityIds.includes(p);
       }
+      case 'role_is': {
+        const r = this.world.role(npcId);
+        return r !== undefined && c.roleIds.includes(r);
+      }
+      case 'queue_is':
+        return c.states.includes(this.world.queueState());
+      case 'familiarity_at_least':
+        return (this.active?.familiarityAtStart ?? this.social.familiarity(npcId)) >= c.value;
       case 'mood_at_most':
         return (MOOD_RANK.get(this.world.mood()) ?? 0) <= (MOOD_RANK.get(c.mood) ?? 0);
       case 'choice_taken':

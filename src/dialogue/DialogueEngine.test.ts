@@ -6,16 +6,22 @@ import { validateInvestigationContent } from '../investigation/validateInvestiga
 import type { CrowdMoodState } from '../election/mood/crowdMoodTypes';
 import { BASIC_DIALOGUE, BASIC_DIALOGUE_ID, DIALOGUE_GRAPHS } from './dialogueContent';
 import { DialogueEngine, DEFER_KEYS, type DialogueEndReason, type DialogueWorld } from './DialogueEngine';
+import { MAX_FAMILIARITY } from './SocialMemory';
+import { NPC_ROUTINES } from '../npc/NpcRoster';
 
 class FakeWorld implements DialogueWorld {
   availabilityOf: Record<string, NpcAvailability> = {};
   personalityOf: Record<string, string> = {};
+  roleOf: Record<string, string> = {};
+  queueNow: 'quiet' | 'steady' | 'long' | 'closed' = 'steady';
   knowledge = new Set<string>(); // "npc|knowledge"
   objectives: Record<string, ObjectiveStatus> = {};
   moodNow: CrowdMoodState = 'calm';
   minutes = 600;
   availability(id: string) { return this.availabilityOf[id] ?? 'available'; }
   personality(id: string) { return this.personalityOf[id]; }
+  role(id: string) { return this.roleOf[id] ?? 'voter'; }
+  queueState() { return this.queueNow; }
   mood() { return this.moodNow; }
   knows(npc: string, k: string) { return this.knowledge.has(`${npc}|${k}`); }
   evidenceAtLeast() { return false; }
@@ -68,6 +74,8 @@ describe('DialogueEngine: lock and start', () => {
     expect(engine.start('npc_b', BASIC_DIALOGUE_ID)).toEqual({ ok: false, reason: 'busy_conversation' });
     expect(engine.start('npc_a', BASIC_DIALOGUE_ID).ok).toBe(true); // idempotent for the same talk
     engine.choose('c_bye');
+    expect(engine.view()!.nodeId).toBe('n_farewell'); // a farewell line, then one last confirmation
+    engine.choose('c_leave');
     expect(engine.isActive).toBe(false);
     expect(ended).toEqual(['completed']);
     expect(engine.start('npc_b', BASIC_DIALOGUE_ID).ok).toBe(true);
@@ -152,7 +160,7 @@ describe('DialogueEngine: branches and effects', () => {
   it('the shipped basic dialogue can be walked entirely without any domain event', () => {
     const { engine, domain, objectives } = rig();
     engine.start('npc_a', BASIC_DIALOGUE_ID);
-    for (const c of ['c_hello', 'c_back', 'c_line', 'c_back', 'c_smooth', 'c_back', 'c_bye']) expect(engine.choose(c)).toBe(true);
+    for (const c of ['c_hello', 'c_back', 'c_line', 'c_back', 'c_place', 'c_back', 'c_bye', 'c_leave']) expect(engine.choose(c)).toBe(true);
     expect(engine.isActive).toBe(false);
     expect(domain).toEqual([]);
     expect(objectives).toEqual([]);
@@ -270,7 +278,9 @@ describe('DialogueEngine: interruption and recovery', () => {
     expect(engine.start('npc_a', BASIC_DIALOGUE_ID)).toEqual({ ok: true, resumed: true });
     expect(engine.view()!.nodeId).toBe('n_line');
     expect(engine.start('npc_b', BASIC_DIALOGUE_ID).ok).toBe(false); // lock held again
-    engine.choose('c_bye'); // completes: nothing to resume afterwards
+    engine.choose('c_bye'); // farewell node, and completing it leaves nothing to resume
+    expect(engine.view()!.nodeId).toBe('n_farewell');
+    engine.choose('c_leave');
     expect(engine.start('npc_a', BASIC_DIALOGUE_ID)).toEqual({ ok: true, resumed: false });
   });
 
@@ -373,7 +383,57 @@ describe('dialogue content', () => {
     for (const n of BASIC_DIALOGUE.nodes) {
       expect(pcm[n.lineKey]).toBeTruthy();
       expect(pcm[n.lineKey]).not.toBe(en[n.lineKey]);
+      for (const variant of n.lineVariants ?? []) {
+        expect(pcm[variant.textKey]).toBeTruthy();
+        expect(pcm[variant.textKey]).not.toBe(en[variant.textKey]);
+      }
     }
+  });
+
+  it('every spawned human role has its own casual phrasing somewhere', () => {
+    const covered = new Set<string>();
+    for (const n of BASIC_DIALOGUE.nodes) {
+      for (const variant of n.lineVariants ?? []) {
+        for (const condition of variant.conditions ?? []) {
+          if (condition.kind === 'role_is') for (const id of condition.roleIds) covered.add(id);
+          if (condition.kind === 'not' && condition.condition.kind === 'role_is') for (const id of condition.condition.roleIds) covered.add(id);
+        }
+      }
+    }
+    for (const role of Object.keys(NPC_ROUTINES)) expect(covered.has(role), `role ${role} has no casual line`).toBe(true);
+  });
+
+  it('the library has the reviewed bilingual size and never reaches for an effect', () => {
+    const lineCount = BASIC_DIALOGUE.nodes.reduce((n, node) => n + 1 + (node.lineVariants ?? []).length, 0);
+    expect(lineCount).toBeGreaterThanOrEqual(30);
+    expect(lineCount).toBeLessThanOrEqual(50);
+    for (const node of BASIC_DIALOGUE.nodes) {
+      for (const choice of node.choices) {
+        expect(COVER_SAFE_INTENTS).toContain(choice.intent);
+        expect(choice.effects ?? []).toEqual([]);
+      }
+    }
+  });
+
+  it('the validator checks line-variant text keys and conditions', () => {
+    const codes = (g: DialogueGraph, hasTextKey?: (k: string) => boolean) => validateInvestigationContent(bundle([g]), { hasTextKey }).map((i) => i.code);
+    const badVariant: DialogueGraph = {
+      ...BASIC_DIALOGUE,
+      nodes: BASIC_DIALOGUE.nodes.map((n) =>
+        n.id === 'n_greet' ? { ...n, lineVariants: [{ textKey: 'dialogue.casual.does_not_exist', conditions: [{ kind: 'familiarity_at_least', value: 1 }] }] } : n,
+      ),
+    };
+    expect(codes(badVariant, (k) => k !== 'dialogue.casual.does_not_exist')).toContain('missing_text_key');
+    // A malformed reference inside a variant condition is caught like any other condition.
+    const badCondition: DialogueGraph = {
+      ...badVariant,
+      nodes: badVariant.nodes.map((n) =>
+        n.id === 'n_greet' && n.lineVariants
+          ? { ...n, lineVariants: n.lineVariants.map((v) => ({ ...v, textKey: 'dialogue.casual.greet.fallback', conditions: [{ kind: 'npc_knows', knowledgeId: 'unknown' }] })) }
+          : n,
+      ),
+    };
+    expect(codes(badCondition)).toContain('missing_ref');
   });
 
   it('the validator catches dead ends, unreachable branches, dangling and unknown text keys', () => {
@@ -388,5 +448,119 @@ describe('dialogue content', () => {
     // A branch only reachable through the withheld route still counts as reachable.
     const onlyWithheld: DialogueGraph = { ...ASK, nodes: ASK.nodes.map((n) => (n.id === 'n_a' ? { ...n, choices: n.choices.map((c) => (c.id === 'c_ask' ? { ...c, next: 'n_told' } : c)) } : n)) };
     expect(codes(onlyWithheld)).not.toContain('dialogue_unreachable_node');
+  });
+});
+
+describe('DialogueEngine: casual variety and bounded social memory', () => {
+  const menuOf = (engine: DialogueEngine) => engine.view()!.choices.map((c) => c.id).join(',');
+
+  it('phrases the opening line by role, queue, clock and familiarity without changing the menu', () => {
+    const menus = new Set<string>();
+    const opening = (setup: (w: FakeWorld) => void = () => {}) => {
+      const r = rig();
+      setup(r.world);
+      r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+      menus.add(menuOf(r.engine));
+      return r.engine.view()!.lineKey;
+    };
+    expect(opening((w) => { w.roleOf.npc_a = 'vendor'; })).toBe('dialogue.casual.greet.vendor');
+    expect(opening((w) => { w.roleOf.npc_a = 'observer'; })).toBe('dialogue.casual.greet.observer');
+    expect(opening((w) => { w.queueNow = 'long'; })).toBe('dialogue.casual.greet.queue_long');
+    expect(opening((w) => { w.minutes = 800; })).toBe('dialogue.casual.greet.midday');
+    expect(opening()).toBe('dialogue.casual.greet.morning');
+    expect(menus.size).toBe(1); // every context offers the same four replies
+  });
+
+  it('phrases the reply by personality and mood too', () => {
+    const replyLine = (setup: (w: FakeWorld) => void) => {
+      const r = rig();
+      setup(r.world);
+      r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+      expect(r.engine.choose('c_hello')).toBe(true);
+      return r.engine.view()!.lineKey;
+    };
+    expect(replyLine((w) => { w.personalityOf.npc_a = 'warm'; })).toBe('dialogue.casual.hello.warm');
+    expect(replyLine((w) => { w.personalityOf.npc_a = 'direct'; })).toBe('dialogue.casual.hello.direct');
+    expect(replyLine((w) => { w.moodNow = 'anxious'; })).toBe('dialogue.casual.hello.tense');
+    expect(replyLine((w) => { w.minutes = 800; })).toBe('dialogue.casual.hello.midday');
+    expect(replyLine((w) => { w.roleOf.npc_a = 'vendor'; })).toBe('dialogue.casual.hello.vendor');
+  });
+
+  it('recognises a person already spoken to, and re-announces the line when the world changes', () => {
+    const clock = rig();
+    clock.engine.start('npc_a', BASIC_DIALOGUE_ID);
+    expect(clock.engine.view()!.lineKey).toBe('dialogue.casual.greet.morning');
+    const before = clock.changed.length;
+    clock.world.minutes = 800; // the clock moved on while the card is open
+    clock.engine.update();
+    expect(clock.changed.length).toBe(before + 1);
+    expect(clock.engine.view()!.lineKey).toBe('dialogue.casual.greet.midday');
+
+    const r = rig();
+    for (let i = 0; i < 2; i++) {
+      r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+      r.engine.choose('c_hello');
+      r.engine.choose('c_bye');
+      r.engine.choose('c_leave');
+    }
+    r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+    expect(r.engine.view()!.lineKey).toBe('dialogue.casual.greet.again');
+    r.engine.choose('c_hello');
+    expect(r.engine.view()!.lineKey).toBe('dialogue.casual.hello.again'); // familiarity outranks the time line
+  });
+
+  it('repeated greetings cap familiarity and never touch trust, evidence or objectives', () => {
+    const r = rig();
+    for (let i = 0; i < 14; i++) {
+      r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+      r.engine.choose('c_hello');
+      r.engine.choose('c_bye');
+      r.engine.choose('c_leave');
+    }
+    expect(r.engine.familiarityOf('npc_a')).toBe(MAX_FAMILIARITY);
+    expect(r.engine.trustOf('npc_a')).toBe(0);
+    expect(r.domain).toEqual([]);
+    expect(r.objectives).toEqual([]);
+    r.engine.start('npc_a', BASIC_DIALOGUE_ID);
+    expect(r.engine.view()!.lineKey).toBe('dialogue.casual.greet.familiar');
+  });
+
+  it('an ordinary person, a key witness and a hidden antagonist are indistinguishable in casual talk', () => {
+    const talk = (npcId: string, knowledge?: string) => {
+      const r = rig();
+      if (knowledge) r.world.knowledge.add(`${npcId}|${knowledge}`);
+      r.engine.start(npcId, BASIC_DIALOGUE_ID);
+      const first = { line: r.engine.view()!.lineKey, menu: menuOf(r.engine) };
+      r.engine.choose('c_hello');
+      r.engine.choose('c_bye');
+      r.engine.choose('c_leave');
+      return { ...first, domain: r.domain, objectives: r.objectives };
+    };
+    const ordinary = talk('npc_ordinary');
+    const witness = talk('npc_witness', 'know_dev_fixture_witness_concern');
+    const antagonist = talk('npc_antagonist');
+    expect(witness.line).toBe(ordinary.line);
+    expect(antagonist.line).toBe(ordinary.line);
+    expect(witness.menu).toBe(ordinary.menu);
+    expect(antagonist.menu).toBe(ordinary.menu);
+    // No evidence, no objective, no cover signal for any of them: casual talk is always harmless.
+    expect([...ordinary.domain, ...witness.domain, ...antagonist.domain]).toEqual([]);
+    expect([...ordinary.objectives, ...witness.objectives, ...antagonist.objectives]).toEqual([]);
+  });
+
+  it('snapshot and restore carry capped social memory as well as taken topics', () => {
+    const a = rig();
+    a.engine.start('npc_a', BASIC_DIALOGUE_ID);
+    a.engine.choose('c_line');
+    a.engine.markHelped('npc_a');
+    a.engine.cancel('user');
+    const snap = JSON.parse(JSON.stringify(a.engine.snapshot()));
+    const b = rig();
+    b.engine.restore(snap);
+    expect(b.engine.familiarityOf('npc_a')).toBe(1);
+    expect(b.engine.social.wasHelped('npc_a')).toBe(true);
+    expect(b.engine.hasTaken('npc_a', 'c_line')).toBe(true);
+    b.engine.start('npc_a', BASIC_DIALOGUE_ID, { resume: false });
+    expect(b.engine.view()!.lineKey).toBe('dialogue.casual.greet.again');
   });
 });

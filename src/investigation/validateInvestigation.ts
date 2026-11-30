@@ -232,6 +232,9 @@ function validateDialogue(g: DialogueGraph, ctx: DialogueCtx): void {
       case 'trust_at_least':
       case 'clock_after':
       case 'personality_is':
+      case 'role_is':
+      case 'queue_is':
+      case 'familiarity_at_least':
       case 'mood_at_most':
       case 'choice_taken':
         break;
@@ -245,6 +248,11 @@ function validateDialogue(g: DialogueGraph, ctx: DialogueCtx): void {
   for (const n of nodes.values()) {
     const npath = `${base}.nodes.${n.id}`;
     ctx.textKey(n.lineKey, npath);
+    for (const [i, v] of (n.lineVariants ?? []).entries()) {
+      const vpath = `${npath}.lineVariants[${i}]`;
+      ctx.textKey(v.textKey, vpath);
+      for (const cond of v.conditions ?? []) checkCondition(cond, vpath);
+    }
     if (n.choices.length === 0) ctx.add('dialogue_no_choices', npath, 'Node has no choices');
     if (n.choices.length > MAX_CHOICES_PER_NODE) ctx.add('dialogue_too_many_choices', npath, `${n.choices.length} choices (max ${MAX_CHOICES_PER_NODE})`);
     if (n.choices.length > 0 && !n.choices.some((c) => !c.conditions || c.conditions.length === 0)) {
