@@ -25,6 +25,12 @@
 export const CONTENT_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /**
+ * Logical NPC ids are run-scoped, not authored: the roster issues `npc:<run seed>:<n>` (Prompt 37) and authored
+ * fixtures use plain content ids. Both forms pass; whitespace, quotes and markup never do.
+ */
+export const NPC_ID_PATTERN = /^[a-z0-9][a-z0-9_:.-]{0,95}$/;
+
+/**
  * Logical, run-scoped NPC identity. Independent of the mesh/pool id (`civ_04`, `civ_17`): a pooled body can be
  * reused for a different logical NPC and one logical NPC can leave and return in a different body. Prompt 37 maps
  * them; nothing in this module refers to pool ids.

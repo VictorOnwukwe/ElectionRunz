@@ -13,6 +13,19 @@ function hash01(n: number): number {
   return x - Math.floor(x);
 }
 
+/**
+ * Stable appearance key for a civilian, from its id (`civ_07` -> 6), never from its position in the crowd list.
+ * A person who leaves and returns is removed from that list and re-added elsewhere, so index-based outfits made a
+ * returning witness come back in different clothes. Non-numeric ids fall back to a string hash.
+ */
+export function appearanceIndex(civilianId: string): number {
+  const m = /(\d+)$/.exec(civilianId);
+  if (m) return Math.max(0, Number(m[1]) - 1);
+  let h = 0;
+  for (let i = 0; i < civilianId.length; i++) h = (h * 31 + civilianId.charCodeAt(i)) >>> 0;
+  return h;
+}
+
 interface Figure {
   civilian: Civilian;
   readonly root: THREE.Group;
@@ -92,9 +105,7 @@ export class QueueView {
     }
 
     const initialCivilians = this.director ? this.director.civilians : this.queue.civilians;
-    initialCivilians.forEach((civilian, index) => {
-      this.ensureFigure(civilian, index);
-    });
+    for (const civilian of initialCivilians) this.ensureFigure(civilian);
 
     const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32);
     ringGeo.rotateX(-Math.PI / 2);
@@ -137,12 +148,14 @@ export class QueueView {
     this.root.clear();
   }
 
-  private ensureFigure(civilian: Civilian, index: number): Figure {
+  private ensureFigure(civilian: Civilian): Figure {
     const existing = this.figuresByCivilianId.get(civilian.id);
     if (existing) {
       existing.civilian = civilian;
       return existing;
     }
+    // Outfit and idle motion follow the person, so they look the same after leaving and coming back.
+    const index = appearanceIndex(civilian.id);
 
     const shirt = this.shirtMats[index % this.shirtMats.length]!;
     const pants = this.pantsMats[index % this.pantsMats.length]!;
@@ -199,9 +212,7 @@ export class QueueView {
     const sway = this.swayClock;
     const civilians = this.director ? this.director.civilians : this.queue.civilians;
 
-    for (let i = 0; i < civilians.length; i++) {
-      this.ensureFigure(civilians[i]!, i);
-    }
+    for (const c of civilians) this.ensureFigure(c);
 
     for (let i = this.figures.length - 1; i >= 0; i--) {
       const f = this.figures[i]!;

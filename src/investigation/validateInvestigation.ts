@@ -1,5 +1,6 @@
 import {
   CONTENT_ID_PATTERN,
+  NPC_ID_PATTERN,
   COVER_SAFE_INTENTS,
   DIALOGUE_EXIT,
   MAX_CHOICES_PER_NODE,
@@ -60,18 +61,18 @@ export function validateInvestigationContent(content: InvestigationContent, opti
     if (options.hasTextKey && !options.hasTextKey(key)) add('missing_text_key', path, `Unknown text key "${key}"`);
   };
 
-  const index = <T extends { readonly id: string }>(items: readonly T[], kind: string): Map<string, T> => {
+  const index = <T extends { readonly id: string }>(items: readonly T[], kind: string, pattern: RegExp = CONTENT_ID_PATTERN): Map<string, T> => {
     const map = new Map<string, T>();
     items.forEach((item, i) => {
       const path = `${kind}[${i}]`;
-      if (typeof item.id !== 'string' || !CONTENT_ID_PATTERN.test(item.id)) add('bad_id', path, `Invalid ${kind} id "${String(item.id)}"`);
+      if (typeof item.id !== 'string' || !pattern.test(item.id)) add('bad_id', path, `Invalid ${kind} id "${String(item.id)}"`);
       else if (map.has(item.id)) add('duplicate_id', path, `Duplicate ${kind} id "${item.id}"`);
       else map.set(item.id, item);
     });
     return map;
   };
 
-  const npcs = index(content.npcs, 'npcs');
+  const npcs = index(content.npcs, 'npcs', NPC_ID_PATTERN);
   const claims = index(content.claims, 'claims');
   const knowledge = index(content.knowledge, 'knowledge');
   const variants = index(content.variants, 'variants');

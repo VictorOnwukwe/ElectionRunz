@@ -95,3 +95,11 @@ personality, mood, clock, queue and familiarity, repeated-greeting non-farming, 
 validator coverage for line variants, controller private/busy filtering, dev-fixture determinism and reset.
 Full `npm test` and `npm run build` are recorded in the Prompt 39 report. Browser and mobile interaction
 checks remain manual (see `Manual Playtest — Prompt 39`).
+
+## Amendment (after Prompt 42, 2026-12-01)
+
+The three fixed voter-assistance people mentioned in Context were removed. They had their own bodies outside
+`NpcRoster`, no casual conversation path and a permanent help marker. That conflicted with this ADR's
+"every human NPC" rule and with the "no mission-only interaction icons" invariant. Voter help now comes only
+from procedural cases attached to ordinary roster voters. `VoterAssistance` keeps an optional `fixed` list,
+which only tests use (`assistanceTestFixtures.ts`).

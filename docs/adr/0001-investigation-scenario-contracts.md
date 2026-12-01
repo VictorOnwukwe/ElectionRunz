@@ -109,6 +109,8 @@ Investigation will persist as `InvestigationSnapshotV1` (scenario state, RNG str
 - The inner snapshot carries its own `version`; an unreadable inner snapshot drops only the investigation, not the Act 1/2 progress.
 - Saves never contain ballot choice or real personal data. Restoring never rerolls: seed, variant, revision and RNG states are restored, not regenerated, and offline time is never added.
 
+**Amended by ADR 0004 (Prompt 42):** in `resolveSources`, only firsthand held evidence uses up an independence group. In `EvidenceJournal`, a corroborated claim outweighs rivals with fewer independent firsthand sources: the rival stays disputed.
+
 ## What happens when…
 
 - **A witness disappears:** population marks the NPC `gone` → `npc_availability_changed` → mission owner calls `resolveSources`; another independent source is offered, or the objective's authored outcome (partial/expire/fallback) applies. Evidence already obtained from that witness stays.

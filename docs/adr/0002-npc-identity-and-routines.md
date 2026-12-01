@@ -30,8 +30,8 @@ Prompts 40–41. No essential source is assigned in this prompt.
 
 Configuration: `NPC_ROUTINES` contains half-open fictional elapsed-second windows for
 voter/vendor/resident/observer/official. `setRoutine` validates authored overrides.
-`PollingPopulationDirectorOptions.runSeed` controls configuration; the current game uses
-fixed seed `polling-unit-1` until the scenario owner supplies a run seed. Personality uses
+`PollingPopulationDirectorOptions.runSeed` controls configuration. Since Prompt 42 the game supplies
+a per-run seed (saved and restored), and `reset(seed)` re-keys a new run; see ADR 0004. Personality uses
 an isolated seed-and-logical-ID stream; ambient arrival jitter cannot consume it. Ambient
 arrival choices remain existing nondeterministic behavior. The roster caps at 256 logical
 people including officials; once exhausted, new ambient arrivals stop, returns continue.

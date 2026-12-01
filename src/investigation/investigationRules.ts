@@ -163,7 +163,9 @@ export function resolveSources(
 ): SourceResolution {
   const claimId = objective.requirement.claimId;
   const kById = new Map(content.knowledge.map((k) => [k.id, k]));
-  const heldGroups = new Set(heldEvidence.filter((r) => r.claimId === claimId).map((r) => r.independenceGroupId));
+  // Only firsthand evidence uses up a group: hearing an echo first must not make its firsthand origin "not independent"
+  // (that would soft-lock corroboration whenever the player met the echo before the witness).
+  const heldGroups = new Set(heldEvidence.filter((r) => r.claimId === claimId && r.access === 'firsthand').map((r) => r.independenceGroupId));
   const heldPairs = new Set(heldEvidence.map((r) => `${r.sourceNpcId}|${r.knowledgeId}`));
   const options: SourceOption[] = [];
   for (const a of variant.assignments) {

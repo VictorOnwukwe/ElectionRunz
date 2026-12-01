@@ -10,7 +10,17 @@
  */
 
 /** Known streams. Add a name here rather than sharing a stream between unrelated purposes. */
-export const RNG_STREAMS = ['scenario_variant', 'npc_assignment', 'clue_text', 'dialogue_variation', 'director', 'incident'] as const;
+export const RNG_STREAMS = [
+  'scenario_variant',
+  'npc_assignment',
+  'source_schedule',
+  'clue_text',
+  'dialogue_variation',
+  'director',
+  'incident',
+  /** Reserved for fictional prop placement (Prompts 50–51). Nothing draws from it yet. */
+  'prop_assignment',
+] as const;
 export type RngStreamName = (typeof RNG_STREAMS)[number];
 
 /** cyrb53-style 32-bit string hash: stable across platforms. */

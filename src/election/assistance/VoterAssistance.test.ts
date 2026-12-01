@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSISTANCE_REQUESTS, type AssistanceRequestId } from './assistanceRequests';
+import { TEST_FIXED_REQUESTS as ASSISTANCE_REQUESTS } from './assistanceTestFixtures';
 import { VoterAssistance, type DismissReason } from './VoterAssistance';
 
 const A = ASSISTANCE_REQUESTS[0]!;
@@ -7,7 +7,7 @@ const B = ASSISTANCE_REQUESTS[1]!;
 const C = ASSISTANCE_REQUESTS[2]!;
 
 function make() {
-  const va = new VoterAssistance();
+  const va = new VoterAssistance({ fixed: ASSISTANCE_REQUESTS });
   const log = { opened: [] as string[], helped: [] as string[], dismissed: [] as [string, DismissReason][], resets: 0 };
   va.events.on('opened', ({ id }) => log.opened.push(id));
   va.events.on('helped', ({ id }) => log.helped.push(id));
@@ -132,7 +132,7 @@ describe('VoterAssistance', () => {
     const { va } = make();
     va.open(A.id);
     va.dismiss('skipped');
-    const ids: AssistanceRequestId[] = [B.id, C.id, A.id];
+    const ids: string[] = [B.id, C.id, A.id];
     for (const id of ids) {
       expect(va.open(id)).toBe(true);
       expect(va.help()).toBe(true);

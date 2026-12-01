@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalizationService } from '../core/i18n/LocalizationService';
 import { TRANSLATIONS } from '../core/i18n/translations';
-import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
+import { TEST_FIXED_REQUESTS as ASSISTANCE_REQUESTS } from '../election/assistance/assistanceTestFixtures';
 import { VoterAssistance } from '../election/assistance/VoterAssistance';
 import { asHTMLElement, installMockDocument, MockElement } from '../testing/mockDom';
 import { AssistancePanel } from './AssistancePanel';
@@ -24,7 +24,7 @@ afterEach(() => {
 function rig(language: 'en' | 'pcm' = 'en') {
   const parent = new MockElement('div');
   const i18n = new LocalizationService(language);
-  const assistance = new VoterAssistance();
+  const assistance = new VoterAssistance({ fixed: ASSISTANCE_REQUESTS });
   const panel = new AssistancePanel({ parent: asHTMLElement(parent), i18n, assistance });
   const card = () => parent.find('assist-card')!;
   const click = (cls: string) => parent.find(cls)!.dispatchEvent({ type: 'click' });

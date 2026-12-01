@@ -250,9 +250,9 @@ Key rules:
 
 ## Voter assistance (Act 1)
 
-Three optional, non-combat moments: a lost voter asks where the line starts, a first-time voter asks what happens next, an elderly voter asks where to wait. Each is a person standing in the compound with a floating marker, offered once the tutorial is done.
+Optional, non-combat help moments come from the procedural cases (`src/election/scenarios/`): a voter at the wrong polling unit, signage confusion, a voter with a cane who needs priority, a fingerprint fallback, and so on. Each case attaches to an ordinary roster voter, who gets a floating marker while waiting for help. (Act 1 originally also had three fixed, stand-alone helpers: a lost voter, a first-time voter and an elderly voter. They were removed after Prompt 42 because they sat outside the NPC roster, had no casual conversation path and always showed a help marker.)
 
 - **Flow:** *Talk* → a small card (not a modal; movement is never locked) → one helpful button, or **Not now** (Enter helps, Escape skips) → a short thank-you. The card closes by itself after 20 s, if you walk away, or if another card (accreditation, ballot) opens.
 - **Once per run:** helping completes a request for good; skipping lets you ask again. `VoterAssistance` (`src/election/assistance`) is pure logic with a `helped` event. Helping now earns a little standing in `CivicMetric` (see below).
-- **Reset:** the Act 1 reset makes everyone need help again.
+- **Reset:** the Act 1 reset clears all open and completed help requests.
 - **Copy:** English and Nigerian Pidgin in `translations.ts` (`assist.*`). The player speaks as a fellow voter, never as an official, and gives only general directions.

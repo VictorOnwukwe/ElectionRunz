@@ -181,6 +181,11 @@ describe('witness availability', () => {
     expect(r.kind === 'sources' && r.options.find((o) => o.npcId === 'npc_resident_01')?.independent).toBe(true);
   });
 
+  it('hearing the echo first never makes its firsthand origin "not independent" (regression, Prompt 42)', () => {
+    const r = resolveSources(hear, variant, EXAMPLE_INVESTIGATION, () => 'available', [voterHeard]);
+    expect(r.kind === 'sources' && r.options.find((o) => o.npcId === 'npc_vendor_01')?.independent).toBe(true);
+  });
+
   it('falls back to the authored unavailable outcome when nobody is left', () => {
     const r = resolveSources(learn, variant, EXAMPLE_INVESTIGATION, (id) => (id === 'npc_observer_01' ? 'gone' : 'away'), []);
     expect(r).toEqual({ kind: 'unavailable', outcome: 'partial' });

@@ -188,11 +188,21 @@ export class EvidenceJournal {
     this.items = next;
   }
 
+  /**
+   * A contradicting account makes a claim disputed, unless the claim is corroborated (>= 2 independent firsthand
+   * sources) and every rival has fewer independent firsthand sources: then the weaker rival stays disputed and this
+   * claim stays corroborated. So an unreliable rumour can confuse the player but never makes the truth unknowable
+   * (Prompt 42); accounts of equal weight still dispute each other.
+   */
   private derive(r: EvidenceRecord): EvidenceStatus {
     const claim = this.claims.get(r.claimId);
-    const contested = (claim?.contradicts ?? []).some((other) => this.liveRecordsFor(other).length > 0);
-    if (contested) return 'disputed';
-    return independentSourceCount(this.liveRecordsFor(r.claimId), r.claimId) >= 2 ? 'corroborated' : 'unverified';
+    const own = independentSourceCount(this.liveRecordsFor(r.claimId), r.claimId);
+    const rivals = (claim?.contradicts ?? []).filter((other) => this.liveRecordsFor(other).length > 0);
+    if (rivals.length > 0) {
+      const outweighs = own >= 2 && rivals.every((other) => independentSourceCount(this.liveRecordsFor(other), other) < own);
+      return outweighs ? 'corroborated' : 'disputed';
+    }
+    return own >= 2 ? 'corroborated' : 'unverified';
   }
 
   private announce(r: EvidenceRecord, to: EvidenceStatus, atSeconds: number): void {

@@ -3,6 +3,7 @@ import type { StorageAdapter } from '../settings/SettingsStore';
 import { MemoryStorage, SafeLocalStorage } from '../settings/SettingsStore';
 import type { Act1Phase, Act2Phase } from '../../election/acts';
 import { ACT1_PHASES, isPhaseOf } from '../../election/acts';
+import { isPersistedInvestigation, type PersistedInvestigation } from '../../investigation/ScenarioSession';
 
 export const CHECKPOINT_STORAGE_KEY = 'election_day_checkpoint_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -36,6 +37,11 @@ export interface CheckpointFields {
   readonly readiness?: Readonly<Record<string, number>>;
   /** Fictional election-clock seconds elapsed when saved. Absent in older saves (the clock then starts fresh). */
   readonly clockSeconds?: number;
+  /**
+   * Run seed, investigation variant and revision (every act), plus what the player has learned (Act 2 only).
+   * Absent in older saves: the run then gets a fresh seed. Optional and additive, so the schema stays v1.
+   */
+  readonly investigation?: PersistedInvestigation;
   readonly timestamp: number;
 }
 
@@ -98,6 +104,7 @@ export class CheckpointStore {
   private readonly storageKey: string;
   private currentSave: SaveDataV1;
   private clockProvider: (() => number) | null = null;
+  private investigationProvider: (() => PersistedInvestigation | null) | null = null;
 
   constructor(options?: CheckpointStoreOptions) {
     this.storage =
@@ -122,8 +129,14 @@ export class CheckpointStore {
     this.clockProvider = provider;
   }
 
+  /** Every save then carries the run seed / investigation state, so callers need not pass it. */
+  setInvestigationProvider(provider: (() => PersistedInvestigation | null) | null): void {
+    this.investigationProvider = provider;
+  }
+
   save(gameplay: CheckpointInput): boolean {
     const clockSeconds = this.clockProvider?.() ?? gameplay.clockSeconds;
+    const investigation = sanitiseInvestigation(this.investigationProvider?.() ?? gameplay.investigation, gameplay.act ?? 'act1_vote');
     const act: CheckpointAct = gameplay.act ?? 'act1_vote';
     if (!isPhaseOf(act, gameplay.phase)) return false;
     // Act 2 is only reached after voting, so its saves always say so. Political privacy guarantee:
@@ -140,6 +153,7 @@ export class CheckpointStore {
       pendingPartyId: voted ? null : (gameplay.pendingPartyId ?? null),
       ...(act === 'act2_polling' && gameplay.readiness ? { readiness: numbersOnly(gameplay.readiness) } : {}),
       ...(typeof clockSeconds === 'number' && Number.isFinite(clockSeconds) && clockSeconds >= 0 ? { clockSeconds } : {}),
+      ...(investigation ? { investigation } : {}),
       timestamp: Date.now(),
     } as PersistedGameplayState;
 
@@ -205,6 +219,10 @@ export class CheckpointStore {
                 pendingPartyId: hasVoted ? null : (typeof g.pendingPartyId === 'string' ? g.pendingPartyId : null),
                 ...(act === 'act2_polling' && g.readiness && typeof g.readiness === 'object' ? { readiness: numbersOnly(g.readiness) } : {}),
                 ...(typeof g.clockSeconds === 'number' && Number.isFinite(g.clockSeconds) && g.clockSeconds >= 0 ? { clockSeconds: g.clockSeconds } : {}),
+                ...(() => {
+                  const investigation = sanitiseInvestigation(g.investigation, act);
+                  return investigation ? { investigation } : {};
+                })(),
                 timestamp: typeof g.timestamp === 'number' ? g.timestamp : Date.now(),
               },
             };
@@ -217,6 +235,20 @@ export class CheckpointStore {
 
     return { version: CURRENT_SAVE_SCHEMA_VERSION, gameplay: null };
   }
+}
+
+/**
+ * Keeps only the known investigation fields. The learned-state snapshot belongs to Act 2; an Act 1 save keeps only
+ * seed, variant and revision. A malformed value is dropped (the run then starts a fresh scenario).
+ */
+function sanitiseInvestigation(v: unknown, act: CheckpointAct): PersistedInvestigation | null {
+  if (!isPersistedInvestigation(v)) return null;
+  return {
+    seed: v.seed,
+    variantId: v.variantId,
+    revision: v.revision,
+    ...(act === 'act2_polling' && v.snapshot ? { snapshot: v.snapshot } : {}),
+  };
 }
 
 /** Keeps only finite numeric entries, so a save can never carry anything else under `readiness`. */

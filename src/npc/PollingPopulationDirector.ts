@@ -238,7 +238,11 @@ export class PollingPopulationDirector {
   private readonly _civilians: Civilian[] = [];
   private readonly socialGroups: SocialGroup[] = [];
 
-  readonly runSeed: string;
+  private runSeedValue: string;
+  /** The run seed (from the investigation scenario owner); drives intentions, dwell, returns and roster ids. */
+  get runSeed(): string {
+    return this.runSeedValue;
+  }
   private readonly assignedIntentions = new Map<string, PostVoteIntention>();
   private readonly forcedIntentions = new Map<string, { intention: PostVoteIntention; dwellSeconds?: number; returnAtSeconds?: number }>();
   private readonly departureCooldowns = new Map<string, number>();
@@ -259,7 +263,7 @@ export class PollingPopulationDirector {
   private sawClosedLine = false;
 
   constructor(options: PollingPopulationDirectorOptions) {
-    this.runSeed = options.runSeed ?? 'polling-unit-1';
+    this.runSeedValue = options.runSeed ?? 'polling-unit-1';
     this.roster = new NpcRoster(this.runSeed);
     this.nowSeconds = options.nowSeconds ?? (() => 0);
     this.queue = options.queue;
@@ -611,8 +615,11 @@ export class PollingPopulationDirector {
     this.events.emit('changed', {});
   }
 
-  /** Full reset back to initial distribution and clear dynamic state. */
-  reset(): void {
+  /**
+   * Full reset back to initial distribution and clear dynamic state. A new `runSeed` (a new run) re-keys roster ids,
+   * personalities and post-vote intentions; without one the current seed is kept.
+   */
+  reset(runSeed?: string): void {
     // The line and the opening civilians belong to the queue: put them back first (idempotent), then
     // drop everyone this director added, so repeated resets never leave ghosts that are registered
     // but not on screen, or on screen but no longer simulated.
@@ -621,7 +628,12 @@ export class PollingPopulationDirector {
     for (const c of this._civilians) {
       if (!opening.has(c.id)) this.queue.unregisterCivilian(c.id);
     }
-    this.roster.reset();
+    if (runSeed !== undefined && runSeed !== this.runSeedValue) {
+      this.runSeedValue = runSeed;
+      this.roster.reseed(runSeed);
+    } else {
+      this.roster.reset();
+    }
     this.absent.clear();
     this.assignedIntentions.clear();
     this.forcedIntentions.clear();

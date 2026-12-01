@@ -33,7 +33,12 @@ export class NpcRoster {
   readonly events = new TypedEmitter<{ changed: InvestigationDomainEvent }>();
   private readonly entries = new Map<string, Entry>();
   private readonly bodies = new Map<string, string>();
-  constructor(readonly seed: string, readonly capacity = 256) {}
+  private seedValue: string;
+  constructor(seed: string, readonly capacity = 256) { this.seedValue = seed; }
+  /** The run seed: part of every logical id and of the personality stream. */
+  get seed(): string { return this.seedValue; }
+  /** A new run with a new seed: forgets everyone (like `reset`); the population then registers people again. */
+  reseed(seed: string): void { this.reset(); this.seedValue = seed; }
 
   register(bodyId: string, role: NpcRole = 'voter'): string | null {
     const existing = this.bodies.get(bodyId);

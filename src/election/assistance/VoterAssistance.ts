@@ -1,5 +1,5 @@
 import { TypedEmitter } from '../../core/TypedEmitter';
-import { ASSISTANCE_REQUESTS, getAssistanceRequest, type AssistanceCategory, type AssistanceDef } from './assistanceRequests';
+import type { AssistanceCategory, AssistanceDef } from './assistanceRequests';
 
 export type AssistanceStatus = 'available' | 'active' | 'helped';
 export type DismissReason = 'skipped' | 'timeout' | 'walked_away' | 'interrupted';
@@ -27,6 +27,11 @@ export interface VoterAssistanceOptions {
   readonly leaveDistance?: number;
   /** How long the thank-you stays up after helping. */
   readonly resultSeconds?: number;
+  /**
+   * People who are always present and helpable once per run. The game passes none (help comes from procedural
+   * scenarios attached to roster voters); tests use this to exercise the once-per-run rules.
+   */
+  readonly fixed?: readonly AssistanceDef[];
 }
 
 export interface VoterAssistanceSnapshot {
@@ -63,13 +68,15 @@ export class VoterAssistance {
   private resultId: string | null = null;
   private resultRemaining = 0;
   private helpedOrder: string[] = [];
+  private readonly fixedDefs: ReadonlyMap<string, AssistanceDef>;
 
   constructor(options: VoterAssistanceOptions = {}) {
     this.timeoutSeconds = options.timeoutSeconds ?? 20;
     this.timeoutScale = options.timeoutScale ?? (() => 1);
     this.leaveDistance = options.leaveDistance ?? 4.5;
     this.resultSeconds = options.resultSeconds ?? 5;
-    for (const r of ASSISTANCE_REQUESTS) this.status.set(r.id, 'available');
+    this.fixedDefs = new Map((options.fixed ?? []).map((d) => [d.id, d]));
+    for (const id of this.fixedDefs.keys()) this.status.set(id, 'available');
   }
 
   get activeRequestId(): string | null {
@@ -90,12 +97,12 @@ export class VoterAssistance {
 
   /** The definition for a fixed person or a scenario's request (still available while its thank-you shows). */
   getDef(id: string): AssistanceDef | undefined {
-    return getAssistanceRequest(id) ?? this.dynamicDefs.get(id);
+    return this.fixedDefs.get(id) ?? this.dynamicDefs.get(id);
   }
 
   /** Adds a request a scenario created for a voter. Fails (false) if the id is already in use. */
   register(def: AssistanceDef): boolean {
-    if (this.status.has(def.id) || getAssistanceRequest(def.id)) return false;
+    if (this.status.has(def.id) || this.fixedDefs.has(def.id)) return false;
     this.dynamicDefs.set(def.id, { ...def, dynamic: true });
     this.status.set(def.id, 'available');
     // Bounded: only the most recent few are kept for thank-you lookups.
@@ -201,7 +208,7 @@ export class VoterAssistance {
       result: this.resultId,
       helped: [...this.helpedOrder],
       helpedCount: this.helpedOrder.length,
-      total: ASSISTANCE_REQUESTS.length,
+      total: this.fixedDefs.size,
     };
   }
 
@@ -214,7 +221,7 @@ export class VoterAssistance {
     this.helpedOrder = [];
     this.dynamicDefs.clear();
     this.status.clear();
-    for (const r of ASSISTANCE_REQUESTS) this.status.set(r.id, 'available');
+    for (const id of this.fixedDefs.keys()) this.status.set(id, 'available');
     this.events.emit('reset', {});
   }
 
