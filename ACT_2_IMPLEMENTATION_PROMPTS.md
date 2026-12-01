@@ -1146,8 +1146,11 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 
 - Connect real closure/count milestones to Prompt 41 observation routines; existing stayers and returning voted civilians may observe without rejoining voting. Reserve access for officials and eligible queued voters; use bounded gathering and release at terminal outcome.
 
+- Ballot box fill (added after Prompt 42 playtest): the unique ballot box visibly fills as polling progresses, driven by the single authoritative deposited-ballot aggregate (player and NPC deposits alike), not only the player's paper. Render a bounded, roughly proportional pile (capped instanced/merged paper meshes or fill levels, shared materials); papers carry no per-ballot data or party marks. Rebuild the visual from the aggregate on reload/reset without re-animating past deposits or double-counting; keep it consistent with box custody in Prompts 58/60 (missing box shows no fill at the station) and with the count sequence draining or transferring the pile. Replace the current single-paper `PollingUnitBlockout.depositPaper` behavior rather than adding a parallel box.
+
 ## Acceptance and verification
 - Queue cutoff fixture preserves eligible voters; no duplicate ballots/counting.
+- Box fill level tracks the deposited aggregate through polling, survives reload/reset without duplication, and never exposes individual ballots.
 - Aggregate totals reconcile in clean run; private ballot data absent from UI/debug export.
 - Count pause/resume/hold test and legacy save migration; clean completion possible without crisis.
 
@@ -1159,6 +1162,7 @@ Follow the mandatory developer-facing playtest contract above. End your response
 - Use a pre-close fixture, advance the clock, observe existing eligible voters finish and confirm new arrivals do not incorrectly join.
 - Observe a clean count and compare the aggregate record; test count hold/resume and reload without duplicate tally or private ballot disclosure.
 - Observe previously voted stayers and returnees gathering at count while eligible voters and officials keep access; no second ballot.
+- Watch the ballot box during polling as NPCs and the player deposit; confirm the visible pile grows with the aggregate, then reload and reset and confirm the fill matches the aggregate with no duplicate papers.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
