@@ -45,6 +45,9 @@ import { TRANSLATIONS } from './i18n/translations';
 import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
 import { DEV_INVESTIGATION_DIALOGUE, DEV_INVESTIGATION_DIALOGUE_ID, installDevInvestigationText } from '../dialogue/devInvestigationFixture';
 import { CoverIntegrity } from '../investigation/CoverIntegrity';
+import { PhoneInbox } from '../ui/phone/PhoneInbox';
+import { PhonePanel } from '../ui/phone/PhonePanel';
+import { buildPhoneModel, type PhoneModel } from '../ui/phone/phoneModel';
 import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
@@ -205,6 +208,9 @@ export class Game {
   private readonly readinessDebugPanel: ReadinessDebugPanel | null;
   private readonly clockIndicator: ClockIndicator;
   private readonly dialoguePanel: DialoguePanel;
+  /** The phone (Prompt 44): player-known tasks, evidence, messages and timeline. Act 2 only. */
+  private readonly phoneInbox = new PhoneInbox();
+  private readonly phone: PhonePanel;
   private readonly clockDebugPanel: ClockDebugPanel | null;
   private readonly populationDebugPanel: PopulationDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
@@ -535,6 +541,16 @@ export class Game {
     this.world.scene.add(this.assistanceView.root);
     this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance, guidance: profile });
     this.dialoguePanel = new DialoguePanel({ parent: options.hud, i18n: this.i18n, engine: this.dialogue });
+    // The phone reads only the player-known journal projection (difficulty decides when a revision is visible), the
+    // visible clock and readiness band, and each source's public role. It never reads cover or scenario state.
+    this.phone = new PhonePanel({
+      parent: options.hud,
+      i18n: this.i18n,
+      inbox: this.phoneInbox,
+      model: () => this.phoneModel(),
+      clockStartMinutes: this.config.clock.startMinutes,
+      canOpen: () => this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked,
+    });
     this.queueView = new QueueView(this.queue, this.population);
     this.queueView.setFidget(() => this.mood.effects.fidgetScale);
     this.world.scene.add(this.queueView.root);
@@ -680,6 +696,9 @@ export class Game {
       this.mood.reset(); // The crowd starts calm.
       this.scenarioSession.activate(); // The investigation begins once the player has voted.
       this.interactionPrompt.showMessage(this.i18n.t('act2.started'));
+      this.phone.setAvailable(true);
+      this.phoneInbox.welcome(this.clock.elapsedSeconds);
+      this.syncPhone();
       this.saveAct2Checkpoint();
     });
     this.progress.events.on('phaseChanged', (e) => {
@@ -689,8 +708,9 @@ export class Game {
     this.readiness.events.on('changed', () => this.saveAct2Checkpoint());
     // Time: milestones are discrete too. The pre_close milestone asks the phase owner to move Act 2 to
     // pre_close whenever that is a legal step; it never ends Act 2 or closes voting by itself.
-    this.clock.events.on('milestone', () => {
+    this.clock.events.on('milestone', ({ id }) => {
       this.syncPreClosePhase();
+      if (this.scenarioSession.isActive) this.phoneInbox.milestone(id, this.clock.elapsedSeconds);
       this.saveAct2Checkpoint();
     });
     this.progress.events.on('phaseChanged', () => this.syncPreClosePhase());
@@ -1086,6 +1106,7 @@ export class Game {
 
     // Resume from saved checkpoint if available and past setup
     const cp = this.checkpoint.state;
+    let phoneRestored = false;
     if (cp && cp.phase !== 'setup') {
       const targetMarker = getMarker(cp.spawnId);
       if (targetMarker) {
@@ -1103,9 +1124,18 @@ export class Game {
         this.scenarioSession.restore(cp.investigation);
         // Same cover as when saved: processed signals stay processed, so nothing is penalised twice.
         this.cover.restore(cp.investigation?.cover);
+        // Same messages, read state and seen keys: nothing already said is said again.
+        phoneRestored = this.phoneInbox.restore(cp.phone);
+        this.phone.setAvailable(true);
       }
       // Time resumes from the saved moment; nothing is added for the time the game was closed.
       this.clock.restore(cp.clockSeconds);
+      // A save from before the phone existed: what is already known counts as said (no flood of old news), and the
+      // phone introduces itself once.
+      if (cp.act === 'act2_polling' && this.scenarioSession.isActive && !phoneRestored) {
+        this.phoneInbox.prime(this.investigation.journal({ showOutdated: this.investigation.revisionVisible(this.difficulty.profile.revisionDisclosure) }), this.clock.minutesOfDay);
+        this.phoneInbox.welcome(this.clock.elapsedSeconds);
+      }
       // People who cut the player off stay away after a reload too (the population itself is not saved yet). After the
       // clock restore, so their return time counts from the saved moment.
       if (cp.act === 'act2_polling') {
@@ -1141,6 +1171,13 @@ export class Game {
     this.cover.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
+    // The phone follows the journal: each change may add a message (deduplicated) and redraws the open phone.
+    this.investigation.events.on('changed', () => this.syncPhone());
+    this.phoneInbox.events.on('added', () => {
+      if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
+    });
+    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
+    this.syncPhone();
     this.investigationDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
         ? new InvestigationDebugPanel({
@@ -1225,6 +1262,8 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
+    this.phone.dispose();
+    this.phoneInbox.dispose();
     this.dialoguePanel.dispose();
     this.dialogueController.dispose();
     this.dialogue.dispose();
@@ -1298,7 +1337,8 @@ export class Game {
     this.input.consumeLook(this.lookDelta);
     // The clock starts when the player takes control (Act 1 leaves setup) and slows while a conversation is read.
     if (active) this.clock.start();
-    this.clock.setReading(this.assistance.isActive || this.dialogue.isActive);
+    // The phone gets the same bounded reading allowance as a conversation: time slows briefly, it never stops.
+    this.clock.setReading(this.assistance.isActive || this.dialogue.isActive || this.phone.isOpen);
     // Explicit pause (settings menu, dev pause): the simulation holds still; only the display redraws.
     if (this.clock.isPaused) {
       this.clockIndicator.update();
@@ -1314,7 +1354,7 @@ export class Game {
     this.populationDebugPanel?.render();
     this.investigationDebugPanel?.render();
     // While the accreditation card is up the player stands still; looking around stays free.
-    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked || this.dialogueController.isControlLocked;
+    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked || this.dialogueController.isControlLocked || this.phone.isOpen;
     if (active) {
       this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
       if (!locked) this.playerController.update(dt, this.cameraRig.yaw);
@@ -1339,6 +1379,7 @@ export class Game {
       this.investigationTimer = 0;
       this.investigation.update();
       if (this.scenarioSession.isActive) this.cover.update();
+      this.syncPhone();
     }
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
@@ -1374,6 +1415,32 @@ export class Game {
     if (this.progress.canTransitionToPhase('pre_close')) this.progress.transitionToPhase('pre_close');
   }
 
+  /**
+   * The phone's player-known model. Built from the journal projection under the current difficulty (Hard shows a
+   * revision only once the player has grounds), the visible clock, the readiness band and public roles.
+   */
+  private phoneModel(): PhoneModel {
+    const profile = this.difficulty.profile;
+    return buildPhoneModel({
+      journal: this.investigation.journal({ showOutdated: this.investigation.revisionVisible(profile.revisionDisclosure) }),
+      guidance: profile.phoneGuidance,
+      nowMinutes: this.clock.minutesOfDay,
+      clockStartMinutes: this.config.clock.startMinutes,
+      milestones: this.config.clock.milestones,
+      readinessBand: this.progress.state.act === 'act2_polling' ? this.readiness.band : null,
+      roleOf: (id) => this.population.roster.get(id)?.profile.roleId,
+    });
+  }
+
+  /** New messages from the journal (deduplicated) and a redraw of the open phone. Cheap when nothing changed. */
+  private syncPhone(): void {
+    if (this.scenarioSession.isActive) {
+      const showOutdated = this.investigation.revisionVisible(this.difficulty.profile.revisionDisclosure);
+      this.phoneInbox.syncJournal(this.investigation.journal({ showOutdated }), this.clock.minutesOfDay, this.clock.elapsedSeconds);
+    }
+    this.phone.refresh();
+  }
+
   /** Act 2 saves only where the act stands; the player has voted, so nothing about the ballot is kept. */
   private saveAct2Checkpoint(): void {
     const s = this.progress.state;
@@ -1397,7 +1464,7 @@ export class Game {
 
   /** Interactions are offered once the player has control and no card is covering the screen. */
   private canInteract(): boolean {
-    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked && !this.dialogueController.isControlLocked;
+    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked && !this.dialogueController.isControlLocked && !this.phone.isOpen;
   }
 
   /** A coarse, visible description of the line, used only to pick a fitting casual line. */
@@ -1489,6 +1556,9 @@ export class Game {
     this.devSocial?.reset();
     this.scenarioSession.begin(run.seed, run.variant); // Empties the runtime; it reloads when Act 2 starts.
     this.cover.reset();
+    this.phoneInbox.reset();
+    this.phone.reset();
+    this.phone.setAvailable(false);
     this.choosingIntent = undefined;
     this.investigationTimer = 0;
     this.talkPos.npcId = null;

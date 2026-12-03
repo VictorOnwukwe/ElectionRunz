@@ -4,6 +4,7 @@ import { MemoryStorage, SafeLocalStorage } from '../settings/SettingsStore';
 import type { Act1Phase, Act2Phase } from '../../election/acts';
 import { ACT1_PHASES, isPhaseOf } from '../../election/acts';
 import { isPersistedInvestigation, type PersistedInvestigation } from '../../investigation/ScenarioSession';
+import { sanitisePhoneSnapshot, type PhoneSnapshot } from '../../ui/phone/PhoneInbox';
 
 export const CHECKPOINT_STORAGE_KEY = 'election_day_checkpoint_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -42,6 +43,11 @@ export interface CheckpointFields {
    * Absent in older saves: the run then gets a fresh seed. Optional and additive, so the schema stays v1.
    */
   readonly investigation?: PersistedInvestigation;
+  /**
+   * Act 2 only (Prompt 44): the phone's messages, their read state and the seen keys that stop a message repeating.
+   * Player-known text keys only; never a ballot choice. Absent in older saves (the phone then starts empty).
+   */
+  readonly phone?: PhoneSnapshot;
   readonly timestamp: number;
 }
 
@@ -105,6 +111,7 @@ export class CheckpointStore {
   private currentSave: SaveDataV1;
   private clockProvider: (() => number) | null = null;
   private investigationProvider: (() => PersistedInvestigation | null) | null = null;
+  private phoneProvider: (() => PhoneSnapshot | null) | null = null;
 
   constructor(options?: CheckpointStoreOptions) {
     this.storage =
@@ -134,6 +141,11 @@ export class CheckpointStore {
     this.investigationProvider = provider;
   }
 
+  /** Every Act 2 save then carries the phone's messages, so callers need not pass them. */
+  setPhoneProvider(provider: (() => PhoneSnapshot | null) | null): void {
+    this.phoneProvider = provider;
+  }
+
   save(gameplay: CheckpointInput): boolean {
     const clockSeconds = this.clockProvider?.() ?? gameplay.clockSeconds;
     const investigation = sanitiseInvestigation(this.investigationProvider?.() ?? gameplay.investigation, gameplay.act ?? 'act1_vote');
@@ -154,6 +166,10 @@ export class CheckpointStore {
       ...(act === 'act2_polling' && gameplay.readiness ? { readiness: numbersOnly(gameplay.readiness) } : {}),
       ...(typeof clockSeconds === 'number' && Number.isFinite(clockSeconds) && clockSeconds >= 0 ? { clockSeconds } : {}),
       ...(investigation ? { investigation } : {}),
+      ...(() => {
+        const phone = act === 'act2_polling' ? sanitisePhoneSnapshot(this.phoneProvider?.() ?? gameplay.phone) : null;
+        return phone ? { phone } : {};
+      })(),
       timestamp: Date.now(),
     } as PersistedGameplayState;
 
@@ -222,6 +238,10 @@ export class CheckpointStore {
                 ...(() => {
                   const investigation = sanitiseInvestigation(g.investigation, act);
                   return investigation ? { investigation } : {};
+                })(),
+                ...(() => {
+                  const phone = act === 'act2_polling' ? sanitisePhoneSnapshot(g.phone) : null;
+                  return phone ? { phone } : {};
                 })(),
                 timestamp: typeof g.timestamp === 'number' ? g.timestamp : Date.now(),
               },

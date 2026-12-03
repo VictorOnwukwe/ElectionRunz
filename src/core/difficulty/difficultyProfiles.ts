@@ -114,6 +114,12 @@ export interface DifficultyProfile {
    * 'on_contradiction' (Hard: only after discovering an account that contradicts it, or an official saying so).
    */
   readonly revisionDisclosure: 'immediate' | 'on_contradiction';
+  /**
+   * How much the phone interprets for the player (Prompt 44): 'clear' (Easy: every lead, an explicit next step and
+   * how many accounts you hold), 'standard' (Medium: leads and a brief step) or 'subtle' (Hard: one lead per
+   * objective, no interpretation). Control help and where to report stay on every level; facts never change.
+   */
+  readonly phoneGuidance: 'clear' | 'standard' | 'subtle';
 
   // ---- 12. Later Acts (read by nothing yet) ---------------------------------------------
   /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
@@ -157,6 +163,7 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     coverSignalScale: 0.8,
     coverCueClarity: 'clear',
     revisionDisclosure: 'immediate',
+    phoneGuidance: 'clear',
     threatDetectionAssistance: 1,
     futureReadinessPressure: 0.75,
   },
@@ -195,6 +202,7 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     coverSignalScale: 1,
     coverCueClarity: 'standard',
     revisionDisclosure: 'immediate',
+    phoneGuidance: 'standard',
     threatDetectionAssistance: 0.6,
     futureReadinessPressure: 1,
   },
@@ -232,6 +240,7 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     coverSignalScale: 1.2,
     coverCueClarity: 'subtle',
     revisionDisclosure: 'on_contradiction',
+    phoneGuidance: 'subtle',
     threatDetectionAssistance: 0.3,
     futureReadinessPressure: 1.3,
   },

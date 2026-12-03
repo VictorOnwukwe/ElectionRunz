@@ -50,6 +50,8 @@ export class InvestigationRuntime {
   private deduper = new EventDeduper();
   /** Player-known (Hard): an official said an earlier account no longer matches what they are hearing. */
   private outdatedReported = false;
+  /** True only inside `commitRevision`: change events are held until scenario, evidence and objectives all agree. */
+  private committing = false;
   private offs: (() => void)[] = [];
   evidence!: EvidenceJournal;
   missions!: MissionGraph;
@@ -77,9 +79,14 @@ export class InvestigationRuntime {
       availability: (id) => this.world.availability(id),
       scenarioRevision: () => this.scenario?.revision ?? 0,
     });
-    const changed = () => this.events.emit('changed', {});
+    // While a revision commits, nothing is evaluated or announced: listeners must never see the half-applied state
+    // (new evidence with the old objectives). The commit evaluates and announces once at the end.
+    const changed = () => {
+      if (!this.committing) this.events.emit('changed', {});
+    };
     this.offs.push(
       this.evidence.events.on('changed', () => {
+        if (this.committing) return;
         this.missions.evaluate(this.atSeconds());
         changed();
       }),
@@ -163,12 +170,16 @@ export class InvestigationRuntime {
   /**
    * Whether the player has grounds to see the revision (outdated predictions, superseded objectives and the new
    * lead). 'immediate' (Easy/Medium): as soon as it happens. 'on_contradiction' (Hard): only after the player holds
-   * a live account that contradicts a stale one, or an official refused a stale report. Never reads hidden truth.
+   * a live account that contradicts a stale one or that itself announces a change (`revealsRevision`), or an
+   * official refused a stale report. Never reads hidden truth.
    */
   revisionVisible(disclosure: 'immediate' | 'on_contradiction'): boolean {
     if ((this.scenario?.revision ?? 0) === 0) return false;
     if (disclosure === 'immediate' || this.outdatedReported) return true;
     const records = this.evidence.records();
+    // An account whose own wording says something changed is grounds by itself (no earlier account needed).
+    const announces = new Set(this.content.claims.filter((c) => c.revealsRevision).map((c) => c.id));
+    if (records.some((r) => announces.has(r.claimId) && r.status !== 'outdated' && r.status !== 'disproven')) return true;
     const stale = new Set(records.filter((r) => r.status === 'outdated').map((r) => r.claimId));
     if (stale.size === 0) return false;
     const contradicts = new Map(this.content.claims.map((c) => [c.id, c.contradicts ?? []]));
@@ -187,10 +198,17 @@ export class InvestigationRuntime {
   commitRevision(result: Extract<RevisionResult, { ok: true }>): boolean {
     if (!this.scenario || result.scenario.seed !== this.scenario.seed || result.scenario.revision !== this.scenario.revision + 1) return false;
     if (!this.content.variants.some((v) => v.id === result.scenario.variantId)) return false;
-    this.scenario = result.scenario;
-    this.evidence.commitRevision(result.evidence, this.atSeconds());
-    this.missions.commitRevision(result.objectives, this.atSeconds());
-    for (const e of result.events) this.deduper.accept(e.eventId);
+    this.committing = true;
+    try {
+      this.scenario = result.scenario;
+      this.evidence.commitRevision(result.evidence, this.atSeconds());
+      this.missions.commitRevision(result.objectives, this.atSeconds());
+      for (const e of result.events) this.deduper.accept(e.eventId);
+    } finally {
+      this.committing = false;
+    }
+    this.missions.evaluate(this.atSeconds());
+    this.events.emit('changed', {});
     return true;
   }
 
@@ -200,7 +218,11 @@ export class InvestigationRuntime {
   journal(options: JournalProjectionOptions): JournalView {
     const missions: Record<string, ReturnType<MissionGraph['missionStatus']>> = {};
     for (const m of this.content.missions) missions[m.id] = this.missions.missionStatus(m.id);
-    return projectJournal(this.content, this.missions.statuses(), this.evidence.records(), options, { missions, clues: this.missions.cluesFor() });
+    return projectJournal(this.content, this.missions.statuses(), this.evidence.records(), { nowMinutes: this.world.clockMinutes(), ...options }, {
+      missions,
+      clues: this.missions.cluesFor({ includeSuperseded: !options.showOutdated }),
+      reportedUnverified: this.missions.reportedUnverified(),
+    });
   }
 
   snapshot(): InvestigationSnapshotV1 | null {

@@ -34,7 +34,9 @@ export const SCENARIO_CLAIMS: readonly ClaimDef[] = [
   { id: CLAIM_MEETING, kind: 'observation', textKey: 'inv.claim.visitors_community_meeting', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MIDDAY] },
   // A prediction too: it can be learned only after the revision, and it disputes what was first heard. On Hard,
   // learning it is how the player discovers that the earlier account no longer holds.
-  { id: CLAIM_PLANS_CHANGED, kind: 'prediction', textKey: 'inv.claim.plans_changed', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MIDDAY] },
+  // Its wording announces a change, so hearing it reveals the revision on Hard even if the player never heard the
+  // original purpose.
+  { id: CLAIM_PLANS_CHANGED, kind: 'prediction', textKey: 'inv.claim.plans_changed', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MIDDAY], revealsRevision: true },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------

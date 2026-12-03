@@ -104,6 +104,11 @@ export interface ClaimDef {
   readonly textKey: TextKey;
   /** Claims that cannot both be true. Used for "disputed" (Prompt 40). */
   readonly contradicts?: readonly ClaimId[];
+  /**
+   * The claim's own wording says that something changed (e.g. "plans changed"), so hearing it is grounds to see a
+   * revision even when the player holds no earlier account it contradicts (Hard disclosure, Prompts 43-44).
+   */
+  readonly revealsRevision?: boolean;
 }
 
 /** How the source came to hold the claim. Only firsthand knowledge can corroborate. */

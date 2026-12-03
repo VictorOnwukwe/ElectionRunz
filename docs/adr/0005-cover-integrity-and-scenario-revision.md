@@ -75,10 +75,10 @@
 
 - **Easy and Medium (`immediate`):** the player sees the revision as soon as it happens.
 - **Hard (`on_contradiction`):** the player sees it only after either:
-  - holding a live account that contradicts a stale one, typically learning `claim_plans_changed`; or
+  - holding a live account that contradicts a stale one, or a claim marked `revealsRevision` (`claim_plans_changed`, Prompt 44), even with no stale account held; or
   - an official refusing a stale report.
 
-  Until then, the journal shows stale evidence as unverified, superseded objectives as active, and recovery objectives and their clues stay hidden. Nothing hidden is ever added.
+  Until then, the journal shows stale evidence as unverified and superseded objectives as they would be without the revision (hidden until their prerequisites are met, then open with their leads; Prompt 44), and recovery objectives and their clues stay hidden. Nothing hidden is ever added. The revision commits as one transaction: no change event fires until scenario, evidence and objectives all agree (Prompt 44 fix).
 
 ### Persistence (save schema stays v1)
 
@@ -111,7 +111,7 @@
 ## Not done here
 
 - **No authored investigative conversations.** Prompt 53 adds them. In normal play nothing can yet send a sensitive question to anyone, so cover cannot move outside the DEV fixture.
-- **No phone or journal UI.** Prompt 44 adds it. The Hard projection rule is implemented and tested, but only visible in the dev panel.
+- **No phone or journal UI.** Prompt 44 added it (ADR 0006). It also refined the Hard projection: a masked superseded objective keeps its earlier status and leads, rather than reading as active.
 - **No in-world report conversation.** Prompts 49 and 53 add it.
 - **The cover log is not saved** (dev only).
 - **Revision timing uses fixed authored minutes.** A very late Act 2 start in `concern_midday` (after 12:00) simply never revises.

@@ -67,6 +67,40 @@ export class MockElement {
     return child;
   }
 
+  append(...nodes: MockElement[]): void {
+    for (const n of nodes) this.appendChild(n);
+  }
+
+  replaceChildren(...nodes: MockElement[]): void {
+    for (const c of this.children) c.parent = null;
+    this.children = [];
+    this.append(...nodes);
+  }
+
+  contains(node: unknown): boolean {
+    if (node === this) return true;
+    return this.children.some((c) => c.contains(node));
+  }
+
+  querySelectorAll(tag: string): MockElement[] {
+    const out: MockElement[] = [];
+    const walk = (e: MockElement) => {
+      for (const c of e.children) {
+        if (c.tagName === tag.toUpperCase()) out.push(c);
+        walk(c);
+      }
+    };
+    walk(this);
+    return out;
+  }
+
+  /** Every text in this subtree, depth-first (what a reader would see). */
+  allText(): string[] {
+    const out = this.textContent ? [this.textContent] : [];
+    for (const c of this.children) out.push(...c.allText());
+    return out;
+  }
+
   remove(): void {
     if (!this.parent) return;
     const i = this.parent.children.indexOf(this);

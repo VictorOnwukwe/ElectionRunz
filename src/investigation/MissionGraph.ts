@@ -116,11 +116,12 @@ export class MissionGraph {
    * The clues the player may see now: those of objectives that are available or active. Only text keys and ids are
    * returned: no source role, no person, nothing about who holds what.
    */
-  cluesFor(): readonly { readonly clueId: string; readonly objectiveId: ObjectiveId; readonly textKey: string }[] {
+  cluesFor(options: { readonly includeSuperseded?: boolean } = {}): readonly { readonly clueId: string; readonly objectiveId: ObjectiveId; readonly textKey: string }[] {
     const out: { clueId: string; objectiveId: ObjectiveId; textKey: string }[] = [];
     for (const [objectiveId, list] of this.cluesByObjective) {
       const s = this.state.get(objectiveId);
-      if (s !== 'available' && s !== 'active') continue;
+      // A journal that cannot show a revision yet (Hard) keeps the superseded objective's leads, as the player knew them.
+      if (s !== 'available' && s !== 'active' && !(options.includeSuperseded && s === 'superseded')) continue;
       for (const c of list) out.push({ clueId: c.id, objectiveId, textKey: c.textKey });
     }
     return out;

@@ -374,7 +374,7 @@ describe('persistence and privacy', () => {
   it('with no content the runtime is inert', () => {
     const rt = new InvestigationRuntime({ clockMinutes: () => 600, availability: () => 'available' }, () => 0);
     rt.update();
-    expect(rt.journal({ showOutdated: true })).toEqual({ missions: [], clues: [], objectives: [], evidence: [] });
+    expect(rt.journal({ showOutdated: true })).toEqual({ missions: [], clues: [], objectives: [], evidence: [], observations: [] });
     expect(rt.knows('a', 'b')).toBe(false);
   });
 });

@@ -20,7 +20,7 @@ This is a design contract, not a requirement to use exact names or create duplic
 | Incident | active civic problems, locks, resolution | pressure/mood/readiness signals |
 | Metrics | trust, readiness, local mood, pressure | deduplicated domain events |
 | Director | eligibility/cadence/cooldowns | selects authored events; does not mutate all states |
-| UI/phone | projections and input | player-known facts only |
+| UI/phone | projections and input | player-known facts only (Prompt 44: `src/ui/phone/`, ADR 0006) |
 | Persistence | versioned snapshots | consistent restore/reset |
 
 ### Population availability extension (Prompt 41)
