@@ -39,10 +39,12 @@ import { DialoguePanel } from '../ui/DialoguePanel';
 import { InvestigationRuntime } from '../investigation/InvestigationRuntime';
 import { ScenarioSession } from '../investigation/ScenarioSession';
 import { isVariantTemplateId, newRunSeed, type CastCandidate } from '../investigation/ScenarioGenerator';
-import type { VariantTemplateId } from '../investigation/scenarioPools';
+import { baseTemplateOf, REPORT_ROLE, type VariantTemplateId } from '../investigation/scenarioPools';
 import { InvestigationDebugPanel } from '../ui/InvestigationDebugPanel';
 import { TRANSLATIONS } from './i18n/translations';
 import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
+import { DEV_INVESTIGATION_DIALOGUE, DEV_INVESTIGATION_DIALOGUE_ID, installDevInvestigationText } from '../dialogue/devInvestigationFixture';
+import { CoverIntegrity } from '../investigation/CoverIntegrity';
 import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
@@ -162,6 +164,10 @@ export class Game {
   /** The seeded investigation scenario for this run: seed, variant, cast and schedules (Prompt 42). */
   readonly scenarioSession: ScenarioSession;
   private investigationTimer = 0;
+  /** Hidden investigation exposure (Prompt 43). Debug views only; the player sees reactions, never the value. */
+  readonly cover: CoverIntegrity;
+  /** Intent of the choice being applied, so a cover signal is judged by what was actually asked. */
+  private choosingIntent: string | undefined;
   private readonly investigationDebugPanel: InvestigationDebugPanel | null;
   /** DEV-only floating NPC name tags (stripped from production builds). */
   private readonly npcTags: NpcTagView | null;
@@ -417,8 +423,26 @@ export class Game {
     this.scenarioSession.events.on('failed', ({ seed, issues }) => {
       if (import.meta.env.DEV) console.warn(`[scenario] seed ${seed} produced no valid scenario`, issues);
     });
-    this.scenarioSession.begin(runSeed, isVariantTemplateId(savedInvestigation?.variantId) ? savedInvestigation.variantId : undefined);
-    this.checkpoint.setInvestigationProvider(() => this.scenarioSession.persisted());
+    const savedTemplate = savedInvestigation ? baseTemplateOf(savedInvestigation.variantId) : null;
+    this.scenarioSession.begin(runSeed, isVariantTemplateId(savedTemplate) ? savedTemplate : undefined);
+    // Cover reads hidden allegiance only from the running scenario; difficulty sets how much a mistake costs and how
+    // plainly the reaction reads, never whether greeting is safe.
+    this.cover = new CoverIntegrity({
+      allegianceOf: (id) => (this.scenarioSession.isActive ? this.investigation.allegianceOf(id) : null),
+      atSeconds: () => this.clock.elapsedSeconds,
+      signalScale: () => profile().coverSignalScale,
+      cueClarity: () => profile().coverCueClarity,
+    });
+    // Exposure asks the scenario owner for its one authored revision; refusals (too late, already reported, benign)
+    // change nothing. The revision commits through the runtime, whose change event saves.
+    this.cover.events.on('exposed', ({ atSeconds, byNpcId }) => {
+      const r = this.scenarioSession.requestRevision(this.clock.minutesOfDay, atSeconds);
+      if (import.meta.env.DEV) console.info(`[cover] exposed by ${byNpcId} at ${this.clock.timeText}: revision ${r.ok ? `applied -> ${r.toVariantId}` : `refused (${r.reason})`}`);
+    });
+    this.checkpoint.setInvestigationProvider(() => {
+      const persisted = this.scenarioSession.persisted();
+      return persisted && this.scenarioSession.isActive ? { ...persisted, cover: this.cover.snapshot() } : persisted;
+    });
     // Conversations. The world answers come from the real owners: the investigation runtime for knowledge, evidence
     // and objectives (empty until content is loaded, so nobody knows anything and no objective exists).
     // A dev-only fixture may mark a witness as knowing something, to prove casual talk never discloses it.
@@ -434,8 +458,12 @@ export class Game {
       clockMinutes: () => this.clock.minutesOfDay,
       atSeconds: () => this.clock.elapsedSeconds,
       scenarioRevision: () => this.investigation.scenarioState?.revision ?? 0,
+      // Someone who cut the player off avoids further talk this run: a brief acknowledgement, never a lock.
+      declines: (id) => (this.cover.hasWithdrawn(id) ? 'dialogue.cover.avoid' : null),
     };
-    this.dialogue = new DialogueEngine({ graphs: DIALOGUE_GRAPHS, world: dialogueWorld });
+    // The dev investigative fixture (Prompt 43) and its text are registered only in development builds.
+    if (import.meta.env.DEV) installDevInvestigationText(TRANSLATIONS);
+    this.dialogue = new DialogueEngine({ graphs: import.meta.env.DEV ? [...DIALOGUE_GRAPHS, DEV_INVESTIGATION_DIALOGUE] : DIALOGUE_GRAPHS, world: dialogueWorld });
     this.dialogueController = new DialogueController({
       engine: this.dialogue,
       bodyOf: (id) => this.bodyForNpc(id),
@@ -455,7 +483,22 @@ export class Game {
       },
     });
     // What a conversation reveals becomes evidence; dialogue may point at an objective but never resolves one.
-    this.dialogue.events.on('domain', ({ event }) => this.investigation.handleDialogueDomain(event));
+    this.dialogue.events.on('chose', ({ intent }) => {
+      this.choosingIntent = intent;
+    });
+    this.dialogue.events.on('domain', ({ event }) => {
+      this.investigation.handleDialogueDomain(event);
+      // Only a hidden antagonist reacts; anyone else's answer is unchanged (cover owner decides, from hidden state).
+      const reaction = this.cover.handleSignal(event, this.choosingIntent);
+      if (!reaction) return;
+      this.dialogue.react(reaction.npcId, reaction.lineKey, reaction.kind === 'withdraw');
+      const bodyId = this.population.roster.get(reaction.npcId)?.bodyId;
+      if (!bodyId) return;
+      this.queueView.react(bodyId);
+      // Someone who cuts the player off actually leaves: once the conversation releases them they walk out of the
+      // polling area and come back later (the population owner decides when it is safe to move them).
+      if (reaction.kind === 'withdraw') this.population.withdrawFromPlayer(bodyId);
+    });
     this.dialogue.events.on('objectiveRequested', ({ objectiveId, status }) => this.investigation.handleObjectiveRequest(objectiveId, status));
     this.dialogue.events.on('deferred', ({ deferKey }) => this.interactionPrompt.showMessage(this.i18n.t(deferKey), 3000));
     // The people who ask for help are also human NPCs with their own conversation card. Their meetings and the
@@ -1056,9 +1099,21 @@ export class Game {
       // Readiness first: entering Act 2 below saves a checkpoint, which must carry the restored values.
       if (cp.act === 'act2_polling') this.readiness.restore(cp.readiness);
       // Same seed and variant were regenerated above; now put back what the player had learned (never a reroll).
-      if (cp.act === 'act2_polling' && this.scenarioSession.activate()) this.scenarioSession.restore(cp.investigation);
+      if (cp.act === 'act2_polling' && this.scenarioSession.activate()) {
+        this.scenarioSession.restore(cp.investigation);
+        // Same cover as when saved: processed signals stay processed, so nothing is penalised twice.
+        this.cover.restore(cp.investigation?.cover);
+      }
       // Time resumes from the saved moment; nothing is added for the time the game was closed.
       this.clock.restore(cp.clockSeconds);
+      // People who cut the player off stay away after a reload too (the population itself is not saved yet). After the
+      // clock restore, so their return time counts from the saved moment.
+      if (cp.act === 'act2_polling') {
+        for (const npcId of this.cover.withdrawn) {
+          const bodyId = this.population.roster.get(npcId)?.bodyId;
+          if (bodyId) this.population.withdrawFromPlayer(bodyId);
+        }
+      }
       this.officials.restoreState(cp);
       if (cp.hasBallot) {
         this.world.player.setHasBallot(true);
@@ -1083,6 +1138,9 @@ export class Game {
     this.investigation.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
+    this.cover.events.on('changed', () => {
+      if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
+    });
     this.investigationDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
         ? new InvestigationDebugPanel({
@@ -1093,6 +1151,10 @@ export class Game {
             endSeconds: (closeMinutes - this.config.clock.startMinutes) * 60,
             restartWith: (seed, variant) => this.restartWithScenario(seed, variant),
             tellNearest: () => this.devTellNearest(),
+            cover: this.cover,
+            revisionDisclosure: () => this.difficulty.profile.revisionDisclosure,
+            investigateNearest: () => this.devTalkNearest(DEV_INVESTIGATION_DIALOGUE_ID),
+            reportFindings: () => this.devReportFindings(),
           })
         : null;
     this.npcTags =
@@ -1169,6 +1231,7 @@ export class Game {
     this.investigationDebugPanel?.dispose();
     this.npcTags?.dispose();
     this.scenarioSession.dispose();
+    this.cover.dispose();
     this.investigation.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
@@ -1275,6 +1338,7 @@ export class Game {
     if (this.investigationTimer >= 1) {
       this.investigationTimer = 0;
       this.investigation.update();
+      if (this.scenarioSession.isActive) this.cover.update();
     }
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
@@ -1424,6 +1488,8 @@ export class Game {
     this.dialogueController.reset(); // After the population reset: the held body is already gone, releasing it is harmless.
     this.devSocial?.reset();
     this.scenarioSession.begin(run.seed, run.variant); // Empties the runtime; it reloads when Act 2 starts.
+    this.cover.reset();
+    this.choosingIntent = undefined;
     this.investigationTimer = 0;
     this.talkPos.npcId = null;
     this.talkPos.x = Number.POSITIVE_INFINITY;
@@ -1675,8 +1741,10 @@ export class Game {
     if (!npcId) return 'Nobody within 4 m.';
     const binding = this.scenarioSession.generated?.cast.find((b) => b.npcId === npcId);
     const body = this.population.roster.get(npcId)?.bodyId ?? npcId;
-    if (!binding || binding.knowledgeIds.length === 0) return `${body}: knows nothing relevant (ordinary person).`;
-    const recorded = binding.knowledgeIds.filter((knowledgeId) =>
+    // What they hold in the RUNNING variant (after a revision the insider/confirmer hold the changed plans instead).
+    const held = this.investigation.heldKnowledge(npcId);
+    if (!binding || held.length === 0) return `${body}: knows nothing relevant (ordinary person).`;
+    const recorded = held.filter((knowledgeId) =>
       this.investigation.handleDialogueDomain({
         type: 'knowledge_disclosed',
         npcId,
@@ -1687,6 +1755,36 @@ export class Game {
       }),
     );
     return `${body} (${binding.slot}): ${recorded.length > 0 ? `recorded ${recorded.join(',')}` : 'already told you this'}`;
+  }
+
+  /** Dev only: opens a conversation (the Prompt 43 investigative fixture) with the nearest person within 3 m. */
+  private devTalkNearest(dialogueId: string): string {
+    if (!this.scenarioSession.isActive) return 'Investigation starts in Act 2 (after voting).';
+    const p = this.world.player.root.position;
+    const npcId = this.dialogueController.nearestNpc(p.x, p.z, 3);
+    if (!npcId) return 'Nobody within 3 m.';
+    const body = this.population.roster.get(npcId)?.bodyId ?? npcId;
+    const r = this.dialogueController.talkTo(npcId, dialogueId, false);
+    return r.ok ? `Investigating ${body} (fixture conversation open).` : `${body}: ${r.reason}${'deferKey' in r && r.deferKey ? ` (${r.deferKey})` : ''}`;
+  }
+
+  /**
+   * Dev only: reports every claim the player holds that a report objective is about, plus any stale claim, to an
+   * official (stand-in for the in-world report conversation of Prompts 49/53).
+   */
+  private devReportFindings(): string {
+    if (!this.scenarioSession.isActive) return 'Investigation starts in Act 2 (after voting).';
+    const content = this.investigation.loadedContent;
+    const reportable = new Set(content.missions.flatMap((m) => m.objectives).flatMap((o) => (o.requirement.kind === 'report_claim' ? [o.requirement.claimId] : [])));
+    const held = [...new Set(this.investigation.evidence.records().map((r) => r.claimId))].filter((c) => reportable.has(c) || this.investigation.evidence.claimStatus(c) === 'outdated');
+    if (held.length === 0) return 'Nothing to report yet.';
+    return held
+      .map((claimId) => {
+        const r = this.investigation.report(claimId, REPORT_ROLE);
+        const what = r.ok ? r.outcome : r.reason === 'outdated' ? 'outdated (official: "that no longer matches what we are hearing")' : r.reason;
+        return `${claimId.replace('claim_', '')}: ${what}`;
+      })
+      .join(' | ');
   }
 
   private debugInfo(): string {

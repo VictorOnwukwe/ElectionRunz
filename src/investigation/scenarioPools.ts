@@ -20,13 +20,21 @@ export const CLAIM_VISITORS = 'claim_visitors_asked_closing';
 export const CLAIM_NEAR_CLOSE = 'claim_disruption_near_close';
 export const CLAIM_MIDDAY = 'claim_disruption_midday';
 export const CLAIM_MEETING = 'claim_visitors_community_meeting';
+/**
+ * Revision only (Prompt 43): after the investigation was exposed, the visitors changed their plans. A broad fictional
+ * statement ("expect it at a different time than first said"), never a method, route or real-world detail.
+ */
+export const CLAIM_PLANS_CHANGED = 'claim_plans_changed';
 
 export const SCENARIO_CLAIMS: readonly ClaimDef[] = [
   { id: CLAIM_VISITORS, kind: 'observation', textKey: 'inv.claim.visitors_asked_closing' },
-  { id: CLAIM_NEAR_CLOSE, kind: 'prediction', textKey: 'inv.claim.disruption_near_close', contradicts: [CLAIM_MIDDAY, CLAIM_MEETING] },
-  { id: CLAIM_MIDDAY, kind: 'prediction', textKey: 'inv.claim.disruption_midday', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MEETING] },
+  { id: CLAIM_NEAR_CLOSE, kind: 'prediction', textKey: 'inv.claim.disruption_near_close', contradicts: [CLAIM_MIDDAY, CLAIM_MEETING, CLAIM_PLANS_CHANGED] },
+  { id: CLAIM_MIDDAY, kind: 'prediction', textKey: 'inv.claim.disruption_midday', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MEETING, CLAIM_PLANS_CHANGED] },
   // A harmless explanation, observed firsthand: the visitors were arranging a community meeting for after the count.
   { id: CLAIM_MEETING, kind: 'observation', textKey: 'inv.claim.visitors_community_meeting', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MIDDAY] },
+  // A prediction too: it can be learned only after the revision, and it disputes what was first heard. On Hard,
+  // learning it is how the player discovers that the earlier account no longer holds.
+  { id: CLAIM_PLANS_CHANGED, kind: 'prediction', textKey: 'inv.claim.plans_changed', contradicts: [CLAIM_NEAR_CLOSE, CLAIM_MIDDAY] },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -114,6 +122,11 @@ export interface VariantTemplate {
   readonly decoyClaims: readonly string[];
   /** The report deadline, fictional minutes since midnight (broad window, not an operational time). */
   readonly reportClosesAtMinutes: number;
+  /**
+   * Credible variants only: the one authored revision (Prompt 43). After it, the recovery report closes at
+   * `reportClosesAtMinutes`, and no revision starts after `latestAtMinutes`, so recovery always keeps at least an hour.
+   */
+  readonly revision?: { readonly reportClosesAtMinutes: number; readonly latestAtMinutes: number };
 }
 
 export const VARIANT_TEMPLATES: Readonly<Record<VariantTemplateId, VariantTemplate>> = {
@@ -124,6 +137,7 @@ export const VARIANT_TEMPLATES: Readonly<Record<VariantTemplateId, VariantTempla
     purposeClaim: CLAIM_NEAR_CLOSE,
     decoyClaims: [CLAIM_MIDDAY],
     reportClosesAtMinutes: 14 * 60,
+    revision: { reportClosesAtMinutes: 14 * 60 + 25, latestAtMinutes: 13 * 60 + 25 },
   },
   concern_midday: {
     id: 'concern_midday',
@@ -132,6 +146,7 @@ export const VARIANT_TEMPLATES: Readonly<Record<VariantTemplateId, VariantTempla
     purposeClaim: CLAIM_MIDDAY,
     decoyClaims: [CLAIM_NEAR_CLOSE],
     reportClosesAtMinutes: 12 * 60 + 15,
+    revision: { reportClosesAtMinutes: 13 * 60, latestAtMinutes: 12 * 60 },
   },
   // No threat: nothing to prevent, the same objectives (the player can still verify and inform the official), and
   // an unreliable rumour of trouble to tell apart from the observed explanation.
@@ -157,6 +172,25 @@ export const SLOT_KNOWLEDGE: Readonly<Record<CastSlotId, { readonly claim: 'visi
   antagonist: { claim: null, access: 'belief' },
 };
 
+/**
+ * Revision knowledge (Prompt 43): in the revised variant the insider and the confirmer, who heard the visitors'
+ * intent directly, now hold the changed plans instead (firsthand, their own groups), so the recovery claim can be
+ * corroborated by two reliable, independent people who stay all day. Everyone else keeps exactly what they held:
+ * what was SEEN does not change.
+ */
+export const REVISION_SLOTS: readonly CastSlotId[] = ['insider', 'confirmer'];
+
+/** The id of a template's one authored revision variant. */
+export function revisionVariantId(templateId: VariantTemplateId): string {
+  return `${templateId}_revised`;
+}
+
+/** The starting template a (possibly revised) variant id belongs to, or null. */
+export function baseTemplateOf(variantId: string): VariantTemplateId | null {
+  const base = variantId.endsWith('_revised') ? variantId.slice(0, -'_revised'.length) : variantId;
+  return (VARIANT_TEMPLATE_IDS as readonly string[]).includes(base) ? (base as VariantTemplateId) : null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Mission (identical ids and wording in every variant, so the journal never reveals which variant runs)
 // ---------------------------------------------------------------------------------------------------------------
@@ -166,6 +200,11 @@ export const OBJ_HEAR = 'obj_hear_concern';
 export const OBJ_CORROBORATE = 'obj_corroborate_visitors';
 export const OBJ_PURPOSE = 'obj_learn_purpose';
 export const OBJ_REPORT = 'obj_report_findings';
+/** Recovery objectives, opened only by the revision (Prompt 43). Locked and invisible otherwise. */
+export const OBJ_RECHECK = 'obj_recheck_plans';
+export const OBJ_REPORT_REVISED = 'obj_report_revised';
+/** What a revision makes stop applying: the purpose lead and the report built on it. Seen facts are kept. */
+export const REVISION_SUPERSEDES: readonly string[] = [OBJ_PURPOSE, OBJ_REPORT];
 
 /** The report recipient role (any polling official on duty). Officials decide what to do; the player only reports. */
 export const REPORT_ROLE = 'official';
@@ -198,6 +237,30 @@ export function scenarioObjectives(template: VariantTemplate): ObjectiveDef[] {
       essential: true,
       onSourceUnavailable: 'partial',
     },
+    // Recovery path (credible variants only, so no variant carries an objective nothing can open). Both start locked:
+    // the journal never lists them unless the revision actually happens.
+    ...(template.revision
+      ? [
+          {
+            id: OBJ_RECHECK,
+            textKey: 'inv.obj.recheck_plans',
+            requirement: { kind: 'discover_claim', claimId: CLAIM_PLANS_CHANGED },
+            prerequisites: [],
+            startsLocked: true,
+            essential: true,
+            onSourceUnavailable: 'partial',
+          } satisfies ObjectiveDef,
+          {
+            id: OBJ_REPORT_REVISED,
+            textKey: 'inv.obj.report_revised',
+            requirement: { kind: 'report_claim', claimId: CLAIM_PLANS_CHANGED, toRoleId: REPORT_ROLE },
+            prerequisites: [OBJ_RECHECK],
+            window: { closesAtMinutes: template.revision.reportClosesAtMinutes },
+            essential: true,
+            onSourceUnavailable: 'partial',
+          } satisfies ObjectiveDef,
+        ]
+      : []),
   ];
 }
 
@@ -205,7 +268,7 @@ export function scenarioObjectives(template: VariantTemplate): ObjectiveDef[] {
 // Clue wording: an in-world description of WHERE a lead is, by visible role and routine only
 // ---------------------------------------------------------------------------------------------------------------
 
-export type ClueKind = 'visitors' | 'purpose';
+export type ClueKind = 'visitors' | 'purpose' | 'revised';
 export const CLUE_TEXT_POOLS: Readonly<Record<ClueKind, Readonly<Record<string, readonly string[]>>>> = {
   visitors: {
     vendor: ['inv.clue.visitors.vendor.1', 'inv.clue.visitors.vendor.2'],
@@ -218,6 +281,13 @@ export const CLUE_TEXT_POOLS: Readonly<Record<ClueKind, Readonly<Record<string, 
     local_resident: ['inv.clue.purpose.local_resident.1', 'inv.clue.purpose.local_resident.2'],
     observer: ['inv.clue.purpose.observer.1', 'inv.clue.purpose.observer.2'],
     voter: ['inv.clue.purpose.voter.1', 'inv.clue.purpose.voter.2'],
+  },
+  // The new lead after a revision: people who heard the visitors directly may know what changed.
+  revised: {
+    vendor: ['inv.clue.revised.vendor.1', 'inv.clue.revised.vendor.2'],
+    local_resident: ['inv.clue.revised.local_resident.1', 'inv.clue.revised.local_resident.2'],
+    observer: ['inv.clue.revised.observer.1', 'inv.clue.revised.observer.2'],
+    voter: ['inv.clue.revised.voter.1', 'inv.clue.revised.voter.2'],
   },
 };
 

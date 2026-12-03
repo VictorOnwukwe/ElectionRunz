@@ -102,7 +102,20 @@ export interface DifficultyProfile {
   /** Scales how strongly one person's feelings pass to the people around them (1 = baseline). */
   readonly moodSpreadMultiplier: number;
 
-  // ---- 11. Later Acts (read by nothing yet) ---------------------------------------------
+  // ---- 11. Investigation cover (Act 2, Prompt 43) ------------------------------------------
+  // Only a sensitive or investigative question put to a hidden fictional antagonist can move cover. Greetings,
+  // small talk and ordinary polling questions are safe with everyone on every level; this never changes that.
+  /** Scales how far such a question moves hidden cover (> 1 = a mistake costs more). */
+  readonly coverSignalScale: number;
+  /** How plainly the antagonist's guarded reaction reads: 'clear' (spelled out), 'standard' or 'subtle' (terse). */
+  readonly coverCueClarity: 'clear' | 'standard' | 'subtle';
+  /**
+   * When the player gets to see that a revision made earlier predictions stale: 'immediate' (Easy/Medium), or
+   * 'on_contradiction' (Hard: only after discovering an account that contradicts it, or an official saying so).
+   */
+  readonly revisionDisclosure: 'immediate' | 'on_contradiction';
+
+  // ---- 12. Later Acts (read by nothing yet) ---------------------------------------------
   /** 0..1. How clearly suspicious behaviour and threats will be signposted. */
   readonly threatDetectionAssistance: number;
   /** Scales how severe poor polling-unit readiness will be in later crises. */
@@ -141,6 +154,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     moodDegradationMultiplier: 0.6,
     moodRecoveryMultiplier: 1.5,
     moodSpreadMultiplier: 0.6,
+    coverSignalScale: 0.8,
+    coverCueClarity: 'clear',
+    revisionDisclosure: 'immediate',
     threatDetectionAssistance: 1,
     futureReadinessPressure: 0.75,
   },
@@ -176,6 +192,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     moodDegradationMultiplier: 1,
     moodRecoveryMultiplier: 1,
     moodSpreadMultiplier: 1,
+    coverSignalScale: 1,
+    coverCueClarity: 'standard',
+    revisionDisclosure: 'immediate',
     threatDetectionAssistance: 0.6,
     futureReadinessPressure: 1,
   },
@@ -210,6 +229,9 @@ export const DIFFICULTY_PROFILES: Readonly<Record<DifficultyLevel, DifficultyPro
     moodDegradationMultiplier: 1.4,
     moodRecoveryMultiplier: 0.7,
     moodSpreadMultiplier: 1.6,
+    coverSignalScale: 1.2,
+    coverCueClarity: 'subtle',
+    revisionDisclosure: 'on_contradiction',
     threatDetectionAssistance: 0.3,
     futureReadinessPressure: 1.3,
   },

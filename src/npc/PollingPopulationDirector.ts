@@ -223,6 +223,9 @@ const APPROACH_RADIUS = 1.3;
  * Coordinates civilian arrivals, queue replenishment, post-vote dispersion,
  * conversational social grouping, and performance caps.
  */
+/** A person who cut the player off comes back after about 45 fictional minutes (Prompt 43). */
+export const WITHDRAW_RETURN_SECONDS = 2700;
+
 export class PollingPopulationDirector {
   readonly events = new TypedEmitter<PopulationDirectorEvents>();
   readonly roster: NpcRoster;
@@ -245,6 +248,8 @@ export class PollingPopulationDirector {
   }
   private readonly assignedIntentions = new Map<string, PostVoteIntention>();
   private readonly forcedIntentions = new Map<string, { intention: PostVoteIntention; dwellSeconds?: number; returnAtSeconds?: number }>();
+  /** People who cut the player off (Prompt 43) and should walk away once nothing else holds them: body id -> return delay. */
+  private readonly withdrawals = new Map<string, number>();
   private readonly departureCooldowns = new Map<string, number>();
   private deferredReturnCount = 0;
 
@@ -279,6 +284,8 @@ export class PollingPopulationDirector {
       this.config.arrivalIntervalSeconds[1],
     );
 
+    // People released from the line get the same post-vote rules as everyone else (scenario schedules included).
+    this.queue.setPostVoteHandler((c) => this.handlePostVote(c));
     this.seedInitialPopulation();
   }
 
@@ -587,6 +594,7 @@ export class PollingPopulationDirector {
     if (this.paused || !(dt > 0) || !Number.isFinite(dt)) return;
 
     this.updateRoutines();
+    this.updateWithdrawals();
     this.updateArrivals(dt);
     this.updateCiviliansFlow(dt);
     this.updateSocialGroups(dt);
@@ -637,6 +645,7 @@ export class PollingPopulationDirector {
     this.absent.clear();
     this.assignedIntentions.clear();
     this.forcedIntentions.clear();
+    this.withdrawals.clear();
     this.departureCooldowns.clear();
     this.deferredReturnCount = 0;
     this.nextRoutineCheck = 0;
@@ -656,10 +665,12 @@ export class PollingPopulationDirector {
   }
 
   dispose(): void {
+    this.queue.setPostVoteHandler(null);
     this.roster.dispose();
     this.absent.clear();
     this.assignedIntentions.clear();
     this.forcedIntentions.clear();
+    this.withdrawals.clear();
     this.departureCooldowns.clear();
     this.deferredReturnCount = 0;
     this.socialGroups.length = 0;
@@ -745,6 +756,10 @@ export class PollingPopulationDirector {
       // Offstage re-entry only: no visible body is relocated. Keep voter flags and identity.
       c.x = spawn.x; c.z = spawn.z; c.yaw = spawn.yaw;
       c.hasReturned = true;
+      // Back for the rest of their routine window: the step-out deadline and return time are spent, so the routine
+      // check does not send them straight out again (a later departure is then ordinary and final).
+      c.dwellDeadline = Infinity;
+      c.returnAt = null;
       const target = c.hasVoted ? this.queue.pickObservationPose(c.id) : { ...this.queue.approachPoint(), yaw: Math.PI };
       c.walkTo(target, c.hasVoted ? 'staying_to_observe' : 'arriving', getEntranceRouteTo(spawn, target));
       this._civilians.push(c);
@@ -1155,6 +1170,15 @@ export class PollingPopulationDirector {
         ? forced.returnAtSeconds - departTime
         : (30 + hash * 20) * 60;
       const returnAt = forced?.returnAtSeconds ?? (departTime + returnInterval);
+      if (returnAt <= departTime + 10) {
+        // Voted after their planned step-out was already over (a scenario's fixed return time): they are simply here
+        // for the rest of their day instead of leaving and "returning" in the past.
+        civilian.dwellDeadline = Infinity;
+        civilian.returnAt = null;
+        if (id) this.roster.setRoutine(id, { protected: false, windows: [{ from: 0, until: 86400 }] });
+        this.assignPostVoteActivity(civilian);
+        return;
+      }
 
       civilian.dwellDeadline = departTime;
       civilian.returnAt = returnAt;
@@ -1272,6 +1296,48 @@ export class PollingPopulationDirector {
       }
     }
     this.events.emit('changed', {});
+  }
+
+  /**
+   * Someone cut the player off (Prompt 43): they step out of the polling area and come back later, like any
+   * leave-and-return person (same body, identity and memory; no second vote; someone who had not voted yet comes back
+   * to vote). It never overrides the voter lifecycle: a person in the line, at a station, holding a ballot, held in a
+   * conversation or by a scenario, or reserved in the line, leaves only once those owners are done with them (for a
+   * voter, right after depositing). A return later than the routine allows becomes "gone" through the normal absent
+   * rules. Idempotent per body.
+   */
+  withdrawFromPlayer(civilianId: string, returnAfterSeconds = WITHDRAW_RETURN_SECONDS): void {
+    const c = this._civilians.find((civ) => civ.id === civilianId);
+    if (!c || c.state === 'departed' || c.state === 'leaving' || c.state === 'leaving_polling_area') return;
+    this.withdrawals.set(civilianId, Math.max(60, returnAfterSeconds));
+    this.updateWithdrawals();
+  }
+
+  /** Cheap: the map is almost always empty. Runs every frame so a released person walks off at once. */
+  private updateWithdrawals(): void {
+    if (this.withdrawals.size === 0) return;
+    const now = this.nowSeconds();
+    for (const [civilianId, returnAfter] of [...this.withdrawals]) {
+      const c = this._civilians.find((civ) => civ.id === civilianId);
+      if (!c || c.state === 'departed' || c.state === 'leaving' || c.state === 'leaving_polling_area') {
+        this.withdrawals.delete(civilianId);
+        continue;
+      }
+      if (c.hasBallot || c.isHeld || c.exception || this.queue.reservedSlotOf(c.id) >= 0) continue;
+      if (!['loitering', 'socializing', 'staying_to_observe'].includes(c.state)) continue;
+      this.withdrawals.delete(civilianId);
+      for (const group of this.socialGroups) {
+        const index = group.members.indexOf(c);
+        if (index >= 0) group.members.splice(index, 1);
+      }
+      const returnAt = now + returnAfter;
+      c.dwellDeadline = now;
+      c.returnAt = returnAt;
+      const id = this.roster.idForBody(c.id);
+      if (id) this.roster.setRoutine(id, { protected: false, windows: [{ from: 0, until: now + 10 }, { from: returnAt, until: 86400 }] });
+      c.leave(this.exitRoute);
+      this.events.emit('changed', {});
+    }
   }
 
   /** Dev/test fixture: signal the counting milestone to transition post-vote crowd to orderly observation. */

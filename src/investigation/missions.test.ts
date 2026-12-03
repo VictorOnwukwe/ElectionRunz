@@ -137,7 +137,9 @@ describe('evidence: provenance, repeats, conflicts', () => {
   it('shows conflicting accounts as disputed, and disproven sticks', () => {
     const r = rig();
     r.tell('npc_observer_01', 'know_observer_overheard_close'); // window near close
-    r.tell('npc_resident_01', 'know_resident_overheard_midday'); // window midday: contradicts
+    // Window midday: contradicts. The resident holds this only in another variant, so dialogue could not disclose it
+    // here (Prompt 43 guard); record it straight into the evidence owner to set up the conflict.
+    r.rt.evidence.record('npc_resident_01', 'know_resident_overheard_midday', 0);
     expect(r.rt.evidence.claimStatus('claim_disruption_near_close')).toBe('disputed');
     expect(r.rt.evidence.claimStatus('claim_disruption_midday')).toBe('disputed');
     const j = r.rt.journal({ showOutdated: true });

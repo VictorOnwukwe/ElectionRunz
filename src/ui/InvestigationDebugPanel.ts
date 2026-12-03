@@ -1,3 +1,4 @@
+import type { CoverIntegrity } from '../investigation/CoverIntegrity';
 import type { InvestigationRuntime } from '../investigation/InvestigationRuntime';
 import type { ScenarioSession } from '../investigation/ScenarioSession';
 import { normaliseRunSeed, plannedPresence } from '../investigation/ScenarioGenerator';
@@ -15,6 +16,13 @@ export interface InvestigationDebugPanelOptions {
   readonly restartWith: (seed: string, variant: VariantTemplateId | undefined) => void;
   /** Makes the nearest cast person disclose what they hold (dev shortcut until authored investigative dialogue). */
   readonly tellNearest: () => string;
+  /** Hidden cover (Prompt 43), shown here only. */
+  readonly cover?: CoverIntegrity;
+  readonly revisionDisclosure?: () => 'immediate' | 'on_contradiction';
+  /** Opens the dev investigative fixture conversation with the nearest person. */
+  readonly investigateNearest?: () => string;
+  /** Reports held claims to an official (dev stand-in for the in-world report). */
+  readonly reportFindings?: () => string;
 }
 
 /**
@@ -82,6 +90,8 @@ export class InvestigationDebugPanel {
       }),
     );
     controls.appendChild(this.button('Tell nearest', () => this.flash(options.tellNearest())));
+    if (options.investigateNearest) controls.appendChild(this.button('Investigate nearest', () => this.flash(options.investigateNearest!())));
+    if (options.reportFindings) controls.appendChild(this.button('Report findings', () => this.flash(options.reportFindings!())));
     this.bodyEl.appendChild(controls);
     this.statusEl = document.createElement('div');
     this.bodyEl.appendChild(this.statusEl);
@@ -123,7 +133,20 @@ export class InvestigationDebugPanel {
       }),
       `clues: ${(g.content.clues ?? []).map((c) => `${c.objectiveId.replace('obj_', '')}→${c.sourceRoleId}:${c.textKey.split('.').slice(-2).join('.')}`).join(' | ')}`,
     ];
+    if (g.revision) lines.push(`revision: ${g.revision.variantId} (latest start ${hhmm(g.revision.latestAtMinutes)})`);
+    else lines.push('revision: none (benign variant)');
     if (session.isActive) {
+      const sc = runtime.scenarioState;
+      lines.push(`scenario: ${sc?.variantId ?? '-'} rev ${sc?.revision ?? 0}${sc?.lastRevisionAtSeconds != null ? ` @${Math.round(sc.lastRevisionAtSeconds / 60)}m` : ''}`);
+      const cover = this.options.cover;
+      if (cover) {
+        lines.push(`cover: ${cover.state} ${cover.exposure.toFixed(0)}/100${cover.exposedAtSeconds !== null ? ` exposed@${Math.round(cover.exposedAtSeconds / 60)}m` : ''}`);
+        for (const e of cover.log.slice(-4)) lines.push(`  ${Math.round(e.atSeconds / 60)}m ${e.text}`);
+      }
+      const disclosure = this.options.revisionDisclosure?.() ?? 'immediate';
+      const visible = runtime.revisionVisible(disclosure);
+      const j = runtime.journal({ showOutdated: visible });
+      lines.push(`player sees (${disclosure}, revision ${visible ? 'visible' : 'not visible'}): ${j.objectives.map((o) => `${o.objectiveId.replace('obj_', '')}=${o.status}`).join(' ') || '-'} · clues ${j.clues.length}`);
       const statuses = runtime.missions.statuses();
       lines.push(`objectives: ${Object.entries(statuses).map(([id, s]) => `${id.replace('obj_', '')}=${s}`).join(' ')}`);
       const records = runtime.evidence.records();
@@ -145,4 +168,8 @@ export class InvestigationDebugPanel {
     b.addEventListener('click', fn);
     return b;
   }
+}
+
+function hhmm(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }

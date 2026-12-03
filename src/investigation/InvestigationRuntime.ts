@@ -1,6 +1,7 @@
 import { TypedEmitter } from '../core/TypedEmitter';
 import {
   INVESTIGATION_SNAPSHOT_VERSION,
+  type Allegiance,
   type ClaimId,
   type InvestigationContent,
   type InvestigationDomainEvent,
@@ -47,6 +48,8 @@ export class InvestigationRuntime {
   private content: InvestigationContent = EMPTY_INVESTIGATION;
   private scenario: ScenarioState | null = null;
   private deduper = new EventDeduper();
+  /** Player-known (Hard): an official said an earlier account no longer matches what they are hearing. */
+  private outdatedReported = false;
   private offs: (() => void)[] = [];
   evidence!: EvidenceJournal;
   missions!: MissionGraph;
@@ -66,6 +69,7 @@ export class InvestigationRuntime {
     this.content = content;
     this.scenario = scenario;
     this.deduper = new EventDeduper();
+    this.outdatedReported = false;
     this.evidence = new EvidenceJournal(content, () => this.scenario?.revision ?? 0);
     this.missions = new MissionGraph(content, this.evidence, {
       clockMinutes: () => this.world.clockMinutes(),
@@ -87,6 +91,7 @@ export class InvestigationRuntime {
   /** Back to nothing learned and every objective at its start, keeping the loaded content and scenario. */
   reset(): void {
     this.deduper.reset();
+    this.outdatedReported = false;
     this.evidence.reset();
     this.missions.reset();
     this.missions.evaluate(this.atSeconds());
@@ -106,6 +111,16 @@ export class InvestigationRuntime {
 
   // ------------------------------------------------------------------ inputs
 
+  /** Hidden: the person's allegiance in the running variant, or null when not part of the scenario (cover only). */
+  allegianceOf(npcId: NpcId): Allegiance | null {
+    return this.variant()?.assignments.find((a) => a.npcId === npcId)?.allegiance ?? null;
+  }
+
+  /** Hidden: the knowledge this person holds in the running variant (dev tooling and outcomes only). */
+  heldKnowledge(npcId: NpcId): readonly KnowledgeId[] {
+    return this.variant()?.assignments.find((a) => a.npcId === npcId)?.knowledgeIds ?? [];
+  }
+
   /** Whether this person holds this knowledge in the running scenario variant (hidden; for dialogue outcomes only). */
   knows(npcId: NpcId, knowledgeId: KnowledgeId): boolean {
     return this.variant()?.assignments.some((a) => a.npcId === npcId && a.knowledgeIds.includes(knowledgeId)) ?? false;
@@ -116,7 +131,11 @@ export class InvestigationRuntime {
    * pair are both deduplicated). Cover signals are not ours (Prompt 42). Returns whether anything was recorded.
    */
   handleDialogueDomain(event: InvestigationDomainEvent): boolean {
-    if (event.type !== 'knowledge_disclosed' || !this.deduper.accept(event.eventId)) return false;
+    if (event.type !== 'knowledge_disclosed') return false;
+    // Only what the person holds in the RUNNING variant can become evidence: after a revision, a stale disclosure
+    // (e.g. a replayed event from before it) must not be recorded as fresh.
+    if (this.scenario && !this.knows(event.npcId, event.knowledgeId)) return false;
+    if (!this.deduper.accept(event.eventId)) return false;
     return this.evidence.record(event.npcId, event.knowledgeId, event.atSeconds) !== null;
   }
 
@@ -125,8 +144,35 @@ export class InvestigationRuntime {
     return status === 'active' ? this.missions.requestActive(objectiveId) : false;
   }
 
-  report(claimId: ClaimId, toRoleId: RoleId): ReportResult {
-    return this.missions.report(claimId, toRoleId, this.atSeconds());
+  /**
+   * Reports a claim. Reporting something a revision made stale is refused with `outdated`: the official says it no
+   * longer matches what they are hearing, which is also how a Hard player can discover the change (Prompt 43).
+   */
+  report(claimId: ClaimId, toRoleId: RoleId): ReportResult | { readonly ok: false; readonly reason: 'outdated' } {
+    const result = this.missions.report(claimId, toRoleId, this.atSeconds());
+    if (!result.ok && this.evidence.claimStatus(claimId) === 'outdated') {
+      if (!this.outdatedReported) {
+        this.outdatedReported = true;
+        this.events.emit('changed', {});
+      }
+      return { ok: false, reason: 'outdated' };
+    }
+    return result;
+  }
+
+  /**
+   * Whether the player has grounds to see the revision (outdated predictions, superseded objectives and the new
+   * lead). 'immediate' (Easy/Medium): as soon as it happens. 'on_contradiction' (Hard): only after the player holds
+   * a live account that contradicts a stale one, or an official refused a stale report. Never reads hidden truth.
+   */
+  revisionVisible(disclosure: 'immediate' | 'on_contradiction'): boolean {
+    if ((this.scenario?.revision ?? 0) === 0) return false;
+    if (disclosure === 'immediate' || this.outdatedReported) return true;
+    const records = this.evidence.records();
+    const stale = new Set(records.filter((r) => r.status === 'outdated').map((r) => r.claimId));
+    if (stale.size === 0) return false;
+    const contradicts = new Map(this.content.claims.map((c) => [c.id, c.contradicts ?? []]));
+    return records.some((r) => r.status !== 'outdated' && r.status !== 'disproven' && (contradicts.get(r.claimId) ?? []).some((c) => stale.has(c)));
   }
 
   /** Low-frequency tick (about once a second): windows closing and sources leaving need the clock, not an event. */
@@ -167,6 +213,7 @@ export class InvestigationRuntime {
       evidence: [...this.evidence.records()],
       processedEventIds: this.deduper.ids(),
       reportedUnverified: this.missions.reportedUnverified(),
+      ...(this.outdatedReported ? { outdatedReported: true } : {}),
     };
   }
 
@@ -176,6 +223,7 @@ export class InvestigationRuntime {
     if (!this.content.variants.some((v) => v.id === s.scenario.variantId)) return false;
     this.scenario = s.scenario;
     this.deduper = new EventDeduper(Array.isArray(s.processedEventIds) ? s.processedEventIds.filter((x) => typeof x === 'string') : []);
+    this.outdatedReported = s.outdatedReported === true;
     this.evidence.restore(s.evidence);
     this.missions.restore(s.objectives, s.reportedUnverified);
     this.missions.evaluate(this.atSeconds());

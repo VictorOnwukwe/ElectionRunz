@@ -57,9 +57,19 @@ export interface DialogueWorld {
   clockMinutes(): number;
   atSeconds(): number;
   scenarioRevision(): number;
+  /**
+   * Optional: a person who declines to talk right now although available (e.g. someone who cut the player off
+   * earlier, Prompt 43). Returns a short acknowledgement key, or null. Never a lock, never an effect.
+   */
+  declines?(npcId: NpcId): TextKey | null;
 }
 
-export type DialogueEndReason = 'completed' | 'user' | 'walked_away' | 'npc_unavailable' | 'interrupted' | 'reset';
+/** `withdrew`: the person cut the conversation short (a guarded reaction, Prompt 43); not resumable. */
+export type DialogueEndReason = 'completed' | 'user' | 'walked_away' | 'npc_unavailable' | 'interrupted' | 'reset' | 'withdrew';
+
+/** The single choice offered while a person is cutting the conversation short. */
+export const REACTION_LEAVE_CHOICE_ID = 'c_reaction_leave';
+const REACTION_LEAVE_TEXT_KEY = 'dialogue.cover.c_ok';
 
 export type DialogueStartResult =
   | { readonly ok: true; readonly resumed: boolean }
@@ -129,6 +139,8 @@ interface Active {
   nodeId: DialogueNodeId;
   /** Familiarity as it stood before this conversation began, so the opening line does not count itself. */
   readonly familiarityAtStart: number;
+  /** A reaction shown in place of the next line (set by `react`, cleared by the next choice). */
+  reaction: { readonly lineKey: TextKey; readonly end: boolean } | null;
 }
 
 export class DialogueEngine {
@@ -195,7 +207,24 @@ export class DialogueEngine {
     if (!a) return null;
     const node = this.node(a.graph.id, a.nodeId);
     if (!node) return null;
-    return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey: this.lineKeyFor(a.npcId, node), choices: this.visibleChoices(a.npcId, node) };
+    if (a.reaction?.end) {
+      // The person is cutting the conversation short: their reaction and one way out, nothing else on offer.
+      return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey: a.reaction.lineKey, choices: [{ id: REACTION_LEAVE_CHOICE_ID, textKey: REACTION_LEAVE_TEXT_KEY, intent: 'greeting' }] };
+    }
+    const lineKey = a.reaction?.lineKey ?? this.lineKeyFor(a.npcId, node);
+    return { npcId: a.npcId, dialogueId: a.graph.id, nodeId: node.id, lineKey, choices: this.visibleChoices(a.npcId, node) };
+  }
+
+  /**
+   * Shows a reaction from the person in place of their next line (Prompt 43: a hidden antagonist turning guarded).
+   * Called by the game while handling the choice's domain event. `end`: the person cuts the conversation short,
+   * offering only a way out. Ignored when no conversation with this person is open. Changes no state but the view.
+   */
+  react(npcId: NpcId, lineKey: TextKey, end: boolean): boolean {
+    const a = this.active;
+    if (!a || a.npcId !== npcId) return false;
+    a.reaction = { lineKey, end };
+    return true;
   }
 
   // ------------------------------------------------------------------ control
@@ -219,11 +248,17 @@ export class DialogueEngine {
       this.events.emit('deferred', { npcId, availability, deferKey });
       return { ok: false, reason: 'deferred', deferKey };
     }
+    const declined = this.world.declines?.(npcId) ?? null;
+    if (declined) {
+      // Still a safe, brief acknowledgement: no effects, nothing recorded, no cover change.
+      this.events.emit('deferred', { npcId, availability, deferKey: declined });
+      return { ok: false, reason: 'deferred', deferKey: declined };
+    }
     const saved = options.resume === false ? undefined : this.resume.get(this.resumeKey(npcId, dialogueId));
     const resumed = saved !== undefined && this.node(dialogueId, saved) !== undefined;
     // Familiarity is captured before this meeting is counted: a first greeting must not read as a return visit.
     const familiarityAtStart = this.social.familiarity(npcId);
-    this.active = { npcId, graph, nodeId: resumed ? saved : graph.entryNodeId, familiarityAtStart };
+    this.active = { npcId, graph, nodeId: resumed ? saved : graph.entryNodeId, familiarityAtStart, reaction: null };
     this.resume.delete(this.resumeKey(npcId, dialogueId));
     // One new meeting counts towards familiarity at most once; continuing an interrupted talk only updates the time.
     this.social.noteConversation(npcId, this.world.atSeconds(), { resumed });
@@ -239,9 +274,16 @@ export class DialogueEngine {
   choose(choiceId: ChoiceId): boolean {
     const a = this.active;
     if (!a) return false;
+    if (a.reaction?.end) {
+      // Only the way out is offered while the person is cutting the conversation short.
+      if (choiceId !== REACTION_LEAVE_CHOICE_ID) return false;
+      this.finish('withdrew', false);
+      return true;
+    }
     const node = this.node(a.graph.id, a.nodeId);
     if (!node || !this.visibleChoices(a.npcId, node).some((c) => c.id === choiceId)) return false;
     const choice = node.choices.find((c) => c.id === choiceId)!;
+    a.reaction = null; // A previous reaction applied to the previous line only.
 
     this.events.emit('chose', { npcId: a.npcId, choiceId, intent: choice.intent });
     const firstTime = !this.hasTaken(a.npcId, choiceId);
@@ -250,6 +292,11 @@ export class DialogueEngine {
 
     const discloses = (choice.effects ?? []).some((e) => e.kind === 'disclose');
     const next = discloses && !heldKnowledge && choice.withheldNext !== undefined ? choice.withheldNext : choice.next;
+    // A reaction raised while applying effects is shown even when the choice would have ended the conversation.
+    if (a.reaction && (next === DIALOGUE_EXIT || !this.node(a.graph.id, next))) {
+      this.emitChanged();
+      return true;
+    }
     if (next === DIALOGUE_EXIT || !this.node(a.graph.id, next)) {
       this.finish('completed', true);
       return true;
@@ -354,7 +401,7 @@ export class DialogueEngine {
     const a = this.active;
     if (!a) return;
     this.active = null; // Lock released first so a listener may start another conversation.
-    const resumable = !completed && reason !== 'reset' && a.nodeId !== a.graph.entryNodeId;
+    const resumable = !completed && reason !== 'reset' && reason !== 'withdrew' && a.nodeId !== a.graph.entryNodeId;
     if (resumable) this.resume.set(this.resumeKey(a.npcId, a.graph.id), a.nodeId);
     this.lastViewKey = '';
     this.events.emit('ended', { npcId: a.npcId, dialogueId: a.graph.id, reason: completed ? 'completed' : reason });

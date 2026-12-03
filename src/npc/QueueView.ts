@@ -35,7 +35,14 @@ interface Figure {
   readonly phoneMesh: THREE.Mesh;
   readonly phase: number;
   readonly swayAmount: number;
+  /** Visual-only reaction (Prompt 43): the person turns away from the player until this time. */
+  reactUntil?: number;
 }
+
+/** How long a guarded person keeps their shoulder turned. */
+const REACTION_SECONDS = 4;
+/** How far they turn away (radians). */
+const REACTION_TURN = Math.PI * 0.6;
 
 /**
  * Draws the queue and ambient civilians: a blockout figure per civilian, and a ground ring showing
@@ -127,6 +134,15 @@ export class QueueView {
 
   setFidget(get: () => number): void {
     this.fidget = get;
+  }
+
+  /**
+   * Visual only: the person turns their shoulder away for a few seconds (a guarded reaction). Changes no state:
+   * position, yaw, routine and queue place stay with the population owner. Unknown ids are ignored.
+   */
+  react(civilianId: string, seconds = REACTION_SECONDS): void {
+    const f = this.figuresByCivilianId.get(civilianId);
+    if (f) f.reactUntil = this.elapsed + seconds;
   }
 
   update(dt: number): void {
@@ -235,6 +251,8 @@ export class QueueView {
         f.body.position.y = Math.abs(Math.sin(t * 7 + f.phase)) * 0.05;
         f.body.rotation.set(0, 0, Math.sin(t * 7 + f.phase) * 0.03);
         f.root.rotation.y = c.yaw;
+        // Walking off ends the shoulder-turn: they face where they are going.
+        f.reactUntil = undefined;
       } else {
         // Standing: a slow weight shift and a tiny turn of the shoulders.
         f.body.position.y = 0;
@@ -244,6 +262,16 @@ export class QueueView {
           Math.sin(sway * 0.7 + f.phase) * f.swayAmount * fidget,
         );
         f.root.rotation.y = c.yaw;
+        if (f.reactUntil !== undefined) {
+          const left = f.reactUntil - t;
+          if (left <= 0) f.reactUntil = undefined;
+          else {
+            // Ease in over the first half second and back out over the last one; a slight lean back.
+            const k = Math.min(1, (REACTION_SECONDS - left) / 0.5, left / 1);
+            f.root.rotation.y = c.yaw + REACTION_TURN * k;
+            f.body.rotation.x = -0.08 * k;
+          }
+        }
       }
     }
 

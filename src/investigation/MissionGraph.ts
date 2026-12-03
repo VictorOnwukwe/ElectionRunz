@@ -249,7 +249,9 @@ export class MissionGraph {
 
     if (status === 'locked') {
       const opened = o.window?.opensAtMinutes === undefined || minutes >= o.window.opensAtMinutes;
-      if (closed && !o.startsLocked) return this.close(o);
+      // A recovery objective waiting on a revision that never came is not part of this run: its window closing is
+      // not a failure (it would otherwise hold the mission at partial).
+      if (closed && !o.startsLocked && !this.dormant(o.id)) return this.close(o);
       // A prerequisite that ended without being met (expired, superseded) can never unlock this: end it too, so the
       // mission reaches a terminal standing instead of waiting forever.
       if (!o.startsLocked && o.prerequisites.some((p) => this.state.get(p) === 'expired' || this.state.get(p) === 'superseded')) {
@@ -329,7 +331,10 @@ export class MissionGraph {
     // Recovery objectives that were never opened are not part of this run's path, so they do not hold the mission open.
     const states = m.objectives.map((o) => ({ o, s: this.state.get(o.id) ?? 'locked' })).filter((x) => !this.dormant(x.o.id));
     if (states.length === 0) return 'locked';
-    const essential = states.some((x) => x.o.essential) ? states.filter((x) => x.o.essential) : states;
+    const all = states.some((x) => x.o.essential) ? states.filter((x) => x.o.essential) : states;
+    // A superseded objective no longer applies: a revision replaced it with a recovery path, so it is judged by that
+    // path, not counted as unmet (unless everything was superseded, which the revision rule never allows).
+    const essential = all.some((x) => x.s !== 'superseded') ? all.filter((x) => x.s !== 'superseded') : all;
     const terminal = (s: ObjectiveStatus) => TERMINAL_OBJECTIVE_STATUSES.includes(s);
     if (essential.every((x) => terminal(x.s))) {
       if (essential.every((x) => x.s === 'resolved')) return 'complete';

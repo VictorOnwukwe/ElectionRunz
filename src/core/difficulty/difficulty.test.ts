@@ -109,6 +109,7 @@ describe('difficulty profiles', () => {
     const up: (keyof DifficultyProfile)[] = [
       'tutorialHintDelaySeconds', 'secondaryIssueChance', 'incidentRateMultiplier', 'trustLossMultiplier',
       'maxConcurrentIncidents', 'overlapChance', 'arrivalPressureMultiplier', 'arrivalBurstMultiplier', 'futureReadinessPressure',
+      'coverSignalScale',
     ];
     const down: (keyof DifficultyProfile)[] = [
       'helpMarkerScale', 'frustrationIntervalSeconds', 'npcCooperation', 'incidentCooldownMultiplier',

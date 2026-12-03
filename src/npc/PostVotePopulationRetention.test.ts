@@ -216,6 +216,78 @@ describe('Post-Vote Population Retention (Prompt 41)', () => {
     expect(['arriving', 'socializing', 'staying_to_observe', 'loitering']).toContain(returnedCiv!.state);
   });
 
+  it('someone released from the line gets the post-vote rules: a stays-all-day cast member is still there hours later', () => {
+    let now = 3600;
+    const { director, queue } = makeDirector(undefined, undefined, () => now);
+    const civ = director.civilians.find((c) => !c.hasVoted && (c.state === 'queued' || c.state === 'moving_forward'))!;
+    expect(civ).toBeDefined();
+    director.forceIntention(civ.id, 'long_stay'); // what a scenario's stays_all_day schedule does
+
+    // Line -> accreditation -> booth -> ballot box, with the real queue and journey.
+    for (let i = 0; i < 20 * 600 && !civ.hasVoted; i++) {
+      now += 0.05;
+      queue.update(0.05, 0, 30);
+      director.update(0.05);
+    }
+    expect(civ.hasVoted).toBe(true);
+    expect(civ.postVoteIntention).toBe('long_stay');
+    expect(civ.dwellDeadline).toBe(Infinity);
+
+    // Hours later (well past an ordinary voter's routine), they have not been sent home.
+    for (let i = 0; i < 400; i++) {
+      now += 30;
+      queue.update(0.05, 0, 30);
+      director.update(0.05);
+    }
+    expect(director.civilians.some((c) => c.id === civ.id)).toBe(true);
+    expect(civ.state).not.toBe('leaving');
+    const npcId = director.roster.idForBody(civ.id)!;
+    expect(director.roster.availability(npcId)).not.toBe('gone');
+  });
+
+  it('a fixed return time that has already passed when they vote does not crash: they simply stay', () => {
+    const now = 9000; // after a scenario's 7200 s planned return
+    const { director, queue } = makeDirector(undefined, undefined, () => now);
+    const civ = director.civilians[0]!;
+    queue.unregisterCivilian(civ.id);
+    director.forceIntention(civ.id, 'leave_and_return', { dwellSeconds: 600, returnAtSeconds: 7200 });
+    civ.hasVoted = true;
+    expect(() => (director as unknown as { handlePostVote(c: Civilian): void }).handlePostVote(civ)).not.toThrow();
+    expect(civ.returnAt).toBeNull();
+    expect(civ.dwellDeadline).toBe(Infinity);
+    expect(director.roster.availability(director.roster.idForBody(civ.id)!)).not.toBe('gone');
+  });
+
+  it('someone who returns stays: the spent step-out deadline does not send them straight back out', () => {
+    let now = 1000;
+    const { director, queue } = makeDirector(undefined, undefined, () => now);
+    const civ = director.civilians[0]!;
+    queue.unregisterCivilian(civ.id);
+    director.forceIntention(civ.id, 'leave_and_return', { dwellSeconds: 10, returnAtSeconds: 1200 });
+    civ.hasVoted = true;
+    (director as unknown as { handlePostVote(c: Civilian): void }).handlePostVote(civ);
+    now = 1015;
+    director.update(1);
+    civ.state = 'departed';
+    director.update(1);
+    now = 1205;
+    director.update(1);
+    const back = director.civilians.find((c) => c.id === civ.id)!;
+    expect(back.hasReturned).toBe(true);
+    expect(back.returnAt).toBeNull();
+    // Settled at their spot, then an hour of routine checks later they are still here.
+    back.x = back.destination.x;
+    back.z = back.destination.z;
+    back.state = 'staying_to_observe';
+    (back as unknown as { moving: boolean }).moving = false;
+    for (let i = 0; i < 360; i++) {
+      now += 10;
+      director.update(0.05);
+    }
+    expect(director.civilians.some((c) => c.id === civ.id)).toBe(true);
+    expect(back.state).not.toBe('leaving');
+  });
+
   it('maintains separate budget accounting and preserves throughput without evicting observers', () => {
     const { director } = makeDirector(undefined, {
       maxTotalCivilians: 8,

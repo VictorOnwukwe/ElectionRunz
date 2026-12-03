@@ -394,4 +394,6 @@ export interface InvestigationSnapshotV1 {
   readonly processedEventIds: readonly string[];
   /** Report objectives whose claim was reported while still unverified (Prompt 40). */
   readonly reportedUnverified?: readonly ObjectiveId[];
+  /** An official refused a report a revision had made stale (player-known; Hard disclosure, Prompt 43). */
+  readonly outdatedReported?: boolean;
 }

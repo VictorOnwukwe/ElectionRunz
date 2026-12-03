@@ -4,12 +4,17 @@ import {
   CAST_SLOT_ORDER,
   CAST_SLOTS,
   OPTIONAL_CAST_SLOTS,
+  CLAIM_PLANS_CHANGED,
   CLAIM_VISITORS,
   CLUE_TEXT_POOLS,
   OBJ_CORROBORATE,
   OBJ_HEAR,
   OBJ_PURPOSE,
+  OBJ_RECHECK,
   OBJ_REPORT,
+  OBJ_REPORT_REVISED,
+  REVISION_SLOTS,
+  REVISION_SUPERSEDES,
   REPORT_ROLE,
   SCENARIO_CLAIMS,
   SCENARIO_MISSION_ID,
@@ -18,6 +23,7 @@ import {
   SLOT_KNOWLEDGE,
   VARIANT_TEMPLATE_IDS,
   VARIANT_TEMPLATES,
+  revisionVariantId,
   scenarioObjectives,
   type CastSlotId,
   type ClueKind,
@@ -112,6 +118,11 @@ export interface GeneratedScenario {
   readonly scenario: ScenarioState;
   readonly cast: readonly CastBinding[];
   readonly officialIds: readonly string[];
+  /**
+   * The one authored revision for this run (credible variants only; null for the benign variant), with the latest
+   * fictional minute it may start. Prevalidated with the rest of the content, never generated at runtime.
+   */
+  readonly revision: { readonly variantId: string; readonly latestAtMinutes: number } | null;
 }
 
 export type ScenarioIssueCode =
@@ -126,7 +137,8 @@ export type ScenarioIssueCode =
   | 'truth_unknowable'
   | 'antagonist_has_knowledge'
   | 'threat_mismatch'
-  | 'duplicate_cast';
+  | 'duplicate_cast'
+  | 'revision_unrecoverable';
 
 export interface ScenarioIssue {
   readonly code: ScenarioIssueCode;
@@ -162,7 +174,7 @@ export function generateScenario(
     }
     const structural = validateInvestigationContent(built.content, { hasTextKey: options.hasTextKey });
     const issues: ScenarioIssue[] = structural.map((i) => ({ code: 'content_invalid', message: `${i.code} at ${i.path}: ${i.message}` }));
-    issues.push(...checkScenarioSolvability(built, options));
+    issues.push(...checkScenarioSolvability(built, options), ...checkRevisionSolvability(built, options));
     if (issues.length === 0) return { ok: true, scenario: built };
     last = issues;
   }
@@ -237,6 +249,34 @@ function buildScenario(
   }));
   const variant: ScenarioVariantDef = { id: template.id, threat: template.threat, truth, assignments };
 
+  // 2b. The one authored revision (credible only). Seen facts and everyone else's knowledge stay; the old purpose
+  //     prediction stops being true and the insider/confirmer now hold the changed plans (firsthand, own groups).
+  let revised: ScenarioVariantDef | null = null;
+  if (template.revision) {
+    const revisedKnowledge = new Map<CastSlotId, string>();
+    for (const slot of REVISION_SLOTS) {
+      if (!chosen.has(slot)) continue;
+      const id = `know_${slot}_r1`;
+      knowledge.push({ id, claimId: CLAIM_PLANS_CHANGED, access: 'firsthand', independenceGroupId: `grp_${slot}` });
+      revisedKnowledge.set(slot, id);
+    }
+    const revisedTruth: Record<string, boolean> = {};
+    for (const c of SCENARIO_CLAIMS) revisedTruth[c.id] = c.id === CLAIM_VISITORS || c.id === CLAIM_PLANS_CHANGED;
+    revised = {
+      id: revisionVariantId(template.id),
+      threat: template.threat,
+      revisionOf: template.id,
+      truth: revisedTruth,
+      assignments: cast.map((b) => ({
+        npcId: b.npcId,
+        allegiance: b.slot === 'antagonist' ? 'fictional_antagonist' : 'civilian',
+        knowledgeIds: revisedKnowledge.has(b.slot) ? [revisedKnowledge.get(b.slot)!] : b.knowledgeIds,
+      })),
+      supersedes: REVISION_SUPERSEDES,
+      opens: [OBJ_RECHECK],
+    };
+  }
+
   // 3. Clues: the first lead points at witness_a or (sometimes) the echo who repeats them; corroboration at a
   //    reliable independent witness; purpose at the insider. Wording is drawn per visible role.
   const reliable = (slot: CastSlotId) => chosen.has(slot) && SCHEDULE_PRESETS[schedules.get(slot)!].intention === 'long_stay';
@@ -259,6 +299,8 @@ function buildScenario(
     clue(OBJ_PURPOSE, purpose, 'purpose', 'insider'),
     // Once the purpose is known, the report needs it corroborated: point at the second firsthand source.
     clue(OBJ_REPORT, purpose, 'purpose', 'confirmer'),
+    // The new lead after a revision (only visible once a recovery objective is open).
+    ...(revised ? [clue(OBJ_RECHECK, CLAIM_PLANS_CHANGED, 'revised', 'insider'), clue(OBJ_REPORT_REVISED, CLAIM_PLANS_CHANGED, 'revised', 'confirmer')] : []),
   ].filter((c): c is ClueDef => c !== null);
 
   const profile = (c: CastCandidate): NpcProfile => ({ id: c.npcId, roleId: c.roleId, personalityId: c.personalityId, scheduleId: c.scheduleId });
@@ -266,7 +308,7 @@ function buildScenario(
     npcs: [...[...chosen.values()].map(profile), ...officials.map(profile)],
     claims: SCENARIO_CLAIMS,
     knowledge,
-    variants: [variant],
+    variants: revised ? [variant, revised] : [variant],
     missions: [{ id: SCENARIO_MISSION_ID, kind: 'primary', titleKey: SCENARIO_MISSION_TITLE_KEY, objectives: scenarioObjectives(template) }],
     dialogues: [],
     clues,
@@ -280,6 +322,7 @@ function buildScenario(
     scenario: { seed, variantId: template.id, revision: 0, revisionCount: 0, lastRevisionAtSeconds: null },
     cast,
     officialIds: officials.map((o) => o.npcId),
+    revision: revised && template.revision ? { variantId: revised.id, latestAtMinutes: template.revision.latestAtMinutes } : null,
   };
 }
 
@@ -361,9 +404,17 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
     return groups;
   };
 
+  // Recovery objectives (locked until a revision opens them, or depending on one) belong to the revision check.
+  const defs = new Map(s.content.missions.flatMap((m) => m.objectives).map((o) => [o.id, o]));
+  const recoveryOnly = (id: string, seen = new Set<string>()): boolean => {
+    const o = defs.get(id);
+    if (!o || seen.has(id)) return false;
+    seen.add(id);
+    return !!o.startsLocked || o.prerequisites.some((p) => recoveryOnly(p, seen));
+  };
   for (const m of s.content.missions) {
     for (const o of m.objectives) {
-      if (!o.essential || o.startsLocked) continue;
+      if (!o.essential || recoveryOnly(o.id)) continue;
       const claimId = o.requirement.claimId;
       if (!variant.truth[claimId]) add('required_claim_false', `${o.id} requires "${claimId}", which is false in ${variant.id}`);
       const window: Interval = {
@@ -383,8 +434,10 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
   }
 
   const contradicts = new Map(s.content.claims.map((c) => [c.id, c.contradicts ?? []]));
+  // Only knowledge someone holds in the starting variant (revision-only knowledge is checked by the revision check).
+  const held = new Set(variant.assignments.flatMap((a) => a.knowledgeIds));
   for (const k of s.content.knowledge) {
-    if (variant.truth[k.claimId]) continue;
+    if (!held.has(k.id) || variant.truth[k.claimId]) continue;
     if (k.access !== 'belief') add('false_firsthand', `${k.id} holds false claim "${k.claimId}" as ${k.access}`);
     for (const other of contradicts.get(k.claimId) ?? []) {
       if (variant.truth[other] && sourcesFor(other, true, { from: start, until: end }).size === 0) {
@@ -398,5 +451,53 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
   if (variant.threat === 'credible' ? antagonists.length !== 1 : antagonists.length !== 0) {
     add('threat_mismatch', `${variant.threat} variant with ${antagonists.length} fictional antagonist(s)`);
   }
+  return issues;
+}
+
+/**
+ * The revision's recovery path must be attainable whenever a revision may start (Prompt 43): from the latest start
+ * minute to the recovery report's deadline, the changed plans need a reliable source (discover) and two reliable,
+ * independent firsthand sources (the report resolves only on a corroborated claim), and every observation the
+ * starting variant made true must stay true (seen facts never change).
+ */
+export function checkRevisionSolvability(s: GeneratedScenario, timing: ScenarioTiming): ScenarioIssue[] {
+  if (!s.revision) return [];
+  const issues: ScenarioIssue[] = [];
+  const add = (message: string) => issues.push({ code: 'revision_unrecoverable', message });
+  const base = s.content.variants.find((v) => v.id === s.templateId);
+  const revised = s.content.variants.find((v) => v.id === s.revision!.variantId);
+  if (!base || !revised) return [{ code: 'revision_unrecoverable', message: 'Revision variant missing' }];
+  const end = (timing.closeMinutes - timing.clockStartMinutes) * 60;
+  const minLead = timing.minLeadSeconds ?? 1800;
+  const toElapsed = (minutes: number) => (minutes - timing.clockStartMinutes) * 60;
+  const kById = new Map(s.content.knowledge.map((k) => [k.id, k]));
+  const scheduleOf = new Map(s.cast.map((b) => [b.npcId, b.schedule]));
+  const claimKind = new Map(s.content.claims.map((c) => [c.id, c.kind]));
+  for (const [claimId, isTrue] of Object.entries(base.truth)) {
+    if (isTrue && claimKind.get(claimId) === 'observation' && !revised.truth[claimId]) add(`Observation "${claimId}" would stop being true`);
+  }
+  const objectives = new Map(s.content.missions.flatMap((m) => m.objectives).map((o) => [o.id, o]));
+  for (const id of revised.opens ?? []) {
+    const o = objectives.get(id);
+    if (!o) add(`Recovery objective "${id}" is missing`);
+  }
+  const report = [...objectives.values()].find((o) => o.requirement.kind === 'report_claim' && o.requirement.claimId === CLAIM_PLANS_CHANGED);
+  if (!report?.window?.closesAtMinutes) {
+    add('Recovery report has no deadline');
+    return issues;
+  }
+  const window = { from: toElapsed(s.revision.latestAtMinutes), until: Math.min(end, toElapsed(report.window.closesAtMinutes)) };
+  if (window.until - window.from < minLead) add(`Only ${Math.round((window.until - window.from) / 60)} fictional minutes to recover after the latest revision`);
+  const groups = new Set<string>();
+  for (const a of revised.assignments) {
+    const schedule = scheduleOf.get(a.npcId);
+    const presence = schedule ? reliablePresence(schedule, end) : null;
+    if (!presence || Math.min(presence.until, window.until) - Math.max(presence.from, window.from) < minLead) continue;
+    for (const kid of a.knowledgeIds) {
+      const k = kById.get(kid);
+      if (k && k.claimId === CLAIM_PLANS_CHANGED && k.access === 'firsthand') groups.add(k.independenceGroupId);
+    }
+  }
+  if (groups.size < 2) add('The changed plans cannot be corroborated by two reliable independent sources after a revision');
   return issues;
 }

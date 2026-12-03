@@ -84,8 +84,14 @@ describe('seed sweep (Prompt 42 acceptance)', () => {
     for (const s of all) {
       const v = s.content.variants[0]!;
       const kById = new Map(s.content.knowledge.map((k) => [k.id, k]));
-      // Only rumours (beliefs) may be false; every observation and overheard intent is true.
-      for (const k of s.content.knowledge) if (k.access !== 'belief') expect(v.truth[k.claimId]).toBe(true);
+      // Only rumours (beliefs) may be false; every observation and overheard intent someone holds is true, in the
+      // starting variant and in the revision (Prompt 43).
+      for (const variant of s.content.variants) {
+        for (const kid of variant.assignments.flatMap((a) => a.knowledgeIds)) {
+          const k = kById.get(kid)!;
+          if (k.access !== 'belief') expect(variant.truth[k.claimId], `${variant.id} ${kid}`).toBe(true);
+        }
+      }
       // Exactly one fictional antagonist in credible variants, none in the benign one; never holding knowledge.
       const antagonists = v.assignments.filter((a) => a.allegiance === 'fictional_antagonist');
       expect(antagonists.length).toBe(s.threat === 'credible' ? 1 : 0);
@@ -99,8 +105,11 @@ describe('seed sweep (Prompt 42 acceptance)', () => {
       // The echo repeats witness_a: same independence group, so it can never corroborate.
       const echo = s.cast.find((b) => b.slot === 'echo');
       if (echo) expect(kById.get(echo.knowledgeIds[0]!)!.independenceGroupId).toBe('grp_witness_a');
-      // The journal-facing mission is identical in every variant (no variant leak through objective wording).
-      expect(s.content.missions[0]!.objectives.map((o) => `${o.id}:${o.textKey}`)).toEqual([
+      // The journal-facing mission is identical in every variant (no variant leak through objective wording). Credible
+      // runs also carry two recovery objectives, locked (and so never shown) unless the revision happens (Prompt 43).
+      const visible = s.content.missions[0]!.objectives.filter((o) => !o.startsLocked && !o.prerequisites.includes('obj_recheck_plans'));
+      expect(s.content.missions[0]!.objectives.length).toBe(s.threat === 'credible' ? 6 : 4);
+      expect(visible.map((o) => `${o.id}:${o.textKey}`)).toEqual([
         `${OBJ_HEAR}:inv.obj.hear_concern`,
         `${OBJ_CORROBORATE}:inv.obj.corroborate_visitors`,
         `${OBJ_PURPOSE}:inv.obj.learn_purpose`,

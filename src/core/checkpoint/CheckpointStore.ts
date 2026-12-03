@@ -248,6 +248,7 @@ function sanitiseInvestigation(v: unknown, act: CheckpointAct): PersistedInvesti
     variantId: v.variantId,
     revision: v.revision,
     ...(act === 'act2_polling' && v.snapshot ? { snapshot: v.snapshot } : {}),
+    ...(act === 'act2_polling' && v.cover ? { cover: v.cover } : {}),
   };
 }
 

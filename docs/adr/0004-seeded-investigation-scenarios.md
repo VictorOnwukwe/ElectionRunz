@@ -80,7 +80,7 @@ It also runs each variant through the real mission graph to `complete`, the beni
 
 ## Not done here
 
-- No scenario revision (Prompt 43).
+- ~~No scenario revision (Prompt 43).~~ Implemented by ADR 0005: credible variants now generate one prevalidated revision variant, and saves store the starting template as `variantId` even after a revision (the revision lives in the snapshot).
 - No authored investigative dialogue or phone UI (Prompts 44 and 53). In normal play the player cannot yet obtain evidence; only the dev **Tell nearest** shortcut does.
 - Mood-driven safe departures can still remove even `stays_all_day` sources; the objectives' authored partial outcomes cover that.
 - Timing checks assume the player is investigating from 30 fictional minutes in. A very late Act 2 start in `concern_midday` can still miss the 12:15 report window.

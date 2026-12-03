@@ -1,5 +1,7 @@
 import { TypedEmitter } from '../core/TypedEmitter';
 import { INVESTIGATION_SNAPSHOT_VERSION, type InvestigationSnapshotV1 } from './contracts';
+import { isCoverSnapshot, type CoverSnapshot } from './CoverIntegrity';
+import { applyScenarioRevision, DEFAULT_REVISION_POLICY, type RevisionResult } from './investigationRules';
 import { EMPTY_INVESTIGATION, type InvestigationRuntime } from './InvestigationRuntime';
 import {
   generateScenario,
@@ -10,7 +12,7 @@ import {
   type ScenarioIssue,
   type ScenarioTiming,
 } from './ScenarioGenerator';
-import { SCHEDULE_PRESETS, type VariantTemplateId } from './scenarioPools';
+import { OBJ_REPORT, SCHEDULE_PRESETS, type VariantTemplateId } from './scenarioPools';
 
 /**
  * What a checkpoint carries for the investigation (optional field, save schema v1). Seed and variant are enough to
@@ -19,9 +21,12 @@ import { SCHEDULE_PRESETS, type VariantTemplateId } from './scenarioPools';
  */
 export interface PersistedInvestigation {
   readonly seed: string;
+  /** Always the STARTING template (a revised run stores its revision inside `snapshot.scenario`), so resume never rerolls. */
   readonly variantId: string;
   readonly revision: number;
   readonly snapshot?: InvestigationSnapshotV1;
+  /** Hidden cover state (Prompt 43), saved with the learned state so a resume never repeats a penalty. */
+  readonly cover?: CoverSnapshot;
 }
 
 /** Shape check for data read back from storage. Unknown extra fields are dropped by the caller. */
@@ -34,6 +39,7 @@ export function isPersistedInvestigation(v: unknown): v is PersistedInvestigatio
     const s = p.snapshot as Record<string, unknown> | null;
     if (!s || typeof s !== 'object' || s.version !== INVESTIGATION_SNAPSHOT_VERSION) return false;
   }
+  if (p.cover !== undefined && !isCoverSnapshot(p.cover)) return false;
   return true;
 }
 
@@ -51,7 +57,22 @@ export interface ScenarioSessionEvents {
   generated: { readonly scenario: GeneratedScenario };
   failed: { readonly seed: string; readonly issues: readonly ScenarioIssue[] };
   activated: Record<string, never>;
+  /** The one authored revision was committed (scenario, evidence and objectives together). */
+  revised: { readonly fromVariantId: string; readonly toVariantId: string; readonly atSeconds: number };
 }
+
+export type RevisionRequestResult =
+  | { readonly ok: true; readonly toVariantId: string }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | 'inactive'
+        | 'no_revision'
+        | 'too_late'
+        | 'already_reported'
+        | 'commit_refused'
+        | Extract<RevisionResult, { ok: false }>['reason'];
+    };
 
 /**
  * The investigation scenario owner for one run. It generates the scenario from the run seed when the run begins
@@ -121,6 +142,36 @@ export class ScenarioSession {
     return true;
   }
 
+  /**
+   * The cover owner reports exposure; this owner decides whether the one authored, prevalidated revision applies
+   * (Prompt 43). Refused, with nothing changed, when: no investigation is running; the variant has no revision
+   * (benign); it is past the variant's latest revision minute (recovery must keep enough time); the original report
+   * already reached an official (nothing left to change); or the pure revision rule refuses (cap, cooldown,
+   * no recovery). On success the runtime commits scenario, evidence and objectives together; the caller saves.
+   */
+  requestRevision(clockMinutes: number, atSeconds: number): RevisionRequestResult {
+    const g = this.current;
+    const runtime = this.deps.runtime;
+    const scenario = runtime.scenarioState;
+    if (!this.active || !g || !scenario) return { ok: false, reason: 'inactive' };
+    if (!g.revision) return { ok: false, reason: 'no_revision' };
+    if (scenario.revisionCount >= DEFAULT_REVISION_POLICY.maxRevisions) return { ok: false, reason: 'revision_cap' };
+    if (clockMinutes > g.revision.latestAtMinutes) return { ok: false, reason: 'too_late' };
+    if (runtime.missions.statusOf(OBJ_REPORT) === 'resolved') return { ok: false, reason: 'already_reported' };
+    const result = applyScenarioRevision({
+      content: runtime.loadedContent,
+      scenario,
+      evidence: runtime.evidence.records(),
+      objectives: runtime.missions.statuses(),
+      toVariantId: g.revision.variantId,
+      atSeconds,
+    });
+    if (!result.ok) return result;
+    if (!runtime.commitRevision(result)) return { ok: false, reason: 'commit_refused' };
+    this.events.emit('revised', { fromVariantId: scenario.variantId, toVariantId: result.scenario.variantId, atSeconds });
+    return { ok: true, toVariantId: result.scenario.variantId };
+  }
+
   /** Puts back what the player had learned. Refused (false) for another seed or variant: nothing is rerolled. */
   restore(saved: PersistedInvestigation | undefined): boolean {
     if (!this.active || !saved?.snapshot || saved.seed !== this.seedValue) return false;
@@ -134,8 +185,9 @@ export class ScenarioSession {
     const snapshot = this.active ? this.deps.runtime.snapshot() : null;
     return {
       seed: this.seedValue,
+      // The starting template, even after a revision: resume regenerates it, then the snapshot restores the revision.
       // 'unavailable' (no valid scenario for this seed) regenerates the same way on resume: inert again, never rerolled.
-      variantId: scenario?.variantId ?? this.current?.templateId ?? 'unavailable',
+      variantId: this.current?.templateId ?? 'unavailable',
       revision: scenario?.revision ?? 0,
       ...(snapshot ? { snapshot } : {}),
     };

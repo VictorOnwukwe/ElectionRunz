@@ -47,7 +47,8 @@ export interface JournalView {
 export interface JournalProjectionOptions {
   /**
    * Whether the player has grounds to see that a prediction is outdated. Easy/Medium: true after a revision; Hard:
-   * only once a contradiction has been discovered (Prompt 42). When false, outdated shows as unverified.
+   * only once a contradiction has been discovered (Prompt 43, `InvestigationRuntime.revisionVisible`). When false,
+   * outdated shows as unverified, superseded objectives show as active and recovery objectives stay hidden.
    */
   readonly showOutdated: boolean;
 }
@@ -61,17 +62,33 @@ export function projectJournal(
 ): JournalView {
   const claimText = new Map(content.claims.map((c) => [c.id, c.textKey]));
   const objectiveViews: JournalObjectiveView[] = [];
+  // Without grounds to see a revision (Hard, before a contradiction is found), the journal shows the plan as the player
+  // last understood it: superseded objectives read as still active and the revision's recovery objectives (and their
+  // clues) stay out of view. Nothing hidden is added either way.
+  const recovery = new Set<string>();
+  if (!options.showOutdated) {
+    const defs = content.missions.flatMap((m) => m.objectives);
+    const isRecovery = (id: string, seen = new Set<string>()): boolean => {
+      const o = defs.find((d) => d.id === id);
+      if (!o || seen.has(id)) return false;
+      seen.add(id);
+      return !!o.startsLocked || o.prerequisites.some((p) => isRecovery(p, seen));
+    };
+    for (const o of defs) if (isRecovery(o.id)) recovery.add(o.id);
+  }
   for (const m of content.missions) {
     for (const o of m.objectives) {
-      const status = objectives[o.id] ?? 'locked';
-      if (status !== 'locked') objectiveViews.push({ objectiveId: o.id, textKey: o.textKey, status });
+      const raw = objectives[o.id] ?? 'locked';
+      if (raw === 'locked' || recovery.has(o.id)) continue;
+      const status = raw === 'superseded' && !options.showOutdated ? 'active' : raw;
+      objectiveViews.push({ objectiveId: o.id, textKey: o.textKey, status });
     }
   }
   const contradicts = new Map(content.claims.map((c) => [c.id, c.contradicts ?? []]));
   const heldClaims = new Set(evidence.filter((r) => r.status !== 'outdated' && r.status !== 'disproven').map((r) => r.claimId));
   return {
     missions: content.missions.map((m) => ({ missionId: m.id, titleKey: m.titleKey, kind: m.kind, status: extra.missions?.[m.id] ?? 'locked' })),
-    clues: extra.clues ?? [],
+    clues: (extra.clues ?? []).filter((c) => !recovery.has(c.objectiveId)),
     objectives: objectiveViews,
     evidence: evidence.map((r) => ({
       evidenceId: r.id,
