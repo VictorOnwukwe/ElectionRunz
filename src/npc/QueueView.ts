@@ -13,6 +13,19 @@ function hash01(n: number): number {
   return x - Math.floor(x);
 }
 
+/**
+ * Stable appearance key for a civilian, from its id (`civ_07` -> 6), never from its position in the crowd list.
+ * A person who leaves and returns is removed from that list and re-added elsewhere, so index-based outfits made a
+ * returning witness come back in different clothes. Non-numeric ids fall back to a string hash.
+ */
+export function appearanceIndex(civilianId: string): number {
+  const m = /(\d+)$/.exec(civilianId);
+  if (m) return Math.max(0, Number(m[1]) - 1);
+  let h = 0;
+  for (let i = 0; i < civilianId.length; i++) h = (h * 31 + civilianId.charCodeAt(i)) >>> 0;
+  return h;
+}
+
 interface Figure {
   civilian: Civilian;
   readonly root: THREE.Group;
@@ -22,7 +35,14 @@ interface Figure {
   readonly phoneMesh: THREE.Mesh;
   readonly phase: number;
   readonly swayAmount: number;
+  /** Visual-only reaction (Prompt 43): the person turns away from the player until this time. */
+  reactUntil?: number;
 }
+
+/** How long a guarded person keeps their shoulder turned. */
+const REACTION_SECONDS = 4;
+/** How far they turn away (radians). */
+const REACTION_TURN = Math.PI * 0.6;
 
 /**
  * Draws the queue and ambient civilians: a blockout figure per civilian, and a ground ring showing
@@ -92,9 +112,7 @@ export class QueueView {
     }
 
     const initialCivilians = this.director ? this.director.civilians : this.queue.civilians;
-    initialCivilians.forEach((civilian, index) => {
-      this.ensureFigure(civilian, index);
-    });
+    for (const civilian of initialCivilians) this.ensureFigure(civilian);
 
     const ringGeo = new THREE.RingGeometry(0.42, 0.55, 32);
     ringGeo.rotateX(-Math.PI / 2);
@@ -118,6 +136,15 @@ export class QueueView {
     this.fidget = get;
   }
 
+  /**
+   * Visual only: the person turns their shoulder away for a few seconds (a guarded reaction). Changes no state:
+   * position, yaw, routine and queue place stay with the population owner. Unknown ids are ignored.
+   */
+  react(civilianId: string, seconds = REACTION_SECONDS): void {
+    const f = this.figuresByCivilianId.get(civilianId);
+    if (f) f.reactUntil = this.elapsed + seconds;
+  }
+
   update(dt: number): void {
     if (dt > 0) {
       this.elapsed += dt;
@@ -137,12 +164,14 @@ export class QueueView {
     this.root.clear();
   }
 
-  private ensureFigure(civilian: Civilian, index: number): Figure {
+  private ensureFigure(civilian: Civilian): Figure {
     const existing = this.figuresByCivilianId.get(civilian.id);
     if (existing) {
       existing.civilian = civilian;
       return existing;
     }
+    // Outfit and idle motion follow the person, so they look the same after leaving and coming back.
+    const index = appearanceIndex(civilian.id);
 
     const shirt = this.shirtMats[index % this.shirtMats.length]!;
     const pants = this.pantsMats[index % this.pantsMats.length]!;
@@ -199,9 +228,7 @@ export class QueueView {
     const sway = this.swayClock;
     const civilians = this.director ? this.director.civilians : this.queue.civilians;
 
-    for (let i = 0; i < civilians.length; i++) {
-      this.ensureFigure(civilians[i]!, i);
-    }
+    for (const c of civilians) this.ensureFigure(c);
 
     for (let i = this.figures.length - 1; i >= 0; i--) {
       const f = this.figures[i]!;
@@ -224,6 +251,8 @@ export class QueueView {
         f.body.position.y = Math.abs(Math.sin(t * 7 + f.phase)) * 0.05;
         f.body.rotation.set(0, 0, Math.sin(t * 7 + f.phase) * 0.03);
         f.root.rotation.y = c.yaw;
+        // Walking off ends the shoulder-turn: they face where they are going.
+        f.reactUntil = undefined;
       } else {
         // Standing: a slow weight shift and a tiny turn of the shoulders.
         f.body.position.y = 0;
@@ -233,6 +262,16 @@ export class QueueView {
           Math.sin(sway * 0.7 + f.phase) * f.swayAmount * fidget,
         );
         f.root.rotation.y = c.yaw;
+        if (f.reactUntil !== undefined) {
+          const left = f.reactUntil - t;
+          if (left <= 0) f.reactUntil = undefined;
+          else {
+            // Ease in over the first half second and back out over the last one; a slight lean back.
+            const k = Math.min(1, (REACTION_SECONDS - left) / 0.5, left / 1);
+            f.root.rotation.y = c.yaw + REACTION_TURN * k;
+            f.body.rotation.x = -0.08 * k;
+          }
+        }
       }
     }
 

@@ -155,6 +155,11 @@ export class QueueSystem implements QueueMembership {
   private readonly obstacleBuffer: MovementObstacle[] = [];
   /** Line members currently stepping past a player who is standing in the lane but is not in the line. */
   private readonly passingPlayer = new Set<string>();
+  /**
+   * What happens after a released voter deposits their ballot. The population owner registers it so people who reach
+   * the desk from the line get the same post-vote rules (scenario schedules, Prompt 41 intentions) as everyone else.
+   */
+  private postVoteHandler: ((civilian: Civilian) => void) | null = null;
   /** Everyone except the player: what people ahead of the player in the line have to avoid. */
   private readonly civilianObstacleBuffer: MovementObstacle[] = [];
   private lastPlayerX = Number.POSITIVE_INFINITY;
@@ -502,8 +507,14 @@ export class QueueSystem implements QueueMembership {
     return chooseObservationSpot(poses, preferred, occupied, (x, z) => !this.collision?.isBlocked(x, z, 0.45));
   }
 
+  /** The population owner's post-vote rules (see `postVoteHandler`); null falls back to the civilian's own choice. */
+  setPostVoteHandler(handler: ((civilian: Civilian) => void) | null): void {
+    this.postVoteHandler = handler;
+  }
+
   /** Hands a civilian into the autonomous voter journey (accreditation onward), wherever they are standing. */
   startJourney(civilian: Civilian): void {
+    const onPostVote = this.postVoteHandler ?? undefined;
     const obsIndex = this.civilians.indexOf(civilian) % this.observationPoses.length;
     const observationPose = this.observationPoses[obsIndex] ?? { x: -6.5, z: 2.5, yaw: 0 };
     civilian.startVoterJourney({
@@ -514,6 +525,7 @@ export class QueueSystem implements QueueMembership {
       isStationAvailable: (st, cid) => this.isStationAvailable(st, cid),
       claimStation: (st, cid) => this.claimStation(st, cid),
       releaseStation: (st, cid) => this.releaseStation(st, cid),
+      onPostVote,
     });
   }
 
@@ -605,6 +617,7 @@ export class QueueSystem implements QueueMembership {
   }
 
   dispose(): void {
+    this.postVoteHandler = null;
     this.stationOccupants.clear();
     this.events.clear();
   }

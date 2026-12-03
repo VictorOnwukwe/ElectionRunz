@@ -19,6 +19,11 @@ export interface InteractionPoint {
    * handler here instead of adding a branch to a central switch. The `interacted` event fires as well.
    */
   readonly onInteract?: () => void;
+  /**
+   * When true this point is a fallback: it is offered only when no ordinary point is in range. Used by the
+   * universal "talk to the person nearest you" affordance so it never covers a service, queue or help prompt.
+   */
+  readonly yields?: boolean;
 }
 
 export interface InteractionEvents {
@@ -63,21 +68,31 @@ export class InteractionSystem {
   update(x: number, z: number, interactPressed: boolean): void {
     let best: InteractionPoint | null = null;
     let bestDistSq = Infinity;
+    // Fallback points are ranked separately, so any ordinary point in range wins over them.
+    let bestFallback: InteractionPoint | null = null;
+    let bestFallbackDistSq = Infinity;
     for (const p of this.points.values()) {
       if (p.enabled && !p.enabled()) continue;
       const dx = x - p.x;
       const dz = z - p.z;
       const d = dx * dx + dz * dz;
-      if (d <= p.radius * p.radius && d < bestDistSq) {
+      if (d > p.radius * p.radius) continue;
+      if (p.yields) {
+        if (d < bestFallbackDistSq) {
+          bestFallback = p;
+          bestFallbackDistSq = d;
+        }
+      } else if (d < bestDistSq) {
         best = p;
         bestDistSq = d;
       }
     }
 
-    this.setFocus(best);
-    if (interactPressed && best) {
-      best.onInteract?.();
-      this.events.emit('interacted', { point: best });
+    const focus = best ?? bestFallback;
+    this.setFocus(focus);
+    if (interactPressed && focus) {
+      focus.onInteract?.();
+      this.events.emit('interacted', { point: focus });
     }
   }
 

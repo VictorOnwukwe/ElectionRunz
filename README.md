@@ -4,7 +4,7 @@ A browser-based 3D Nigerian civic-action game.
 
 > Cast your vote. Follow the result. Stay until it counts.
 
-The player is an ordinary, politically neutral citizen who votes, stays engaged at the polling unit, records the result, follows it through collation and remains until the final declaration. The process is the game. All parties and candidates are fictional.
+The player is an ordinary, politically neutral citizen who votes, investigates, coordinates and stays until the polling-unit outcome. The first release includes counting/integrity assessment and optional fictional motorcycle recovery; following the result through collation and final declaration is the later-release vision. The process is the game. All parties and candidates are fictional.
 
 ## Before you change anything
 
@@ -17,13 +17,20 @@ Then, as needed:
 
 - `PRD.md`: product requirements
 - `ELECTION_DAY_EXTENDED_GAME_VISION.md`: full game vision (supersedes the old combat-first concept)
-- `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md`: the ordered Act 1 implementation plan, one prompt per commit
+- `ACT_2_IMPLEMENTATION_PROMPTS.md`: current implementation plan, resume at Prompt 41; final release gate Prompt 65
+- `INVESTIGATION_SYSTEM_SPEC.md`: investigation, evidence and physical discovery contracts
+- `RELEASE_1_ACCEPTANCE.md`: mandatory release checks
+- Existing Act 1 prompt file: completed historical reference
 
 These planning documents are the project's source of truth.
 
 ## Current milestone
 
-**Act 1: Arrive and Vote.** In place so far: the technical shell, act/phase state, language preference, character customization, the polling-unit blockout, the opening sequence, the tutorial progression (walk, look, approach, interact, join queue), the voter queue, the polling officials, and the simplified accreditation sequence. Next is the ballot receipt and voting. Follow the prompts in `ACT_1_IMPLEMENTATION_PROMPTS_PROFESSIONAL_MULTIMODEL.md` in order.
+**Act 2: Investigation and prevention — completed through Prompt 40 (developer-reported).** Act 1 is complete. Clock, investigation contracts, NPC identity/routines, conditional MCQ dialogue and universal conversation/social memory are documented in `PROJECT_CONTEXT.md` and the existing ADRs. Mission graph/clues/evidence journal (Prompt 40) is complete per developer report. Next: Prompt 41 — post-voting population retention, social activities, departure and return behavior.
+
+Planned extension: optional fictional object discovery and official securing (50–51), independent Threat Capability and visible reduced crisis intensity (57–59), then final report and release gate (65). These are planned features, not implemented controls. Motorcycle arrival retrofit is Prompt 55. No runtime LLM, real weapon handling or actual threat tactics. Post-vote profiles and count crowd are planned, not implemented yet. Each prompt must end with the exact DeepSeek-style manual playtest format in the prompt file. Agents never stage, commit or push changes.
+
+The technical sections below retain useful historical implementation notes from the uploaded README. Some predate the autonomous polling and Act 2 changes. Current code and ADRs override historical values, controls and debug flags; confirm exact commands and availability in the repository before relying on them. In particular, polling must run independently of the player, private voting and deposit are complete, and old deferred-feature lists are not the current roadmap.
 
 ## Prerequisites
 
@@ -67,12 +74,12 @@ Move and look work at the same time with two fingers.
 
 `src/election/queue/` holds the queue as pure, deterministic TypeScript (`VoterQueue` is the ordered slots; `QueueSystem` adds time, rules and events). `src/npc/` holds the civilians (`Civilian` is simulation state, `QueueView` draws them). Slot positions come from the `queue_slot_N` markers, never from scene hierarchy. Slot 1 is the front.
 
-- The line holds still until the player joins. Then, every 5 s (once everyone has finished shuffling), the front civilian is served and walks off, and the line moves up one slot.
+- Historical queue timing note (superseded by autonomous polling): the line formerly advanced after player entry. The current design requires autonomous progression independent of the player; inspect current code for actual timing.
 - The player joins at the back and gets the next slot. Their place is that assignment, not where they stand, so they can walk around but never get ahead of anyone. A green ring on the ground marks their slot.
 - **Walk-away rule:** more than 8 m from your slot for 5 s in a row and you lose your place (a warning shows first). Rejoin at the back; nothing else is lost. Tunable in `config.queue`.
 - Reaching the front needs all of: first in order, standing within 1 m of the front slot, the line settled and no served civilian still in the way. It raises `playerReachedFront` and sets `queue.canAccredit`; it does **not** change the act phase or auto-serve the player. `queue.releaseFront()` is how the accreditation step will hand the player on.
 - `queue.reset()` (called on an Act 1 reset) restores civilians to their original slots and order, even mid-walk, and removes the player.
-- Civilians do not physically block the player; order is logical.
+- Historical implementation note (superseded by pedestrian collision work): queue order is logical, but current pedestrian movement must also respect collision/spacing.
 
 ## Accreditation
 
@@ -92,7 +99,7 @@ At the voting booth (after collecting a ballot) the player marks one fictional p
 - **Input:** mouse, touch, or keyboard (Tab, Enter/Space to mark, arrow keys to move the mark, Escape to cancel). Options are 56px tall, have a visible focus ring, and show "Selected" as text plus a thick outline, so the state is not colour-only.
 - **Neutrality:** parties live in `config.ballot.parties`. They are invented (no real Nigerian name, acronym or logo), listed alphabetically, have identical fields, no slogans, and similar-brightness colours. `ballotNeutrality.test.ts` enforces this. Do not reorder, add slogans, or add per-party rewards or messaging.
 - **Privacy:** `BallotSelection` keeps the mark in memory only. Its events carry no party data, the HUD/debug overlay show status only (`ballot idle|open|confirmed`), NPCs never see it, nothing is stored or logged, and it is cleared on reset. Having a ballot, having marked it, and having deposited it are separate facts (`OfficialService.hasBallot`/`hasVoted`, `BallotSelection.isLocked`).
-- **Not built yet:** depositing the ballot in the box and the booth camera framing (next prompt).
+- **Historical note:** this paragraph originally predated ballot deposit. Act 1 is now complete per developer report.
 
 ## End of Act 1
 
@@ -183,7 +190,7 @@ A dedicated pass over every Act 1 step on touch devices (no new gameplay). It wa
 
 **Remaining limitations:** this was Chrome with emulated touch, not real iOS Safari or a physical device, so safe-area insets, the real URL-bar animation and iOS gesture quirks are unverified. On very short screens the ballot list scrolls (two of four options visible in 568x320) without a scroll hint. The dev-only debug overlay and panels are not mobile-optimised. The layout guards in `src/ui/mobileLayout.test.ts` read the CSS as text; the full audit is a manual headless run, not part of `npm test`.
 
-## Debug flags
+## Debug flags (historical reference; confirm against current code)
 
 In development, a small overlay shows FPS, frame time, draw calls, held input actions, and the current act, phase and tutorial step. In the browser console, the running instance is available as `window.game`.
 
@@ -243,9 +250,9 @@ Key rules:
 
 ## Voter assistance (Act 1)
 
-Three optional, non-combat moments: a lost voter asks where the line starts, a first-time voter asks what happens next, an elderly voter asks where to wait. Each is a person standing in the compound with a floating marker, offered once the tutorial is done.
+Optional, non-combat help moments come from the procedural cases (`src/election/scenarios/`): a voter at the wrong polling unit, signage confusion, a voter with a cane who needs priority, a fingerprint fallback, and so on. Each case attaches to an ordinary roster voter, who gets a floating marker while waiting for help. (Act 1 originally also had three fixed, stand-alone helpers: a lost voter, a first-time voter and an elderly voter. They were removed after Prompt 42 because they sat outside the NPC roster, had no casual conversation path and always showed a help marker.)
 
 - **Flow:** *Talk* → a small card (not a modal; movement is never locked) → one helpful button, or **Not now** (Enter helps, Escape skips) → a short thank-you. The card closes by itself after 20 s, if you walk away, or if another card (accreditation, ballot) opens.
 - **Once per run:** helping completes a request for good; skipping lets you ask again. `VoterAssistance` (`src/election/assistance`) is pure logic with a `helped` event. Helping now earns a little standing in `CivicMetric` (see below).
-- **Reset:** the Act 1 reset makes everyone need help again.
+- **Reset:** the Act 1 reset clears all open and completed help requests.
 - **Copy:** English and Nigerian Pidgin in `translations.ts` (`assist.*`). The player speaks as a fellow voter, never as an official, and gives only general directions.

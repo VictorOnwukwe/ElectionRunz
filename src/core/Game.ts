@@ -2,6 +2,7 @@ import { SoundEffects } from '../audio/SoundEffects';
 import { AtmosphereAudio } from '../audio/AtmosphereAudio';
 import { CameraRig } from '../camera/CameraRig';
 import { DebugOverlay } from '../debug/DebugOverlay';
+import { NpcTagView, type NpcTagAnchor } from '../debug/NpcTagView';
 import { InputManager } from '../input/InputManager';
 import { KeyboardInputSource } from '../input/KeyboardInputSource';
 import { AssetLoader } from '../assets/AssetLoader';
@@ -29,9 +30,28 @@ import type { DifficultyProfile } from './difficulty/difficultyProfiles';
 import { CivicMetric } from '../election/civic/CivicMetric';
 import { PollingUnitReadiness } from '../election/readiness/PollingUnitReadiness';
 import { ReadinessDebugPanel } from '../ui/ReadinessDebugPanel';
+import { ElectionClock } from '../election/clock/ElectionClock';
+import { ClockIndicator } from '../ui/ClockIndicator';
+import { ClockDebugPanel } from '../ui/ClockDebugPanel';
+import { DialogueEngine, type DialogueWorld } from '../dialogue/DialogueEngine';
+import { DialogueController, type DialogueBody } from '../dialogue/DialogueController';
+import { DialoguePanel } from '../ui/DialoguePanel';
+import { InvestigationRuntime } from '../investigation/InvestigationRuntime';
+import { ScenarioSession } from '../investigation/ScenarioSession';
+import { isVariantTemplateId, newRunSeed, type CastCandidate } from '../investigation/ScenarioGenerator';
+import { baseTemplateOf, REPORT_ROLE, type VariantTemplateId } from '../investigation/scenarioPools';
+import { InvestigationDebugPanel } from '../ui/InvestigationDebugPanel';
+import { TRANSLATIONS } from './i18n/translations';
+import { DIALOGUE_GRAPHS } from '../dialogue/dialogueContent';
+import { DEV_INVESTIGATION_DIALOGUE, DEV_INVESTIGATION_DIALOGUE_ID, installDevInvestigationText } from '../dialogue/devInvestigationFixture';
+import { CoverIntegrity } from '../investigation/CoverIntegrity';
+import { PhoneInbox } from '../ui/phone/PhoneInbox';
+import { PhonePanel } from '../ui/phone/PhonePanel';
+import { buildPhoneModel, type PhoneModel } from '../ui/phone/phoneModel';
+import type { DevSocialFixture } from '../dialogue/devSocialFixture';
 import { CivicIndicator } from '../ui/CivicIndicator';
 import { ScenarioDebugPanel } from '../ui/ScenarioDebugPanel';
-import { ASSISTANCE_REQUESTS } from '../election/assistance/assistanceRequests';
+import { PopulationDebugPanel } from '../ui/PopulationDebugPanel';
 import { ChatterBubbleView } from '../ui/ChatterBubbleView';
 import { QueueDebugView } from '../debug/QueueDebugView';
 import { PedestrianDebugView } from '../debug/PedestrianDebugView';
@@ -40,7 +60,7 @@ import { AccreditationService } from '../election/accreditation/AccreditationSer
 import { OfficialView } from '../npc/officials/OfficialView';
 import { TutorialProgression } from '../election/tutorial/TutorialProgression';
 import { TUTORIAL_INTERACTION_ID, type TutorialSignals } from '../election/tutorial/tutorialSteps';
-import { InteractionSystem } from '../interaction/InteractionSystem';
+import { InteractionSystem, type InteractionPoint } from '../interaction/InteractionSystem';
 import {
   getMarker,
   getMarkerRadius,
@@ -87,6 +107,22 @@ export interface GameOptions {
   checkpoint?: CheckpointStore;
 }
 
+/** The universal "talk to the nearest person" affordance. */
+const TALK_INTERACTION_ID = 'talk_person';
+/** How close the player must be for the Talk prompt to appear. */
+const TALK_RADIUS = 2.2;
+/** Where the dev fixture may put the player relative to the person it is inspecting. */
+const DEV_FIXTURE_OFFSETS: readonly { x: number; z: number }[] = [
+  { x: 0, z: 1.4 },
+  { x: 1.4, z: 0 },
+  { x: -1.4, z: 0 },
+  { x: 0, z: -1.4 },
+  { x: 1, z: 1 },
+  { x: -1, z: 1 },
+  { x: 1, z: -1 },
+  { x: -1, z: -1 },
+];
+
 /**
  * Top-level coordinator. Creates core services, wires the loop, handles
  * resize and lifecycle. Gameplay systems (acts, player, NPCs, election state)
@@ -121,6 +157,25 @@ export class Game {
    * changed only through `improve` / `degrade` by the systems that own the cause.
    */
   readonly readiness: PollingUnitReadiness;
+  /** The one simulation clock (fictional time). Routines, missions, the director and the HUD read it; none keep their own timer. */
+  readonly clock: ElectionClock;
+  /** Branching conversations: one active at a time. Knowledge, cover and objectives are consumed from its events by their own owners. */
+  readonly dialogue: DialogueEngine;
+  readonly dialogueController: DialogueController;
+  /** Missions, objectives and the evidence journal (Prompt 40). Inert until content is loaded (generator: Prompt 41; authored chains: Prompt 50). */
+  readonly investigation: InvestigationRuntime;
+  /** The seeded investigation scenario for this run: seed, variant, cast and schedules (Prompt 42). */
+  readonly scenarioSession: ScenarioSession;
+  private investigationTimer = 0;
+  /** Hidden investigation exposure (Prompt 43). Debug views only; the player sees reactions, never the value. */
+  readonly cover: CoverIntegrity;
+  /** Intent of the choice being applied, so a cover signal is judged by what was actually asked. */
+  private choosingIntent: string | undefined;
+  private readonly investigationDebugPanel: InvestigationDebugPanel | null;
+  /** DEV-only floating NPC name tags (stripped from production builds). */
+  private readonly npcTags: NpcTagView | null;
+  /** Dev fixture selector: seed/variant for the next run started by `restartWithScenario`. */
+  private pendingRun: { readonly seed: string; readonly variant?: VariantTemplateId } | null = null;
   readonly observation: ObservationSystem;
   readonly mood: CrowdMood;
   /** Rolls and runs the polling unit's procedural edge cases (wrong unit, priority help, equipment trouble, ...). */
@@ -151,6 +206,13 @@ export class Game {
   private readonly assistancePanel: AssistancePanel;
   private readonly scenarioDebugPanel: ScenarioDebugPanel | null;
   private readonly readinessDebugPanel: ReadinessDebugPanel | null;
+  private readonly clockIndicator: ClockIndicator;
+  private readonly dialoguePanel: DialoguePanel;
+  /** The phone (Prompt 44): player-known tasks, evidence, messages and timeline. Act 2 only. */
+  private readonly phoneInbox = new PhoneInbox();
+  private readonly phone: PhonePanel;
+  private readonly clockDebugPanel: ClockDebugPanel | null;
+  private readonly populationDebugPanel: PopulationDebugPanel | null;
   private readonly queueDebugView: QueueDebugView | null;
   /** Dev only: collider boxes, body radii and walking routes. */
   private readonly pedestrianDebugView: PedestrianDebugView | null;
@@ -164,6 +226,15 @@ export class Game {
   private readonly stickVisual: TouchStickVisual;
   private readonly ballotIndicator: BallotIndicator;
   private readonly civicIndicator: CivicIndicator;
+  /** Dev only: names three existing people as ordinary / witness / hidden antagonist for UI-parity checks. */
+  private devSocial: DevSocialFixture | null = null;
+  /** The person the universal Talk prompt currently offers (read through `talkPoint`'s getters). */
+  private readonly talkPos: { npcId: string | null; x: number; z: number } = {
+    npcId: null,
+    x: Number.POSITIVE_INFINITY,
+    z: Number.POSITIVE_INFINITY,
+  };
+  private readonly talkPoint: InteractionPoint;
   private queueDisruptionCount = 0;
   private readonly soundEffects = new SoundEffects();
   private readonly atmosphereAudio = new AtmosphereAudio();
@@ -184,6 +255,12 @@ export class Game {
 
   constructor(options: GameOptions) {
     this.config = options.config ?? config;
+    // Developer-only social fixture, loaded lazily so its role labels never reach a production bundle.
+    if (import.meta.env.DEV) {
+      void import('../dialogue/devSocialFixture').then(({ DevSocialFixture }) => {
+        if (!this.disposed) this.devSocial = new DevSocialFixture();
+      });
+    }
 
     this.renderer = new Renderer(options.container, this.config.renderer);
     this.cameraRig = new CameraRig(this.config.camera);
@@ -249,9 +326,15 @@ export class Game {
       collision: this.world.collision,
     });
     this.mood = new CrowdMood({ settings: this.config.mood, rates: profile });
+    // One run seed for the population (identities, intentions) and the investigation scenario. A save brings its own
+    // seed back, so a resumed run rebuilds the same people and the same scenario; otherwise this is a new run.
+    const savedInvestigation = this.checkpoint.state?.investigation;
+    const runSeed = savedInvestigation?.seed ?? newRunSeed();
     this.population = new PollingPopulationDirector({
+      runSeed,
       queue: this.queue,
       config: this.config.population,
+      nowSeconds: () => this.clock?.elapsedSeconds ?? 0,
       stations: getPollingStationPoses(),
       exitRoute: getVoterExitRoute(),
       observationPoses: getObservationPoses(),
@@ -278,6 +361,8 @@ export class Game {
       // Difficulty scales how far each change moves readiness; it never moves it by itself.
       rates: profile,
     });
+    this.clock = new ElectionClock(this.config.clock);
+    this.checkpoint.setClockProvider(() => this.clock.toSave());
     this.scenarios = new ProceduralScenarioDirector({
       queue: this.queue,
       population: this.population,
@@ -323,14 +408,149 @@ export class Game {
     this.wireCrowdMood();
     this.observationView = new ObservationView();
     this.world.scene.add(this.observationView.root);
+    this.investigation = new InvestigationRuntime(
+      {
+        clockMinutes: () => this.clock.minutesOfDay,
+        // Content people are bound to roster people by the scenario generator (Prompt 41). Until then an id the roster
+        // has never seen is "not bound yet", not "gone", so a fixture's sources are not judged unreachable.
+        availability: (id) => (this.population.roster.get(id) ? this.population.roster.availability(id) : 'available'),
+      },
+      () => this.clock.elapsedSeconds,
+    );
+    const milestones = this.config.clock.milestones.map((m) => m.atMinutes);
+    const closeMinutes = milestones.length > 0 ? Math.max(...milestones) : this.config.clock.startMinutes + 360;
+    this.scenarioSession = new ScenarioSession({
+      runtime: this.investigation,
+      people: () => this.castPeople(),
+      forceIntention: (bodyId, intention, opts) => this.population.forceIntention(bodyId, intention, opts),
+      timing: { clockStartMinutes: this.config.clock.startMinutes, closeMinutes },
+      hasTextKey: (key) => key in TRANSLATIONS.en && key in TRANSLATIONS.pcm,
+    });
+    this.scenarioSession.events.on('failed', ({ seed, issues }) => {
+      if (import.meta.env.DEV) console.warn(`[scenario] seed ${seed} produced no valid scenario`, issues);
+    });
+    const savedTemplate = savedInvestigation ? baseTemplateOf(savedInvestigation.variantId) : null;
+    this.scenarioSession.begin(runSeed, isVariantTemplateId(savedTemplate) ? savedTemplate : undefined);
+    // Cover reads hidden allegiance only from the running scenario; difficulty sets how much a mistake costs and how
+    // plainly the reaction reads, never whether greeting is safe.
+    this.cover = new CoverIntegrity({
+      allegianceOf: (id) => (this.scenarioSession.isActive ? this.investigation.allegianceOf(id) : null),
+      atSeconds: () => this.clock.elapsedSeconds,
+      signalScale: () => profile().coverSignalScale,
+      cueClarity: () => profile().coverCueClarity,
+    });
+    // Exposure asks the scenario owner for its one authored revision; refusals (too late, already reported, benign)
+    // change nothing. The revision commits through the runtime, whose change event saves.
+    this.cover.events.on('exposed', ({ atSeconds, byNpcId }) => {
+      const r = this.scenarioSession.requestRevision(this.clock.minutesOfDay, atSeconds);
+      if (import.meta.env.DEV) console.info(`[cover] exposed by ${byNpcId} at ${this.clock.timeText}: revision ${r.ok ? `applied -> ${r.toVariantId}` : `refused (${r.reason})`}`);
+    });
+    this.checkpoint.setInvestigationProvider(() => {
+      const persisted = this.scenarioSession.persisted();
+      return persisted && this.scenarioSession.isActive ? { ...persisted, cover: this.cover.snapshot() } : persisted;
+    });
+    // Conversations. The world answers come from the real owners: the investigation runtime for knowledge, evidence
+    // and objectives (empty until content is loaded, so nobody knows anything and no objective exists).
+    // A dev-only fixture may mark a witness as knowing something, to prove casual talk never discloses it.
+    const dialogueWorld: DialogueWorld = {
+      availability: (id) => this.population.roster.availability(id),
+      personality: (id) => this.population.roster.get(id)?.profile.personalityId,
+      role: (id) => this.population.roster.get(id)?.profile.roleId,
+      mood: () => this.mood.state,
+      queueState: () => this.currentQueueState(),
+      knows: (id, knowledgeId) => this.investigation.knows(id, knowledgeId) || (this.devSocial?.knows(id, knowledgeId) ?? false),
+      evidenceAtLeast: (claimId, minimum) => this.investigation.evidence.isAtLeast(claimId, minimum),
+      objectiveStatus: (id) => this.investigation.missions.statusOf(id),
+      clockMinutes: () => this.clock.minutesOfDay,
+      atSeconds: () => this.clock.elapsedSeconds,
+      scenarioRevision: () => this.investigation.scenarioState?.revision ?? 0,
+      // Someone who cut the player off avoids further talk this run: a brief acknowledgement, never a lock.
+      declines: (id) => (this.cover.hasWithdrawn(id) ? 'dialogue.cover.avoid' : null),
+    };
+    // The dev investigative fixture (Prompt 43) and its text are registered only in development builds.
+    if (import.meta.env.DEV) installDevInvestigationText(TRANSLATIONS);
+    this.dialogue = new DialogueEngine({ graphs: import.meta.env.DEV ? [...DIALOGUE_GRAPHS, DEV_INVESTIGATION_DIALOGUE] : DIALOGUE_GRAPHS, world: dialogueWorld });
+    this.dialogueController = new DialogueController({
+      engine: this.dialogue,
+      bodyOf: (id) => this.bodyForNpc(id),
+      candidates: () => this.population.roster.records().map((r) => r.profile.id),
+      canStart: () => this.canInteract() && !this.tutorialPromptVisible() && !this.assistance.isActive && !this.clock.isPaused,
+      availabilityOf: (id) => this.population.roster.availability(id),
+      // Only people who are standing still and not in the middle of a private act are offered a chat. Busy people
+      // (an official at the desk, a voter waiting) still answer with a short deferral.
+      canTalkTo: (id) => {
+        const record = this.population.roster.get(id);
+        if (!record) return false;
+        if (record.profile.roleId === 'official') return true;
+        const body = this.population.civilians.find((c) => c.id === record.bodyId);
+        if (!body) return false;
+        if (body.isMoving) return false;
+        return !['voting_privately', 'casting_ballot', 'departed', 'leaving', 'leaving_polling_area'].includes(body.state);
+      },
+    });
+    // What a conversation reveals becomes evidence; dialogue may point at an objective but never resolves one.
+    this.dialogue.events.on('chose', ({ intent }) => {
+      this.choosingIntent = intent;
+    });
+    this.dialogue.events.on('domain', ({ event }) => {
+      this.investigation.handleDialogueDomain(event);
+      // Only a hidden antagonist reacts; anyone else's answer is unchanged (cover owner decides, from hidden state).
+      const reaction = this.cover.handleSignal(event, this.choosingIntent);
+      if (!reaction) return;
+      this.dialogue.react(reaction.npcId, reaction.lineKey, reaction.kind === 'withdraw');
+      const bodyId = this.population.roster.get(reaction.npcId)?.bodyId;
+      if (!bodyId) return;
+      this.queueView.react(bodyId);
+      // Someone who cuts the player off actually leaves: once the conversation releases them they walk out of the
+      // polling area and come back later (the population owner decides when it is safe to move them).
+      if (reaction.kind === 'withdraw') this.population.withdrawFromPlayer(bodyId);
+    });
+    this.dialogue.events.on('objectiveRequested', ({ objectiveId, status }) => this.investigation.handleObjectiveRequest(objectiveId, status));
+    this.dialogue.events.on('deferred', ({ deferKey }) => this.interactionPrompt.showMessage(this.i18n.t(deferKey), 3000));
+    // The people who ask for help are also human NPCs with their own conversation card. Their meetings and the
+    // helped flag are tracked in the same bounded social memory (no score or readiness effect is added here).
+    this.assistance.events.on('opened', ({ id }) => this.dialogue.social.noteConversation(id, this.clock.elapsedSeconds));
+    this.assistance.events.on('helped', ({ id }) => this.dialogue.markHelped(id));
+    // One neutral prompt for every person: it yields to any context action (board, line, desk, help, booth), so it
+    // never covers official service or a private voter, and it carries no role, allegiance or knowledge cue.
+    const talkPos = this.talkPos;
+    this.talkPoint = {
+      id: TALK_INTERACTION_ID,
+      radius: TALK_RADIUS,
+      labelKey: 'interaction.talk',
+      yields: true,
+      get x(): number {
+        return talkPos.x;
+      },
+      get z(): number {
+        return talkPos.z;
+      },
+      enabled: () =>
+        this.talkPos.npcId !== null &&
+        this.canInteract() &&
+        !this.tutorialPromptVisible() &&
+        !this.assistance.isActive &&
+        !this.clock.isPaused,
+      onInteract: () => {
+        const npcId = this.talkPos.npcId;
+        if (npcId) this.dialogueController.talkTo(npcId);
+      },
+    };
     this.assistanceView = new AssistanceView(this.assistance);
     this.assistanceView.setMarkerGuidance(profile);
     this.world.scene.add(this.assistanceView.root);
     this.assistancePanel = new AssistancePanel({ parent: options.hud, i18n: this.i18n, assistance: this.assistance, guidance: profile });
-    // The people who ask for help are solid, so nobody (player or voter) walks through them.
-    for (const r of ASSISTANCE_REQUESTS) {
-      this.world.collision.addCollider({ id: `assist_${r.id}`, minX: r.x - 0.28, maxX: r.x + 0.28, minZ: r.z - 0.28, maxZ: r.z + 0.28 });
-    }
+    this.dialoguePanel = new DialoguePanel({ parent: options.hud, i18n: this.i18n, engine: this.dialogue });
+    // The phone reads only the player-known journal projection (difficulty decides when a revision is visible), the
+    // visible clock and readiness band, and each source's public role. It never reads cover or scenario state.
+    this.phone = new PhonePanel({
+      parent: options.hud,
+      i18n: this.i18n,
+      inbox: this.phoneInbox,
+      model: () => this.phoneModel(),
+      clockStartMinutes: this.config.clock.startMinutes,
+      canOpen: () => this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked,
+    });
     this.queueView = new QueueView(this.queue, this.population);
     this.queueView.setFidget(() => this.mood.effects.fidgetScale);
     this.world.scene.add(this.queueView.root);
@@ -351,6 +571,8 @@ export class Game {
       : null;
     if (this.pedestrianDebugView) this.world.scene.add(this.pedestrianDebugView.root);
     this.interactions = new InteractionSystem();
+    // A fallback prompt, so any contextual point in range wins over it.
+    this.interactions.register(this.talkPoint);
 
     const zone = getMarker('arrival_zone');
     const zoneRadius = zone ? getMarkerRadius(zone) : undefined;
@@ -385,18 +607,6 @@ export class Game {
           // After a debug "reset accreditation" the player queues up again.
           (this.progress.is('act1_vote', 'accreditation') && !this.officials.isAccredited)),
     });
-
-    for (const r of ASSISTANCE_REQUESTS) {
-      this.interactions.register({
-        id: `assist:${r.id}`,
-        x: r.x,
-        z: r.z,
-        radius: r.radius,
-        labelKey: 'assist.talk',
-        // Offered only once the tutorial has finished and nothing else is covering the screen.
-        enabled: () => this.canInteract() && !this.tutorialPromptVisible() && this.assistance.canOpen(r.id),
-      });
-    }
 
     // Procedural cases put a voter in front of the player for a while: offer "talk" only while they wait.
     this.scenarios.events.on('situationStarted', ({ requestId, x, z, radius }) => {
@@ -478,11 +688,17 @@ export class Game {
       if (to === 'arrival') this.cameraRig.startFollow();
     });
     this.progress.events.on('reset', () => this.resetWorldState());
+    // A conversation does not survive a change of act; within an act it re-reads the world as phases change.
+    this.progress.events.on('actChanged', () => this.dialogue.cancel('interrupted'));
 
     // Act 2: same world, same people, same difficulty and civic metric. Only the act and its save change.
     this.act2.events.on('started', () => {
       this.mood.reset(); // The crowd starts calm.
+      this.scenarioSession.activate(); // The investigation begins once the player has voted.
       this.interactionPrompt.showMessage(this.i18n.t('act2.started'));
+      this.phone.setAvailable(true);
+      this.phoneInbox.welcome(this.clock.elapsedSeconds);
+      this.syncPhone();
       this.saveAct2Checkpoint();
     });
     this.progress.events.on('phaseChanged', (e) => {
@@ -490,6 +706,15 @@ export class Game {
     });
     // Readiness changes are discrete events (never per frame), so each one is saved while in Act 2.
     this.readiness.events.on('changed', () => this.saveAct2Checkpoint());
+    // Time: milestones are discrete too. The pre_close milestone asks the phase owner to move Act 2 to
+    // pre_close whenever that is a legal step; it never ends Act 2 or closes voting by itself.
+    this.clock.events.on('milestone', ({ id }) => {
+      this.syncPreClosePhase();
+      if (this.scenarioSession.isActive) this.phoneInbox.milestone(id, this.clock.elapsedSeconds);
+      this.saveAct2Checkpoint();
+    });
+    this.progress.events.on('phaseChanged', () => this.syncPreClosePhase());
+    this.progress.events.on('actChanged', () => this.syncPreClosePhase());
 
     this.tutorial = new TutorialProgression({
       machine: this.progress,
@@ -605,6 +830,13 @@ export class Game {
     this.readinessDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
         ? new ReadinessDebugPanel({ parent: options.hud, readiness: this.readiness })
+        : null;
+    this.clockIndicator = new ClockIndicator({ parent: options.hud, i18n: this.i18n, clock: this.clock });
+    this.clockDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled ? new ClockDebugPanel({ parent: options.hud, clock: this.clock }) : null;
+    this.populationDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled
+        ? new PopulationDebugPanel({ parent: options.hud, director: this.population })
         : null;
     this.tutorialDebugPanel = this.config.debug.enabled
       ? new TutorialDebugPanel({ parent: options.hud, tutorial: this.tutorial })
@@ -808,6 +1040,11 @@ export class Game {
       });
       this.restartMenu.append(button);
     }
+    // Opening the replay/settings menu is an explicit pause: the clock and the whole simulation hold still.
+    this.restartMenu.addEventListener('toggle', () => {
+      if (this.restartMenu.open) this.clock.pause('settings');
+      else this.clock.resume('settings');
+    });
     const localizeRestart = () => {
       restartLabel.textContent = this.i18n.t('restart.menu');
       restart.textContent = this.i18n.t('restart.replay');
@@ -863,10 +1100,13 @@ export class Game {
     this.resizeObserver.observe(options.container);
     window.addEventListener('resize', this.handleResize);
     if (this.pedestrianDebugView) window.addEventListener('keydown', this.handleDebugKeys);
+    // Dev only: F8 starts a conversation with the nearest person until the player-facing talk prompt exists (Prompt 39).
+    if (import.meta.env.DEV && this.config.debug.enabled) window.addEventListener('keydown', this.handleDialogueDebugKey);
     document.addEventListener('visibilitychange', this.handleVisibility);
 
     // Resume from saved checkpoint if available and past setup
     const cp = this.checkpoint.state;
+    let phoneRestored = false;
     if (cp && cp.phase !== 'setup') {
       const targetMarker = getMarker(cp.spawnId);
       if (targetMarker) {
@@ -879,6 +1119,31 @@ export class Game {
       }
       // Readiness first: entering Act 2 below saves a checkpoint, which must carry the restored values.
       if (cp.act === 'act2_polling') this.readiness.restore(cp.readiness);
+      // Same seed and variant were regenerated above; now put back what the player had learned (never a reroll).
+      if (cp.act === 'act2_polling' && this.scenarioSession.activate()) {
+        this.scenarioSession.restore(cp.investigation);
+        // Same cover as when saved: processed signals stay processed, so nothing is penalised twice.
+        this.cover.restore(cp.investigation?.cover);
+        // Same messages, read state and seen keys: nothing already said is said again.
+        phoneRestored = this.phoneInbox.restore(cp.phone);
+        this.phone.setAvailable(true);
+      }
+      // Time resumes from the saved moment; nothing is added for the time the game was closed.
+      this.clock.restore(cp.clockSeconds);
+      // A save from before the phone existed: what is already known counts as said (no flood of old news), and the
+      // phone introduces itself once.
+      if (cp.act === 'act2_polling' && this.scenarioSession.isActive && !phoneRestored) {
+        this.phoneInbox.prime(this.investigation.journal({ showOutdated: this.investigation.revisionVisible(this.difficulty.profile.revisionDisclosure) }), this.clock.minutesOfDay);
+        this.phoneInbox.welcome(this.clock.elapsedSeconds);
+      }
+      // People who cut the player off stay away after a reload too (the population itself is not saved yet). After the
+      // clock restore, so their return time counts from the saved moment.
+      if (cp.act === 'act2_polling') {
+        for (const npcId of this.cover.withdrawn) {
+          const bodyId = this.population.roster.get(npcId)?.bodyId;
+          if (bodyId) this.population.withdrawFromPlayer(bodyId);
+        }
+      }
       this.officials.restoreState(cp);
       if (cp.hasBallot) {
         this.world.player.setHasBallot(true);
@@ -897,6 +1162,47 @@ export class Game {
       this.openingScreen?.hide();
       this.difficulty.lock();
     }
+
+    // Learned evidence and objective changes are discrete events: save each while in Act 2. Subscribed after the resume
+    // above, so restoring cannot write a half-restored state.
+    this.investigation.events.on('changed', () => {
+      if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
+    });
+    this.cover.events.on('changed', () => {
+      if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
+    });
+    // The phone follows the journal: each change may add a message (deduplicated) and redraws the open phone.
+    this.investigation.events.on('changed', () => this.syncPhone());
+    this.phoneInbox.events.on('added', () => {
+      if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
+    });
+    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
+    this.syncPhone();
+    this.investigationDebugPanel =
+      import.meta.env.DEV && this.config.debug.enabled
+        ? new InvestigationDebugPanel({
+            parent: options.hud,
+            session: this.scenarioSession,
+            runtime: this.investigation,
+            roster: () => this.population.roster,
+            endSeconds: (closeMinutes - this.config.clock.startMinutes) * 60,
+            restartWith: (seed, variant) => this.restartWithScenario(seed, variant),
+            tellNearest: () => this.devTellNearest(),
+            cover: this.cover,
+            revisionDisclosure: () => this.difficulty.profile.revisionDisclosure,
+            investigateNearest: () => this.devTalkNearest(DEV_INVESTIGATION_DIALOGUE_ID),
+            reportFindings: () => this.devReportFindings(),
+          })
+        : null;
+    this.npcTags =
+      import.meta.env.DEV && this.debug
+        ? new NpcTagView({
+            parent: options.hud,
+            toolbar: this.debug.bar,
+            camera: () => this.cameraRig.camera,
+            anchors: () => this.devNpcTagAnchors(),
+          })
+        : null;
 
     this.handleResize();
   }
@@ -938,6 +1244,13 @@ export class Game {
     this.progress.reset();
   }
 
+  /** Dev fixture selector: a fresh run (back to setup) with this seed and, optionally, a fixed variant. */
+  restartWithScenario(seed: string, variant?: VariantTemplateId): void {
+    if (this.disposed) return;
+    this.pendingRun = { seed, variant };
+    this.restart();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -949,6 +1262,16 @@ export class Game {
     this.tutorialDebugPanel?.dispose();
     this.atmosphereAudio.dispose();
     this.soundEffects.dispose();
+    this.phone.dispose();
+    this.phoneInbox.dispose();
+    this.dialoguePanel.dispose();
+    this.dialogueController.dispose();
+    this.dialogue.dispose();
+    this.investigationDebugPanel?.dispose();
+    this.npcTags?.dispose();
+    this.scenarioSession.dispose();
+    this.cover.dispose();
+    this.investigation.dispose();
     this.assistancePanel.dispose();
     this.assistanceView.dispose();
     this.observationView.dispose();
@@ -957,6 +1280,10 @@ export class Game {
     this.scenarioDebugPanel?.dispose();
     this.readinessDebugPanel?.dispose();
     this.readiness.dispose();
+    this.clockDebugPanel?.dispose();
+    this.populationDebugPanel?.dispose();
+    this.clockIndicator.dispose();
+    this.clock.dispose();
     this.scenarios.dispose();
     this.assistance.dispose();
     this.chatterBubble.dispose();
@@ -975,6 +1302,7 @@ export class Game {
     this.officials.dispose();
     this.population.dispose();
     window.removeEventListener('keydown', this.handleDebugKeys);
+    window.removeEventListener('keydown', this.handleDialogueDebugKey);
     this.pedestrianDebugView?.dispose();
     this.queueDebugView?.dispose();
     this.queueView.dispose();
@@ -1007,8 +1335,26 @@ export class Game {
     // Order: read input -> simulate -> interactions -> tutorial -> camera.
     // Look is always drained so nothing queued before control begins can jump the camera later.
     this.input.consumeLook(this.lookDelta);
+    // The clock starts when the player takes control (Act 1 leaves setup) and slows while a conversation is read.
+    if (active) this.clock.start();
+    // The phone gets the same bounded reading allowance as a conversation: time slows briefly, it never stops.
+    this.clock.setReading(this.assistance.isActive || this.dialogue.isActive || this.phone.isOpen);
+    // Explicit pause (settings menu, dev pause): the simulation holds still; only the display redraws.
+    if (this.clock.isPaused) {
+      this.clockIndicator.update();
+      this.clockDebugPanel?.render();
+      this.populationDebugPanel?.render();
+      this.investigationDebugPanel?.render();
+      this.input.endFrame();
+      return;
+    }
+    this.clock.update(dt);
+    this.clockIndicator.update();
+    this.clockDebugPanel?.render();
+    this.populationDebugPanel?.render();
+    this.investigationDebugPanel?.render();
     // While the accreditation card is up the player stands still; looking around stays free.
-    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked;
+    const locked = this.accreditation.isControlLocked || this.ballotSelection.isControlLocked || this.dialogueController.isControlLocked || this.phone.isOpen;
     if (active) {
       this.cameraRig.applyLook(this.lookDelta.x, this.lookDelta.y);
       if (!locked) this.playerController.update(dt, this.cameraRig.yaw);
@@ -1016,6 +1362,7 @@ export class Game {
 
     const pos = this.world.player.root.position;
     this.cameraRig.setFollowTarget(pos.x, pos.y + this.config.camera.follow.targetHeight, pos.z);
+    this.updateTalkTarget(pos.x, pos.z);
     this.interactions.update(pos.x, pos.z, active && !locked && this.input.wasPressed('interact'));
     this.queue.update(dt, pos.x, pos.z);
     this.population.update(dt);
@@ -1025,6 +1372,15 @@ export class Game {
     this.observationView.update(dt, this.observation.markers());
     // Helping is optional and never holds the player: anything that covers the screen just closes it.
     if (locked || this.tutorialPromptVisible()) this.assistance.dismiss('interrupted');
+    this.dialogueController.update(pos.x, pos.z);
+    // Windows closing and witnesses leaving depend on the clock, not on an event: re-check about once a second.
+    this.investigationTimer += dt;
+    if (this.investigationTimer >= 1) {
+      this.investigationTimer = 0;
+      this.investigation.update();
+      if (this.scenarioSession.isActive) this.cover.update();
+      this.syncPhone();
+    }
     this.assistance.update(dt, pos.x, pos.z);
     this.assistancePanel.update();
     this.assistanceView.update(dt, pos.x, pos.z, this.scenarios.markerTargets());
@@ -1047,7 +1403,42 @@ export class Game {
     this.pedestrianDebugView?.update(pos.x, pos.z);
     this.cameraRig.update(dt);
     this.debug?.update(frame);
+    this.npcTags?.update(dt);
     this.input.endFrame();
+  }
+
+  /** After the pre_close milestone, moves Act 2 to pre_close when that is a legal step (once, no loops). */
+  private syncPreClosePhase(): void {
+    if (!this.clock.hasFired('pre_close')) return;
+    const s = this.progress.state;
+    if (s.act !== 'act2_polling' || s.phase === 'pre_close' || s.phase === 'complete') return;
+    if (this.progress.canTransitionToPhase('pre_close')) this.progress.transitionToPhase('pre_close');
+  }
+
+  /**
+   * The phone's player-known model. Built from the journal projection under the current difficulty (Hard shows a
+   * revision only once the player has grounds), the visible clock, the readiness band and public roles.
+   */
+  private phoneModel(): PhoneModel {
+    const profile = this.difficulty.profile;
+    return buildPhoneModel({
+      journal: this.investigation.journal({ showOutdated: this.investigation.revisionVisible(profile.revisionDisclosure) }),
+      guidance: profile.phoneGuidance,
+      nowMinutes: this.clock.minutesOfDay,
+      clockStartMinutes: this.config.clock.startMinutes,
+      milestones: this.config.clock.milestones,
+      readinessBand: this.progress.state.act === 'act2_polling' ? this.readiness.band : null,
+      roleOf: (id) => this.population.roster.get(id)?.profile.roleId,
+    });
+  }
+
+  /** New messages from the journal (deduplicated) and a redraw of the open phone. Cheap when nothing changed. */
+  private syncPhone(): void {
+    if (this.scenarioSession.isActive) {
+      const showOutdated = this.investigation.revisionVisible(this.difficulty.profile.revisionDisclosure);
+      this.phoneInbox.syncJournal(this.investigation.journal({ showOutdated }), this.clock.minutesOfDay, this.clock.elapsedSeconds);
+    }
+    this.phone.refresh();
   }
 
   /** Act 2 saves only where the act stands; the player has voted, so nothing about the ballot is kept. */
@@ -1073,7 +1464,46 @@ export class Game {
 
   /** Interactions are offered once the player has control and no card is covering the screen. */
   private canInteract(): boolean {
-    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked;
+    return this.controlsActive() && !this.accreditation.isControlLocked && !this.ballotSelection.isControlLocked && !this.dialogueController.isControlLocked && !this.phone.isOpen;
+  }
+
+  /** A coarse, visible description of the line, used only to pick a fitting casual line. */
+  private currentQueueState(): 'quiet' | 'steady' | 'long' | 'closed' {
+    if (this.queue.isClosed) return 'closed';
+    const length = this.queue.length;
+    return length <= 2 ? 'quiet' : length <= 6 ? 'steady' : 'long';
+  }
+
+  /**
+   * Where a logical NPC's body is, if it has one now. Officials stand behind the desk and are never moved by a
+   * conversation, so their body only supplies a position and no-op holds.
+   */
+  private bodyForNpc(id: string): DialogueBody | null {
+    const record = this.population.roster.get(id);
+    if (!record) return null;
+    const civilian = this.population.civilians.find((c) => c.id === record.bodyId);
+    if (civilian) return civilian;
+    if (record.profile.roleId === 'official') {
+      const marker = getMarker(record.bodyId);
+      if (marker) {
+        return { x: marker.position.x, z: marker.position.z, hold: () => {}, releaseHold: () => {} };
+      }
+    }
+    return null;
+  }
+
+  /** Refreshes which person the neutral Talk prompt points at. Called once per frame before interactions. */
+  private updateTalkTarget(px: number, pz: number): void {
+    if (!this.canInteract() || this.dialogue.isActive) {
+      this.talkPos.npcId = null;
+      this.talkPos.x = Number.POSITIVE_INFINITY;
+      this.talkPos.z = Number.POSITIVE_INFINITY;
+      return;
+    }
+    const target = this.dialogueController.talkTarget(px, pz, TALK_RADIUS);
+    this.talkPos.npcId = target?.npcId ?? null;
+    this.talkPos.x = target?.x ?? Number.POSITIVE_INFINITY;
+    this.talkPos.z = target?.z ?? Number.POSITIVE_INFINITY;
   }
 
   private tutorialPromptVisible(): boolean {
@@ -1115,9 +1545,25 @@ export class Game {
     this.queueDisruptionCount = 0;
     this.civic.reset();
     this.readiness.reset();
-    this.population.reset(); // Also resets the queue before reseeding civilians.
+    this.clock.reset();
+    // A new run gets a new seed (or the dev selector's); population and scenario both follow it.
+    const run = this.pendingRun ?? { seed: newRunSeed() };
+    this.pendingRun = null;
+    this.population.reset(run.seed); // Also resets the queue before reseeding civilians.
     this.chatter.reset();
     this.assistance.reset();
+    this.dialogueController.reset(); // After the population reset: the held body is already gone, releasing it is harmless.
+    this.devSocial?.reset();
+    this.scenarioSession.begin(run.seed, run.variant); // Empties the runtime; it reloads when Act 2 starts.
+    this.cover.reset();
+    this.phoneInbox.reset();
+    this.phone.reset();
+    this.phone.setAvailable(false);
+    this.choosingIntent = undefined;
+    this.investigationTimer = 0;
+    this.talkPos.npcId = null;
+    this.talkPos.x = Number.POSITIVE_INFINITY;
+    this.talkPos.z = Number.POSITIVE_INFINITY;
     this.assistancePanel.update();
     this.accreditation.reset();
     this.officials.reset();
@@ -1128,6 +1574,61 @@ export class Game {
 
   private render(_frame: FrameInfo): void {
     this.renderer.render(this.world.scene, this.cameraRig.camera);
+  }
+
+  /**
+   * Dev only: F8 talks to the nearest person; F9 cycles the social-role fixture (ordinary / key witness / hidden
+   * antagonist), teleporting next to them and opening the same neutral casual conversation.
+   */
+  private readonly handleDialogueDebugKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'F8' && e.key !== 'F9') return;
+    e.preventDefault();
+    if (e.key === 'F8') {
+      const p = this.world.player.root.position;
+      const npc = this.dialogueController.nearestNpc(p.x, p.z, 4);
+      if (npc) this.dialogueController.talkTo(npc);
+      return;
+    }
+    this.runDevSocialFixture();
+  };
+
+  private runDevSocialFixture(): void {
+    const fixture = this.devSocial;
+    if (!fixture) return;
+    if (this.queue.isPlayerQueued) {
+      this.interactionPrompt.showMessage('DEV social fixture: leave the queue first, then press F9.', 4000);
+      return;
+    }
+    fixture.ensure(this.population.roster.records());
+    const assignment = fixture.next();
+    if (!assignment) {
+      this.interactionPrompt.showMessage('DEV social fixture: no people to assign yet.', 4000);
+      return;
+    }
+    const body = this.bodyForNpc(assignment.npcId);
+    if (!body) {
+      this.interactionPrompt.showMessage(`DEV social fixture: ${assignment.role} has no body right now.`, 4000);
+      return;
+    }
+    const spot = this.findDevSpotNear(body.x, body.z);
+    this.dialogue.cancel('user');
+    this.playerController.teleportTo({ x: spot.x, z: spot.z, yaw: Math.atan2(body.x - spot.x, body.z - spot.z) });
+    const result = this.dialogueController.talkTo(assignment.npcId);
+    const outcome = result.ok ? (result.resumed ? 'resumed' : 'opened') : result.reason;
+    this.interactionPrompt.showMessage(
+      `DEV social fixture: ${assignment.role} · ${assignment.npcId} (${assignment.bodyId}) · ${outcome}`,
+      6000,
+    );
+  }
+
+  /** A clear spot a short step from a person, so the dev fixture can stand the player in front of them. */
+  private findDevSpotNear(x: number, z: number): { x: number; z: number } {
+    for (const offset of DEV_FIXTURE_OFFSETS) {
+      const px = x + offset.x;
+      const pz = z + offset.z;
+      if (!this.world.collision.isBlocked(px, pz, 0.5)) return { x: px, z: pz };
+    }
+    return { x: x + 1.4, z };
   }
 
   /** Dev only: F6 toggles collider boxes + body radii, F7 toggles walking routes. */
@@ -1151,10 +1652,13 @@ export class Game {
   private readonly handleVisibility = (): void => {
     // Pause while hidden; the clamped delta covers the rest on resume.
     if (document.hidden) {
+      this.clock.pause('hidden');
+      this.saveAct2Checkpoint();
       this.input.releaseAll();
       this.loop.stop();
-    } else if (this.wantsRunning && !this.disposed) {
-      this.loop.start();
+    } else {
+      this.clock.resume('hidden');
+      if (this.wantsRunning && !this.disposed) this.loop.start();
     }
   };
 
@@ -1227,9 +1731,6 @@ export class Game {
   private observationWorld(): ObservationWorld {
     const tail = this.queue.length > 0 ? this.queue.slotPose(this.queue.length - 1) : this.queue.slotPose(0);
     const needing: ObservedHelpRequest[] = [];
-    for (const r of ASSISTANCE_REQUESTS) {
-      if (this.assistance.canOpen(r.id)) needing.push({ id: r.id, x: r.x, z: r.z, civilianId: null });
-    }
     const active = this.scenarios.snapshot().active;
     for (const m of this.scenarios.markerTargets()) {
       needing.push({ id: m.id, x: m.x, z: m.z, civilianId: null }); // the voter stands at the marker, so the nearest voter speaks
@@ -1269,6 +1770,93 @@ export class Game {
     return speaker ? this.chatter.speak(item, speaker) : false;
   }
 
+  /** The people the scenario may cast: roster records at run start (public identity only; officials apart). */
+  private castPeople(): { candidates: CastCandidate[]; officials: CastCandidate[] } {
+    const candidates: CastCandidate[] = [];
+    const officials: CastCandidate[] = [];
+    for (const r of this.population.roster.records()) {
+      const c: CastCandidate = { npcId: r.profile.id, bodyId: r.bodyId, roleId: r.profile.roleId, personalityId: r.profile.personalityId, scheduleId: r.profile.scheduleId };
+      (r.profile.roleId === 'official' ? officials : candidates).push(c);
+    }
+    return { candidates, officials };
+  }
+
+  /**
+   * Dev only: the nearest person within 4 m discloses whatever they hold in this scenario, through the same domain
+   * event the dialogue engine emits (deduplicated). Stands in for authored investigative dialogue (Prompt 53).
+   */
+  /** Tag text per visible NPC: body id, visible role and (dev-only hidden truth) scenario slot. */
+  private devNpcTagAnchors(): NpcTagAnchor[] {
+    const recordByBody = new Map(this.population.roster.records().map((r) => [r.bodyId, r]));
+    const slotByBody = new Map((this.scenarioSession.generated?.cast ?? []).map((b) => [b.bodyId, b.slot]));
+    const tag = (bodyId: string): { text: string; cast: boolean } => {
+      const record = recordByBody.get(bodyId);
+      const slot = slotByBody.get(bodyId);
+      const parts = [bodyId.replace(/^official_/, ''), record?.profile.roleId, slot].filter(Boolean);
+      return { text: parts.join(' · '), cast: slot !== undefined };
+    };
+    const out: NpcTagAnchor[] = [];
+    for (const c of this.population.civilians) {
+      if (c.state === 'departed') continue;
+      out.push({ key: c.id, x: c.x, y: 1.98, z: c.z, ...tag(c.id) });
+    }
+    for (const o of this.officialView.positions()) out.push({ key: o.id, x: o.x, y: o.y + 1.98, z: o.z, ...tag(o.id) });
+    return out;
+  }
+
+  private devTellNearest(): string {
+    if (!this.scenarioSession.isActive) return 'Investigation starts in Act 2 (after voting).';
+    const p = this.world.player.root.position;
+    const npcId = this.dialogueController.nearestNpc(p.x, p.z, 4);
+    if (!npcId) return 'Nobody within 4 m.';
+    const binding = this.scenarioSession.generated?.cast.find((b) => b.npcId === npcId);
+    const body = this.population.roster.get(npcId)?.bodyId ?? npcId;
+    // What they hold in the RUNNING variant (after a revision the insider/confirmer hold the changed plans instead).
+    const held = this.investigation.heldKnowledge(npcId);
+    if (!binding || held.length === 0) return `${body}: knows nothing relevant (ordinary person).`;
+    const recorded = held.filter((knowledgeId) =>
+      this.investigation.handleDialogueDomain({
+        type: 'knowledge_disclosed',
+        npcId,
+        knowledgeId,
+        eventId: `knowledge_disclosed:${npcId}:${knowledgeId}`,
+        atSeconds: this.clock.elapsedSeconds,
+        scenarioRevision: this.investigation.scenarioState?.revision ?? 0,
+      }),
+    );
+    return `${body} (${binding.slot}): ${recorded.length > 0 ? `recorded ${recorded.join(',')}` : 'already told you this'}`;
+  }
+
+  /** Dev only: opens a conversation (the Prompt 43 investigative fixture) with the nearest person within 3 m. */
+  private devTalkNearest(dialogueId: string): string {
+    if (!this.scenarioSession.isActive) return 'Investigation starts in Act 2 (after voting).';
+    const p = this.world.player.root.position;
+    const npcId = this.dialogueController.nearestNpc(p.x, p.z, 3);
+    if (!npcId) return 'Nobody within 3 m.';
+    const body = this.population.roster.get(npcId)?.bodyId ?? npcId;
+    const r = this.dialogueController.talkTo(npcId, dialogueId, false);
+    return r.ok ? `Investigating ${body} (fixture conversation open).` : `${body}: ${r.reason}${'deferKey' in r && r.deferKey ? ` (${r.deferKey})` : ''}`;
+  }
+
+  /**
+   * Dev only: reports every claim the player holds that a report objective is about, plus any stale claim, to an
+   * official (stand-in for the in-world report conversation of Prompts 49/53).
+   */
+  private devReportFindings(): string {
+    if (!this.scenarioSession.isActive) return 'Investigation starts in Act 2 (after voting).';
+    const content = this.investigation.loadedContent;
+    const reportable = new Set(content.missions.flatMap((m) => m.objectives).flatMap((o) => (o.requirement.kind === 'report_claim' ? [o.requirement.claimId] : [])));
+    const held = [...new Set(this.investigation.evidence.records().map((r) => r.claimId))].filter((c) => reportable.has(c) || this.investigation.evidence.claimStatus(c) === 'outdated');
+    if (held.length === 0) return 'Nothing to report yet.';
+    return held
+      .map((claimId) => {
+        const r = this.investigation.report(claimId, REPORT_ROLE);
+        const what = r.ok ? r.outcome : r.reason === 'outdated' ? 'outdated (official: "that no longer matches what we are hearing")' : r.reason;
+        return `${claimId.replace('claim_', '')}: ${what}`;
+      })
+      .join(' | ');
+  }
+
   private debugInfo(): string {
     const r = this.renderer.three.info.render;
     const c = this.renderer.canvas;
@@ -1280,8 +1868,11 @@ export class Game {
       `tutorial ${step}\n` +
       `walked ${this.playerController.distanceTravelled.toFixed(1)}m  look ${this.cameraRig.lookTravel.toFixed(2)}rad\n` +
       `${this.queueDebugLine()}\n` +
+      `NPC routines ${this.population.roster.records().slice(0, 8).map(n => `${n.bodyId}→${n.profile.id.split(':').at(-1)} ${n.profile.scheduleId}/${n.availability}`).join(' | ')}\n` +
+      (this.devSocial ? `social fixture ${this.devSocial.summary()}  (F9 cycles)\n` : '') +
+      `clock ${this.clock.timeText}${this.clock.started ? '' : ' (not started)'}${this.clock.isPaused ? ' PAUSED' : ''}\n` +
       `difficulty ${this.difficulty.level}${this.difficulty.isLocked ? '' : ' (unlocked)'}  civic ${Math.round(this.civic.value * 10) / 10}  readiness ${this.readiness.score.toFixed(0)} ${this.readiness.band}  mood ${this.mood.state} ${this.mood.snapshot().intensity.toFixed(0)}  noticed ${this.observation.noticedCategories.join(',') || '-'}  cases ${this.scenarios.snapshot().active.map((a) => a.scenario).join(',') || '-'}${this.queue.isClosed ? ' LINE-CLOSED' : ''}${this.queue.isProgressHeld ? ' DEVICE-DOWN' : ''}\n` +
-      `helped ${this.assistance.helpedCount}/${ASSISTANCE_REQUESTS.length}${this.assistance.isActive ? ` talking:${this.assistance.activeRequestId}` : ''}\n` +
+      `assist ${this.assistance.isActive ? `talking:${this.assistance.activeRequestId}` : '-'}\n` +
       `accreditation ${this.accreditation.status}${this.accreditation.status === 'in_progress' ? ` ${Math.round(this.accreditation.progress * 100)}%` : ''}\n` +
       `ballot ${this.ballotSelection.status}  act1 ${this.completion.status}${this.completion.handoffReady ? ' handoff-ready' : ''}\n` + // status only: never which option
       `draws ${r.calls}  tris ${r.triangles}\nview ${c.width}x${c.height}`

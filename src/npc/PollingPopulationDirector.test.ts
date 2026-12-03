@@ -27,7 +27,7 @@ const DIRECTOR_CONFIG: PollingPopulationDirectorConfig = {
   preVotePauseProbability: 0.2,
 };
 
-function createDirector(overrides: Partial<PollingPopulationDirectorConfig> = {}) {
+function createDirector(overrides: Partial<PollingPopulationDirectorConfig> = {}, nowSeconds?: () => number) {
   const queue = new QueueSystem({
     slots: getQueueSlotPoses(),
     departureRoute: getQueueDepartureRoute(),
@@ -49,6 +49,7 @@ function createDirector(overrides: Partial<PollingPopulationDirectorConfig> = {}
   const director = new PollingPopulationDirector({
     queue,
     config: { ...DIRECTOR_CONFIG, ...overrides },
+    nowSeconds,
     stations: getPollingStationPoses(),
     exitRoute: getVoterExitRoute(),
     observationPoses: getObservationPoses(),
@@ -234,5 +235,51 @@ describe('PollingPopulationDirector: Population Cap and Cleanup', () => {
     expect(snap.queuedVoters).toBe(3);
     expect(snap.socialGroupsCount).toBe(1);
     expect(snap.isPaused).toBe(false);
+  });
+});
+
+
+describe('clock routines preserve voter authority', () => {
+  it('defers a due departure through queue and private voting without touching reservations', () => {
+    let now = 0;
+    const { queue, director } = createDirector({}, () => now);
+    const voter = director.civilians.find(c => c.id === 'civ_01')!;
+    const id = director.roster.idForBody(voter.id)!;
+    director.roster.setRoutine(id, { protected: true, windows: [{ from: 0, until: 10 }] });
+    const order = [...queue.order]; const slot = queue.reservedSlotOf(voter.id);
+    now = 20; director.update(0.01);
+    expect(queue.order).toEqual(order); expect(queue.reservedSlotOf(voter.id)).toBe(slot);
+    const privateVoter = director.civilians.find(c => c.id === 'civ_05')!;
+    director.roster.setRoutine(director.roster.idForBody(privateVoter.id)!, { protected: true, windows: [] });
+    now = 40; director.update(0.01);
+    expect(privateVoter.state).toBe('voting_privately');
+    expect(queue.isStationAvailable('voting_booth', 'someone_else')).toBe(false);
+  });
+  it('walks out, returns through the entrance with identity/history intact, and resets repeatedly', () => {
+    let now = 0;
+    const { queue, director } = createDirector({ arrivalIntervalSeconds: [10000, 10000] }, () => now);
+    const c = director.civilians.find(c => c.id === 'civ_06')!;
+    const id = director.roster.idForBody(c.id)!;
+    director.roster.remember(id, 'conversation-1');
+    director.roster.setRoutine(id, { protected: true, windows: [{ from: 0, until: 10 }, { from: 100, until: 200 }] });
+    const position = { x: c.x, z: c.z };
+    now = 20; director.update(0.01);
+    expect(c.state).toBe('leaving'); expect({ x: c.x, z: c.z }).toEqual(position);
+    for (let i = 0; i < 300 && c.state !== 'departed'; i++) c.update(0.2, 3);
+    expect(c.state).toBe('departed'); director.update(0.01);
+    expect(director.civilians).not.toContain(c); expect(queue.getCivilian(c.id)).toBeUndefined();
+    expect(director.roster.availability(id)).toBe('away');
+    now = 100; director.update(0.01);
+    expect(director.civilians).toContain(c); expect(c.isMoving).toBe(true);
+    expect(c.hasVoted).toBe(true); expect(queue.reservedSlotOf(c.id)).toBe(-1);
+    expect(director.roster.idForBody(c.id)).toBe(id);
+    expect(director.roster.memory(id).eventIds).toEqual(['conversation-1']);
+    for (let n = 0; n < 5; n++) {
+      now = 0; director.reset();
+      expect(director.roster.records()).toHaveLength(11);
+      expect(director.roster.memory(id).eventIds).toEqual([]);
+      expect(new Set(director.civilians.map(civ => civ.id)).size).toBe(8);
+      expect(queue.order).toHaveLength(3);
+    }
   });
 });

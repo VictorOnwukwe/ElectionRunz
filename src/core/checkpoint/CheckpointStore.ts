@@ -3,6 +3,8 @@ import type { StorageAdapter } from '../settings/SettingsStore';
 import { MemoryStorage, SafeLocalStorage } from '../settings/SettingsStore';
 import type { Act1Phase, Act2Phase } from '../../election/acts';
 import { ACT1_PHASES, isPhaseOf } from '../../election/acts';
+import { isPersistedInvestigation, type PersistedInvestigation } from '../../investigation/ScenarioSession';
+import { sanitisePhoneSnapshot, type PhoneSnapshot } from '../../ui/phone/PhoneInbox';
 
 export const CHECKPOINT_STORAGE_KEY = 'election_day_checkpoint_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -34,6 +36,18 @@ export interface CheckpointFields {
    * saves written before readiness existed; the readiness service validates and clamps it on restore.
    */
   readonly readiness?: Readonly<Record<string, number>>;
+  /** Fictional election-clock seconds elapsed when saved. Absent in older saves (the clock then starts fresh). */
+  readonly clockSeconds?: number;
+  /**
+   * Run seed, investigation variant and revision (every act), plus what the player has learned (Act 2 only).
+   * Absent in older saves: the run then gets a fresh seed. Optional and additive, so the schema stays v1.
+   */
+  readonly investigation?: PersistedInvestigation;
+  /**
+   * Act 2 only (Prompt 44): the phone's messages, their read state and the seen keys that stop a message repeating.
+   * Player-known text keys only; never a ballot choice. Absent in older saves (the phone then starts empty).
+   */
+  readonly phone?: PhoneSnapshot;
   readonly timestamp: number;
 }
 
@@ -95,6 +109,9 @@ export class CheckpointStore {
   private readonly storage: StorageAdapter;
   private readonly storageKey: string;
   private currentSave: SaveDataV1;
+  private clockProvider: (() => number) | null = null;
+  private investigationProvider: (() => PersistedInvestigation | null) | null = null;
+  private phoneProvider: (() => PhoneSnapshot | null) | null = null;
 
   constructor(options?: CheckpointStoreOptions) {
     this.storage =
@@ -114,7 +131,24 @@ export class CheckpointStore {
     return this.currentSave.gameplay ? { ...this.currentSave.gameplay } : null;
   }
 
+  /** Every save then carries the election clock's elapsed time, so callers need not pass it. */
+  setClockProvider(provider: (() => number) | null): void {
+    this.clockProvider = provider;
+  }
+
+  /** Every save then carries the run seed / investigation state, so callers need not pass it. */
+  setInvestigationProvider(provider: (() => PersistedInvestigation | null) | null): void {
+    this.investigationProvider = provider;
+  }
+
+  /** Every Act 2 save then carries the phone's messages, so callers need not pass them. */
+  setPhoneProvider(provider: (() => PhoneSnapshot | null) | null): void {
+    this.phoneProvider = provider;
+  }
+
   save(gameplay: CheckpointInput): boolean {
+    const clockSeconds = this.clockProvider?.() ?? gameplay.clockSeconds;
+    const investigation = sanitiseInvestigation(this.investigationProvider?.() ?? gameplay.investigation, gameplay.act ?? 'act1_vote');
     const act: CheckpointAct = gameplay.act ?? 'act1_vote';
     if (!isPhaseOf(act, gameplay.phase)) return false;
     // Act 2 is only reached after voting, so its saves always say so. Political privacy guarantee:
@@ -130,6 +164,12 @@ export class CheckpointStore {
       spawnId: isValidSpawnId(gameplay.spawnId) ? gameplay.spawnId : 'player_spawn',
       pendingPartyId: voted ? null : (gameplay.pendingPartyId ?? null),
       ...(act === 'act2_polling' && gameplay.readiness ? { readiness: numbersOnly(gameplay.readiness) } : {}),
+      ...(typeof clockSeconds === 'number' && Number.isFinite(clockSeconds) && clockSeconds >= 0 ? { clockSeconds } : {}),
+      ...(investigation ? { investigation } : {}),
+      ...(() => {
+        const phone = act === 'act2_polling' ? sanitisePhoneSnapshot(this.phoneProvider?.() ?? gameplay.phone) : null;
+        return phone ? { phone } : {};
+      })(),
       timestamp: Date.now(),
     } as PersistedGameplayState;
 
@@ -194,6 +234,15 @@ export class CheckpointStore {
                 // Privacy: if hasVoted, ensure no partyId is kept
                 pendingPartyId: hasVoted ? null : (typeof g.pendingPartyId === 'string' ? g.pendingPartyId : null),
                 ...(act === 'act2_polling' && g.readiness && typeof g.readiness === 'object' ? { readiness: numbersOnly(g.readiness) } : {}),
+                ...(typeof g.clockSeconds === 'number' && Number.isFinite(g.clockSeconds) && g.clockSeconds >= 0 ? { clockSeconds: g.clockSeconds } : {}),
+                ...(() => {
+                  const investigation = sanitiseInvestigation(g.investigation, act);
+                  return investigation ? { investigation } : {};
+                })(),
+                ...(() => {
+                  const phone = act === 'act2_polling' ? sanitisePhoneSnapshot(g.phone) : null;
+                  return phone ? { phone } : {};
+                })(),
                 timestamp: typeof g.timestamp === 'number' ? g.timestamp : Date.now(),
               },
             };
@@ -206,6 +255,21 @@ export class CheckpointStore {
 
     return { version: CURRENT_SAVE_SCHEMA_VERSION, gameplay: null };
   }
+}
+
+/**
+ * Keeps only the known investigation fields. The learned-state snapshot belongs to Act 2; an Act 1 save keeps only
+ * seed, variant and revision. A malformed value is dropped (the run then starts a fresh scenario).
+ */
+function sanitiseInvestigation(v: unknown, act: CheckpointAct): PersistedInvestigation | null {
+  if (!isPersistedInvestigation(v)) return null;
+  return {
+    seed: v.seed,
+    variantId: v.variantId,
+    revision: v.revision,
+    ...(act === 'act2_polling' && v.snapshot ? { snapshot: v.snapshot } : {}),
+    ...(act === 'act2_polling' && v.cover ? { cover: v.cover } : {}),
+  };
 }
 
 /** Keeps only finite numeric entries, so a save can never carry anything else under `readiness`. */

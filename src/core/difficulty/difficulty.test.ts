@@ -5,7 +5,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { MemoryStorage, SettingsStore, SETTINGS_STORAGE_KEY } from '../settings/SettingsStore';
 import { CivicMetric } from '../../election/civic/CivicMetric';
 import { VoterAssistance } from '../../election/assistance/VoterAssistance';
-import { ASSISTANCE_REQUESTS } from '../../election/assistance/assistanceRequests';
+import { TEST_FIXED_REQUESTS as ASSISTANCE_REQUESTS } from '../../election/assistance/assistanceTestFixtures';
 import { QueueSystem } from '../../election/queue/QueueSystem';
 import { ProceduralScenarioDirector } from '../../election/scenarios/ProceduralScenarioDirector';
 import type { ScenarioTuning } from '../../election/scenarios/scenarioTypes';
@@ -109,6 +109,7 @@ describe('difficulty profiles', () => {
     const up: (keyof DifficultyProfile)[] = [
       'tutorialHintDelaySeconds', 'secondaryIssueChance', 'incidentRateMultiplier', 'trustLossMultiplier',
       'maxConcurrentIncidents', 'overlapChance', 'arrivalPressureMultiplier', 'arrivalBurstMultiplier', 'futureReadinessPressure',
+      'coverSignalScale',
     ];
     const down: (keyof DifficultyProfile)[] = [
       'helpMarkerScale', 'frustrationIntervalSeconds', 'npcCooperation', 'incidentCooldownMultiplier',
@@ -393,7 +394,7 @@ describe('5. civic trust loss and recovery', () => {
 describe('6. timing windows', () => {
   it('a help conversation stays open longer on Easy and shorter on Hard', () => {
     const totals = DIFFICULTY_LEVELS.map((l) => {
-      const a = new VoterAssistance({ timeoutScale: () => P[l].interactionTimeAllowance });
+      const a = new VoterAssistance({ timeoutScale: () => P[l].interactionTimeAllowance, fixed: ASSISTANCE_REQUESTS });
       const def = ASSISTANCE_REQUESTS[0]!;
       const id = def.id;
       a.update(0.01, def.x, def.z);

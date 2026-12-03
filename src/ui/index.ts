@@ -9,3 +9,4 @@ export * from './AccreditationPanel';
 export * from './AccreditationDebugPanel';
 export * from './BallotSelectionPanel';
 export * from './Act1CompletionPanel';
+export * from './PopulationDebugPanel';

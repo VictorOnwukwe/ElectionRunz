@@ -1,293 +1,68 @@
 # PROJECT_CONTEXT.md
 
-## Read This First
+## Read first
 
-This file is the fastest orientation document for any coding agent working on Election Day.
+Election Day (Election Runz project) is a browser-based 3D Nigerian civic-action game. The process is the game. The player is an ordinary, politically neutral citizen, not an election official, security officer or party agent.
 
-Detailed sources of truth:
+> CAST YOUR VOTE. FOLLOW THE RESULT. STAY UNTIL IT COUNTS.
 
-- `PRD.md`
-- `ELECTION_DAY_EXTENDED_GAME_VISION.md`
-- `AGENTS.md`
-- `ACT_1_IMPLEMENTATION_PROMPTS_CURRENT.md`
+## Current implementation checkpoint
 
-## Current Status
+**User-reported completed through Prompt 40.** Act 1 completed through Prompt 30. Act 2 Prompts 31–34 established its phase architecture, Polling Unit Readiness, observation/situational awareness and local crowd mood. The repository itself was not inspected for this documentation revision; agents must verify actual code and preserve working behavior.
 
-The current milestone is:
+**Prompt 35 (election clock) is committed** (`src/election/clock/ElectionClock.ts`, config `clock`). **Prompt 36 (investigation, evidence and scenario contracts) is implemented as contracts only:** `src/investigation/` (types, content validator, pure revision/corroboration/fallback rules, player-known journal projection, seeded RNG streams, test fixture) and `docs/adr/0001-investigation-scenario-contracts.md` (ownership map, revision/invalidation rules, availability fallback, terminal invariants, save versioning). **Prompt 37 is implemented:** `NpcRoster` and population routines now use the identity/availability contracts, with seeded personalities, bounded social history and clock-driven departure/return. See `docs/adr/0002-npc-identity-and-routines.md` for ownership and the within-run persistence boundary. **Prompt 38 is committed:** the validated, conditional MCQ dialogue engine (`src/dialogue/`) with one active conversation lock, trust/topic memory, defer/withheld routing, English/Pidgin and a dev `F8` talk key. **Prompt 39 is implemented:** every human NPC now has one neutral, yielding Talk affordance (voters, officials, observers, vendors, residents, scammers, witnesses and dev-assigned hidden antagonists), a 50-line bilingual casual library whose role/personality/mood/clock/queue/prior-meeting variants never change the choices, and bounded per-run social memory (`src/dialogue/SocialMemory.ts`); see `docs/adr/0003-universal-conversations-and-social-memory.md`. **Prompt 40 (mission graph, clues and evidence journal) and Prompt 41 (post-vote retention) are in the repository history.** **Prompt 42 is implemented in the working tree (not committed):** seeded investigation scenarios. One run seed now keys the population and the scenario; three authored variants (two credible, one no-threat) are cast onto the opening population with schedules applied through the Prompt 41 intention API, validated for solvability/timing, saved as `gameplay.investigation` (schema still v1) and restored without reroll. A DEV-only scenario panel offers a seed/variant selector and seed export. See `docs/adr/0004-seeded-investigation-scenarios.md`, including two corrected Prompt 36/40 evidence rules. Also uncommitted: the three fixed stand-alone Act 1 helpers (lost, first-time and elderly voter, with permanent diamond markers and no roster identity) were removed; voter help now comes only from procedural cases on roster voters. Dev builds add a collapsible debug overlay and floating NPC id tags. **Prompt 43 is implemented in the working tree (not committed):** hidden Cover Integrity (undetected / suspicion raised / exposed) that only a sensitive or investigative question to the hidden antagonist can move; a visible guarded reaction or abrupt exit; one authored, prevalidated scenario revision per credible run, applied atomically, with a recovery lead and report; Hard reveals the revision only after a discovered contradiction; cover and revision saved and restored without reroll. Investigative choices exist only in a DEV fixture until Prompt 53. See `docs/adr/0005-cover-integrity-and-scenario-revision.md`. **Prompt 44 is implemented in the working tree (not committed):** an Act 2 phone (P key or Phone button) with Tasks, Evidence, Messages and Timeline tabs, the clock and a one-line readiness summary. It reads only the player-known journal projection, names sources by visible role, keeps history (done / partly done / missed / no longer current), and changes guidance (not facts) by difficulty. On Hard a hidden revision changes nothing visible until a contradiction is found. Messages are a bounded, deduplicated inbox with read state, saved as `gameplay.phone` (Act 2, schema still v1). Opening it locks movement and uses the bounded reading slow-down; it never stops time. See `docs/adr/0006-phone-missions-evidence-and-messages.md`. **Next task: Prompt 45 — rumor and misinformation.** Use the current `ACT_2_IMPLEMENTATION_PROMPTS.md`; Prompts 31–40 remain completed history. Preserve Act 1 history and existing ADRs. Motorcycle arrival retrofit is Prompt 55, not an instruction to restart Act 1.
 
-> **Act 1 — Arrive and Vote**
+**Remaining release roadmap:** 41 population retention; 42–49 investigation/evidence/coordination; 50–51 discovery/resource ledger and missions; 52–53 director and authored chains; 54–55 bike and neighborhood retrofit; 56–60 close/count, crisis, pursuit and assessment; 61–65 report, persistence, balance, polish and final release gate. New work is planned, not verified implementation. Each prompt requires exact developer-facing manual playtest steps.
 
-**Act 1 is complete: Prompts 1–30 are done and committed**, including the final architecture gate (Prompt 30).
+## Sources of truth
 
-Do not rerun them unless a regression specifically requires it.
+- `PRD.md`: current scope, requirements and acceptance principles.
+- `ELECTION_DAY_EXTENDED_GAME_VISION.md`: design intent and future releases.
+- `INVESTIGATION_SYSTEM_SPEC.md`: mission, dialogue, evidence, cover, scenario and director contracts.
+- `RELEASE_1_ACCEPTANCE.md`: release test matrix and gates.
+- `AGENTS.md`: engineering workflow and model selection.
+- `ACT_2_IMPLEMENTATION_PROMPTS.md`: ordered work, Prompt 41 onward (release gate 65).
+- `docs/adr/`: architecture decisions; ADR 0001 fixes the investigation/evidence/scenario contracts. Note: "scenario" in `src/election/scenarios/` means procedural polling-unit *cases*; the investigation *scenario* (variant/revision) lives in `src/investigation/`.
 
-**Act 2 is in progress** (`ACT_2_IMPLEMENTATION_PROMPTS.md`). Prompts 31 (Act 2 phases), 32 (Polling Unit Readiness foundation), 33 (observation) and 34 (crowd mood) are done; the next task is **Prompt 35** in `ACT_2_IMPLEMENTATION_PROMPTS.md`.
+If archived plans conflict with this revision, use this revision for future work. Inspect the code before adopting suggested type or module names.
 
-Build on the handoff contract below.
+## Release 1: The Polling Unit
 
-## Act 1 → Act 2 Handoff Contract
+The first public release ends with the polling-unit outcome, not a pre-count cliffhanger. The prior plan separated counting into Act 3; this revision brings polling closure, counting and the fictional crisis resolution into the first release. Result transport, collation, higher collation and final election declaration remain later work. Do not build them yet.
 
-- **Act state:** `Act2Entry` (`game.act2`) starts Act 2 once Act 1 is complete and its card has closed (OK or timeout); a run resumed at Act 1 `complete` starts it straight away. It calls `progress.advanceAct()` and nothing else; `act2.events.started` fires once per entry (live or resumed). Act 1 stays `complete` in `game.completion`.
-- **Phases:** Act 2 has seven phases in `src/election/acts.ts`: `observe_polling`, `civic_assistance`, `pressure_building`, `incident_response`, `stabilization`, `pre_close`, `complete`. They say what is *dominant*, not a script: the transition table allows the unit to calm down, heat up again, or have an incident from most phases, and procedural cases keep running whatever the phase. Fixed rules: an incident is followed by stabilization or more pressure; Act 2 ends only from `pre_close`. The first entry of each row is the natural forward step (`advancePhase()`). Nothing moves these phases yet; Act 2 systems will, via `progress.transitionToPhase()`. Listeners must check `e.act`, since phase names such as `complete` repeat across acts.
-- **Player:** stays in the world and controllable; no screen covers the game.
-- **Voting:** read `officials.hasVoted` only. The fictional choice is unreachable after the deposit: not on any event, not in the save, not in memory.
-- **Difficulty:** the same `DifficultyService` and profile stay active and locked. Add Act 2 fields to `DifficultyProfile` (`threatDetectionAssistance` and `futureReadinessPressure` are already reserved). No per-act difficulty systems.
-- **Civic metric:** `game.civic` stays live (value, `changed` events with reasons). Its reward cap is per run today; Act 2 must give itself a budget rather than assume headroom.
-- **Population:** queue, voters, observers and the population director keep running. Steer them through `population.pause/resume`, `arrivalPressure`, `queue.close/reopen`, `civilian.hold/sendHome/walkTo`. A player standing in the lane cannot freeze the line.
-- **Interactions:** register new points with their own `onInteract` handler.
-- **Phone / messages:** there is no phone module yet; the HUD message line stays available (Act 2's start uses it). The phone arrives as its own service whose messages are i18n keys, with its own HUD zone.
-- **Save:** checkpoints carry `act`. Act 2 saves on entry and on every phase change, always as a voted save with no party id; reloading resumes the same Act 2 phase (spawning by the ballot box). A completed Act 1 is `{ act: 'act1_vote', phase: 'complete' }`.
-- **Reset:** `game.restart()` works from any act; every new system must clear itself on `progress` `reset`.
-- **Polling Unit Readiness (`game.readiness`, `src/election/readiness/`):** separate from Civic Trust; neither feeds the other. Five dimensions (`crowd_stability`, `access_awareness`, `observation_coverage`, `incident_resolution`, `information_quality`), each 0–100, starting at 60 at every difficulty, with a weighted overall `score` and a `band` (fragile < 30 ≤ strained < 50 ≤ steady < 75 ≤ strong). Weights, start values and bands live in `config.readiness`. The only way to change it is `improve(dimension, amount, reason, { once? })` / `degrade(...)`, called by the system that owns the cause; nothing decays or recovers on its own. Difficulty scales each change (`readinessRecoveryMultiplier` / `readinessDegradationMultiplier`) but never moves readiness by itself. Events: `changed`, `bandChanged`, `reset`, `restored`. Saved in Act 2 checkpoints (`readiness` field) on every change; reset with the run. Dev builds show a panel with +/- buttons. No consequences read it yet: infiltration risk, disruption severity, ballot-box-snatching risk and response effectiveness come later, from `snapshot()`.
-- **Observation (`game.observation`, `src/election/observation/`):** after voting (Act 2, controls free, no card or help dialogue open) the player can notice trouble by being near it, facing it, for a moment. `ObservationSystem` reads a plain-data `ObservationWorld` (built by `Game.observationWorld()`), runs reusable `ObservationDefinition`s (`detect` + notice line + spoken clues), and emits `noticed` once per situation. Definitions exist for `queue_pressure`, `distressed_voter`, `blocked_access` (closed line, gate jam), `unusual_crowd` and `unattended_problem` (device fault); `misinformation_talk` and `suspicious_loitering` are reserved, with no source yet: the systems that produce them call `observation.register(...)`. Cues by difficulty (profile section 9): people nearby always speak up (once per situation, spaced out); Easy adds a ring marker whenever near and a "you notice" line, Medium a brief marker and line once noticed, Hard neither (14/10/7 m reach, 0.4/1.0/1.8 s look time). No new HUD, no buttons, never pauses. Not saved, reset with the run. It does not change readiness or Civic Trust yet; the `noticed` event is the hook for `observation_coverage`.
-- **Crowd mood (`game.mood`, `src/election/mood/`):** the crowd's short-term feeling: `calm`, `concerned`, `frustrated`, `anxious`, `panicked`. Separate from Civic Trust and Readiness (neither reads or writes it) and deliberately not a score: one internal 0–100 intensity that always drifts back toward calm, is never saved or totalled, and starts calm when Act 2 begins and on reset. Active only in Act 2, so Act 1 behaves as before (calm's effects row is neutral and rolls no dice). Inputs: continuous pressures sampled from the world (`CrowdMoodSample`: stalled line, closed line, a delayed desk, a long line), each pushing only up to its own ceiling, and one-off events through `mood.apply(kind)`: `rumor`, `argument`, `disorder` (no source yet; the systems for them will call `apply`), `line_cutoff`, `case_ignored`, `grumble` (the existing delay mood), `assistance_success` and `reassurance` (officials restoring the line). Effects (table `crowdMoodEffects.ts`): mood lines and faster chatter, more fidgeting in `QueueView`, post-vote choices re-drawn with the mood's weights (frustrated crowds gather and stay, anxious/panicked ones leave sooner), a chance that a voter who is not yet in the line turns back at the gate (never anyone in the line), lingering time, and a cooperation factor passed to the cases' pressure. Difficulty (profile section 10) scales speed and spread only: Easy degrades 0.6x and recovers 1.5x, Hard degrades 1.4x, recovers 0.7x and spreads 1.6x. Spread between people deepens a mood that already exists, up to a cap, and never starts one. Tuning lives in `config.mood`. Panic needs real disorder or stacked events; waiting alone tops out at anxious.
-- **Readiness inputs (to wire in later prompts):** `scenarios.snapshot().active` (unresolved cases → incident_resolution), `population.getSnapshot()` (observers → observation_coverage; crowd → crowd_stability), the queue snapshot, and future rumour/suspicious-activity systems (information_quality, access_awareness). All readable without the UI.
+Flow: setup → motorcycle ride and parking → existing accreditation/voting → investigation and civic coordination → pre-count evaluation → prevention/containment or optional fictional pursuit/recovery → official assessment/count or unresolved outcome → report/replay.
 
-### Known gaps for Act 2 to design (not blockers)
-- HUD cards use fixed pixel offsets, and `InteractionPrompt` is a single message slot on `setTimeout`. Act 2 needs layout zones and a priority notice queue before adding incident UI.
-- Obstacle and avoidance lists come only from the queue's civilians; hostile or other non-voter NPCs must be added to them.
-- There is no objective system; the tutorial prompt and messages stand in for one.
-- `Game.ts` is the composition root (~1,100 lines). Wire Act 2 in its own module rather than growing it.
-- The population director's NPC ids can collide if `civilianCount` > 3 (latent; the config uses 3).
+Act 2's definitive objective is to **gather credible information and prevent negative outcomes**. Investigation is the primary mission chain; civic assistance and procedural incidents create meaningful competing priorities. A high-performing player must have a satisfying path with no snatching, including on Hard. The optional pursuit is a second chance in fictional gameplay, not a better reward or real-world instruction.
 
-## Product Identity
+## Core systems
 
-Election Day is a browser-based 3D Nigerian civic-action game.
+- Autonomous voters arrive, queue, accredit, receive ballot, vote privately, deposit and leave or remain. Polling does not wait for the player. Preserve collision, entrances, slot reservations and queue order.
+- All human NPCs are conversational: greeting, small talk, role/context-specific responses; busy officials may acknowledge and defer, and private voting is not interrupted. Only some know useful facts. Neutral interaction affordance; no hidden mission/allegiance labels.
+- NPC identity, role, personality, knowledge, mood, schedule, familiarity and allegiance are independent. No inference based on ethnicity, appearance or clothing.
+- Authored branching MCQ conversations change trust/willingness and reveal information only from actual NPC knowledge. No universal correct answer; choices depend on personality/context. Ordinary greetings are always safe.
+- Clue-based missions, independent corroboration, alternative sources and time windows. No mandatory riddle that depends on unavailable NPC or unreadable visual detail.
+- Cover Integrity is hidden. Sensitive investigative disclosure to a hidden antagonist can trigger a visible guarded reaction and controlled fictional scenario revision. Mere proximity or greetings never expose cover. Preserve historical facts, revalidate only affected predictions, provide recovery leads.
+- One game clock, versioned seeded scenarios, data-driven dialogue, evidence journal, bounded Election Director, no runtime LLM/API.
+- Civic Trust = public confidence; Readiness = simulated resilience; local mood = short-term reaction; evidence quality = verified information; cover = investigation exposure; pressure = unresolved civic conditions. Avoid double-scoring or score farming.
+- New planned physical discovery path (Prompts 50–51): find generic fictional suspicious props through exploration, NPC leads or phone reports; officials confirm and secure them. Benign objects and mere reports do not reduce Threat Capability. Secured IDs persist across scenario revision/reload. Capability is distinct from Readiness and controls abstract intensity of a later crisis (56–58), even if the fictional box-loss branch still occurs. No player weapon handling or tactical simulation. Optional civilian utility props are separate. Final report credits actual confirmed securing; all modes retain a prevention path without exhaustive search.
+- Easy guided/forgiving; Medium intended baseline; Hard reduced clues, greater overlap and consequences. Election procedure and basic accessibility do not change.
+- A unique persistent motorcycle, small fictional neighborhood, optional arcade pursuit. Medium failure threshold initially 1 km lead, configurable with grace period and course scale. Official-led custody assessment determines whether counting can resume.
 
-It is not primarily a brawler.
+- Post-vote retention (Prompt 41 historical baseline): provisional 10% immediate departure, 25% temporary stay, 40% stay through counting, 25% leave and intend to return. Prompt 55 will raise fresh-run retention to 5/25/55/15; this planned change is not implemented. Clock-relative deadlines, autonomous social activities, distinct logical absence/presence, safe departure, same-ID return with memory and voted flag, fair bounded admission and mission fallback. The reported excessive departures are the reason for this targeted extension; actual implementation must be inspected.
 
-Core journey:
+## Planned companion-group extension
 
-> Participate → Observe → Protect → Coordinate → Verify → Follow → Stay until declaration.
+Planned Prompt 55 space target: expand the current polling-unit compound to three times its current usable ground area (3× area, not 3× each dimension), measured against the pre-change layout. Record baseline and resulting area in implementation evidence; neighborhood roads, parking outside the compound and decorative scenery do not count toward this target. Allocate usable space to queue circulation, voting privacy, social/waiting areas and count observation. Reposition entrances, collision boundaries, routes, interaction/discovery anchors and camera bounds coherently; preserve stable IDs and migrate affected checkpoint positions safely. Keep one polling unit and the existing actor cap unless measured performance supports a separately justified adjustment.
 
-Tagline:
+Planned Prompt 55 retention target: 5% immediate departure, 25% temporary stay for 30–60 fictional minutes after deposit, 55% stay until count/outcome, and 15% leave temporarily and intend to return. This raises the initial stay intention from 65% to 80% and the through-count share from 40% to 55%. These are provisional seeded design weights, not guaranteed attendance or real-world statistics. Preserve safe voluntary departure, per-person deadlines, mission fallback and existing saved intentions; apply new defaults to fresh runs without rerolling resumed NPCs.
 
-> **CAST YOUR VOTE. FOLLOW THE RESULT. STAY UNTIL IT COUNTS.**
 
-## Important Design Evolution
+Small NPC companion groups (planned, Prompt 55): retain plenty of solo arrivals; pairs are fairly common, trios less common and fours occasional. Use seeded, tunable game-design weights, not claimed real-world statistics. Arrive and walk loosely together, queue and vote individually, optionally wait nearby and leave together, or split up safely. Reuse existing population/roster, routines, routes and caps; preserve per-person identity, knowledge, memory, attendance intentions and mission availability. Group membership never implies allegiance or independent corroboration. Rich multi-person dialogue is deferred. This is a future extension, not implemented behavior or an instruction to rerun Prompt 41. Prompt 45 is next; Prompts 56, 62, 63 and 65 verify count integration, persistence, tuning and release acceptance.
 
-Earlier concepts emphasized fighting thugs across multiple polling units.
+## Technical constraints
 
-That is no longer the correct interpretation.
+TypeScript, Three.js, Vite, GLB/glTF, existing browser persistence, semantic input, desktop/mobile browser. Use bounded simulations, low-frequency updates, state separate from rendering. Do not add live LLM, backend/account system, real political data, or heavyweight simulation without approval. Preserve private ballot choice and political neutrality. Real election procedure needs current official-source review before factual claims; this fictional game is not official election advice. Do not model real-world attack tactics or security weaknesses.
 
-The game now emphasizes:
+## Development workflow
 
-- autonomous civic life,
-- procedural realism,
-- social coordination,
-- voter confidence,
-- information quality,
-- observation,
-- readiness,
-- selective action,
-- result continuity.
-
-Combat/action still exists, but as occasional consequence-driven gameplay.
-
-## Current Act 1 Systems
-
-The repository contains:
-
-- app/game foundation,
-- act/phase state,
-- language,
-- appearance,
-- polling-unit blockout,
-- tutorial,
-- voter queue,
-- civilian voter lifecycle,
-- election officials,
-- accreditation,
-- ballot receipt,
-- private vote,
-- ballot deposit,
-- post-vote continuation,
-- autonomous population,
-- NPC routing/collision/queue-order fixes,
-- ambience/chatter,
-- voter assistance interactions,
-- INEC-inspired procedural edge cases,
-- civic metric hooks,
-- checkpoint/resume (records the act),
-- mobile UX review,
-- Easy / Medium / Hard difficulty profiles,
-- performance, reset/replay hardening, acceptance audit, polish,
-- Act 1 → Act 2 handoff (table-driven acts/phases; see the contract above).
-
-## Difficulty Philosophy
-
-Difficulty affects:
-
-- guidance,
-- escalation,
-- event frequency/overlap,
-- NPC cooperation,
-- trust consequences,
-- recovery,
-- timing,
-- warning clarity.
-
-Difficulty does NOT change factual election procedure.
-
-### Easy
-Guided and forgiving.
-
-### Medium
-Default intended experience.
-
-### Hard
-High-pressure systemic experience.
-
-## Autonomous Polling Unit
-
-The polling unit must function without the player.
-
-NPCs:
-- arrive,
-- queue,
-- vote,
-- leave,
-- observe,
-- socialize,
-- stand alone.
-
-The player is one participant, not the simulation trigger.
-
-## INEC-Inspired Edge Cases
-
-Act 1 can include simplified situations such as:
-
-- wrong polling unit,
-- fingerprint failure / facial fallback,
-- priority/accessibility assistance,
-- spoiled ballot,
-- phone/device privacy issue,
-- queue cutoff,
-- BVAS delay/malfunction.
-
-Use official guidance as inspiration.
-
-Do not present the game as legal advice.
-
-## Civic Metrics
-
-### Civic Trust / Civic Courage
-Represents public cooperation/confidence.
-
-### Polling Unit Readiness
-Planned for later Act 2/3.
-Represents organizational resilience and helps determine future major-incident risk/severity.
-
-Do not call it a credit score.
-
-## Future Major Crisis: Ballot-Box Snatching
-
-This is part of the intended game but is not an Act 1 requirement.
-
-It should be conditional.
-
-Probability/severity should depend on:
-- readiness,
-- difficulty,
-- unresolved incidents,
-- suspicious-activity response,
-- coordination quality.
-
-Good performance should allow prevention.
-
-Poor performance may produce:
-- infiltration,
-- snatching,
-- pursuit,
-- recovery,
-- return,
-- integrity review.
-
-The player must not be rewarded for deliberately mismanaging the polling unit just to access action.
-
-## Stimulation Model
-
-The game should mix:
-
-- constant ambient life,
-- micro-events,
-- medium incidents,
-- rare crises,
-- quiet atmospheric stretches,
-- intellectual/result-verification tension.
-
-Do not make every minute a fight.
-
-## Technical Stack
-
-- TypeScript
-- Three.js
-- Vite
-- GLTF/GLB
-- browser persistence
-- lightweight collision
-- mobile browser support
-
-## Model Workflow
-
-Quality first, cost second.
-
-### Architecture / diagnosis
-Claude Sonnet via Claude Code
-
-### Primary implementation
-Gemini 3.8 Flash Medium/High via Antigravity
-
-### Difficult implementation / rescue
-GPT-6.2 Sol via Codex
-
-### Rare highest-level architecture/review
-Claude Opus
-
-### Rare highest-level implementation/reasoning
-GPT-6 Astra
-
-### Spatial/3D specialist
-Gemini 4 Hydrogen selectively
-
-### Micro-edits only
-GPT-6 Luna
-
-## Working Rule
-
-When a task arrives:
-
-1. inspect current repo,
-2. adapt to actual files,
-3. do not assume earlier structure,
-4. complete the feature,
-5. build/test,
-6. fix recoverable issues,
-7. commit one stable unit of work.
-
-## Most Important Product Principle
-
-> The process is the game.
-
-
-## Premium Model Escalation
-
-Claude Opus and GPT-6 Astra are available, but should be used selectively.
-
-### Claude Opus
-Reserve for rare, high-stakes architecture and review tasks.
-
-Examples:
-- final Act architecture gates,
-- deeply coupled system reviews,
-- resolving major design ambiguity.
-
-### GPT-6 Astra
-Reserve for rare, high-complexity implementation/reasoning tasks.
-
-Examples:
-- cross-system bugs unresolved by lower tiers,
-- risky refactors,
-- difficult second-opinion reasoning.
-
-The goal is professional reliability, not maximum model usage.
+Quality and reliability first, cost second. Gemini 3.8 Flash Medium/High primary implementation; DeepSeek V4.1 Flash trial for bounded coding, authored content and tests; Sonnet architecture/diagnosis; GPT-6.2 Sol difficult implementation rescue; Opus exceptional architecture gates; GPT Astra exceptional integration/debugging/independent review. Gemini 4 Hydrogen spatial specialist; Luna mechanical edits only. Use actual available model labels; these are task-routing preferences, not verified benchmarks. Read, inspect, implement, test, fix and report. Never stage, commit, amend, push or publish changes; leave edits in the working tree for the user. Suggested commit messages are reference only. End every implementation response with the mandatory case-by-case Manual Playtest Markdown guide in `ACT_2_IMPLEMENTATION_PROMPTS.md`. Never invent test results.

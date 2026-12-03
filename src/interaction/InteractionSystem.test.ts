@@ -117,3 +117,32 @@ describe('InteractionSystem: points that bring their own handler', () => {
     expect(seen).toEqual(['report_issue']);
   });
 });
+
+describe('InteractionSystem: fallback (yielding) points', () => {
+  it('offers a yielding point only when no ordinary point is in range', () => {
+    const sys = new InteractionSystem();
+    const used: string[] = [];
+    sys.register(point('desk', 0.4, 0, { onInteract: () => used.push('desk') }));
+    sys.register(point('talk', 0, 0, { yields: true, onInteract: () => used.push('talk') }));
+
+    sys.update(0, 0, false);
+    expect(sys.focused?.id).toBe('desk'); // nearest ordinary point wins, even though talk is closer
+
+    sys.update(0, 0, true);
+    expect(used).toEqual(['desk']);
+
+    sys.unregister('desk');
+    sys.update(0, 0, false);
+    expect(sys.focused?.id).toBe('talk');
+    sys.update(0, 0, true);
+    expect(used).toEqual(['desk', 'talk']);
+  });
+
+  it('picks the nearest of several yielding points when nothing ordinary is in range', () => {
+    const sys = new InteractionSystem();
+    sys.register(point('talk_far', 1.5, 0, { yields: true }));
+    sys.register(point('talk_near', 0.5, 0, { yields: true }));
+    sys.update(0, 0, false);
+    expect(sys.focused?.id).toBe('talk_near');
+  });
+});

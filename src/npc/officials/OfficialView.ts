@@ -23,6 +23,11 @@ export class OfficialView {
   private readonly disposables: { dispose(): void }[] = [];
   private elapsed = 0;
 
+  /** World positions of each official, by marker id (used by dev-only name tags). */
+  positions(): { id: string; x: number; y: number; z: number }[] {
+    return this.figures.map((f) => ({ id: f.id, x: f.root.position.x, y: f.root.position.y, z: f.root.position.z }));
+  }
+
   constructor(private readonly service?: OfficialService) {
     this.root.name = 'OfficialView';
 

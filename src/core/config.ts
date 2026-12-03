@@ -155,6 +155,14 @@ export const config = {
     preVotePauseProbability: 0.15,
     /** After a queue cutoff, this many more voters arrive and are turned away; then arrivals stop. */
     lateArrivalsAfterCutoff: 2,
+    postVoteDistribution: {
+      immediate: 0.10,
+      temporaryStay: 0.25,
+      longStay: 0.40,
+      leaveAndReturn: 0.25,
+    },
+    reservedQueueThroughput: 5,
+    maxPostVoteCivilians: 12,
   },
 
   /**
@@ -243,6 +251,24 @@ export const config = {
       information_quality: 0.15,
     },
     bands: { fragileBelow: 30, strainedBelow: 50, steadyBelow: 75 },
+  },
+
+  /**
+   * The election clock: fictional time only (not real polling hours). Start 08:30, close 14:30 =
+   * 360 fictional minutes; at timeScale 10 that is about 36 real minutes, inside the 30-40 minute
+   * release target. Reaching "polls_close" is a milestone only; it does not end voting in this build.
+   */
+  clock: {
+    startMinutes: 8 * 60 + 30,
+    timeScale: 10,
+    maxFrameSeconds: 0.25,
+    milestones: [
+      { id: 'polls_open', atMinutes: 8 * 60 + 30 },
+      { id: 'midday', atMinutes: 12 * 60 + 30 },
+      { id: 'pre_close', atMinutes: 14 * 60 },
+      { id: 'polls_close', atMinutes: 14 * 60 + 30 },
+    ],
+    reading: { slowFactor: 0.25, allowanceSeconds: 20, refillPerSecond: 0.2 },
   },
 
   civic: {
