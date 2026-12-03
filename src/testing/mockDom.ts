@@ -33,6 +33,7 @@ export class MockElement {
   textContent = '';
   disabled = false;
   style: Record<string, string> = {};
+  dataset: Record<string, string> = {};
   classList = new MockClassList();
   attributes = new Map<string, string>();
   children: MockElement[] = [];

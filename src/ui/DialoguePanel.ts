@@ -83,7 +83,9 @@ export class DialoguePanel {
       return;
     }
     const { i18n, engine } = this.options;
-    const key = `${view.dialogueId}:${view.nodeId}:${view.choices.map((c) => c.id).join(',')}:${i18n.language}`;
+    // The line key is part of the signature: a context/personality/familiarity variant can change the visible line
+    // without changing the node or its choices, and that must still redraw.
+    const key = `${view.dialogueId}:${view.nodeId}:${view.lineKey}:${view.choices.map((c) => c.id).join(',')}:${i18n.language}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.line.textContent = i18n.t(view.lineKey);
