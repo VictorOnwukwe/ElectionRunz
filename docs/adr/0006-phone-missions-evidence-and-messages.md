@@ -97,7 +97,7 @@ Tasks, statuses, evidence and sources are identical on every level; tests compar
 
 ### Persistence and reset
 
-- **What is saved.** `gameplay.phone` = `{ version: 1, messages, seen }`, in Act 2 saves only, saved on each new message. It is sanitised on save and load: known kinds, `phone.*` text keys only, string or number parameters, finite times, capped lengths. No ballot choice or person id can be stored there.
+- **What is saved.** `gameplay.phone` = `{ version: 1, messages, seen }`, in Act 2 saves only, saved on every meaningful inbox change: a new message, messages being marked read, or keys being marked seen silently. A journal sync accumulates its silent keys and messages before announcing one change, so the save records the resulting inbox rather than a half-applied one. It is sanitised on save and load: known kinds, `phone.*` text keys only, string or number parameters, finite times, capped lengths. No ballot choice or person id can be stored there.
 - **Resume.** Messages, read state and seen keys are restored exactly, so nothing already said is said again.
 - **Resume ordering.** `Game` registers the phone provider *before* `progress.restore(cp)`. That restore notifies the act/phase owner, which saves the checkpoint immediately; registering the provider afterwards would rewrite the checkpoint without `phone`, and the next reload would lose the restored messages and seen keys. `Act2ResumePhoneIntegration.test.ts` covers the save-at-resume and guards this order.
 - **Older saves** (no `phone` field). Everything the journal already shows counts as said, with no flood of old news, and the phone introduces itself once.

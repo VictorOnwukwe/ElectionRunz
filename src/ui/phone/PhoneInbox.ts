@@ -48,6 +48,8 @@ export class PhoneInbox {
   private list: PhoneMessage[] = [];
   private seen: string[] = [];
   private seenSet = new Set<string>();
+  /** > 0 while a multi-step derivation (journal sync) is in progress: only one change is announced at its end. */
+  private batching = 0;
 
   get messages(): readonly PhoneMessage[] {
     return this.list;
@@ -75,29 +77,47 @@ export class PhoneInbox {
     // Bounded: the oldest messages drop off; their keys stay seen, so they never come back.
     while (this.list.length > MAX_PHONE_MESSAGES) this.list.shift();
     this.events.emit('added', { messages: added });
-    this.events.emit('changed', {});
+    this.emitChanged();
     return added;
   }
 
   /** Marks keys as seen without a message (facts that need no alert, or a state known before this session). */
   markSeen(keys: readonly string[]): void {
-    for (const k of keys) if (!this.seenSet.has(k)) this.remember(k);
+    let changed = false;
+    for (const k of keys) {
+      if (this.seenSet.has(k)) continue;
+      this.remember(k);
+      changed = true;
+    }
+    if (changed) this.emitChanged();
   }
 
   markAllRead(): void {
     if (this.unreadCount === 0) return;
     this.list = this.list.map((m) => (m.read ? m : { ...m, read: true }));
-    this.events.emit('changed', {});
+    this.emitChanged();
   }
 
   /**
    * Derives messages from the current journal and clock. Called on journal changes and about once a second (closing
    * soon depends on time). Statuses that need no alert (an objective becoming active) are marked seen silently.
+   *
+   * The whole derivation is one change: silent seen keys and new messages both land before the single `changed`
+   * event, so a checkpoint saved from that event contains the resulting inbox, never half of it.
    */
   syncJournal(journal: JournalView, nowMinutes: number, atSeconds: number): readonly PhoneMessage[] {
     const { candidates, silent } = this.derive(journal, nowMinutes, atSeconds);
-    this.markSeen(silent);
-    return this.push(candidates);
+    const seenBefore = this.seen.length;
+    this.batching += 1;
+    let added: readonly PhoneMessage[];
+    try {
+      this.markSeen(silent);
+      added = this.push(candidates);
+    } finally {
+      this.batching -= 1;
+    }
+    if (added.length > 0 || this.seen.length !== seenBefore) this.emitChanged();
+    return added;
   }
 
   /**
@@ -165,7 +185,7 @@ export class PhoneInbox {
     this.list = [];
     this.seen = [];
     this.seenSet = new Set();
-    this.events.emit('changed', {});
+    this.emitChanged();
   }
 
   snapshot(): PhoneSnapshot {
@@ -182,12 +202,17 @@ export class PhoneInbox {
       for (const k of s.seen) this.remember(k);
       this.list = s.messages.map((m) => ({ ...m }));
     }
-    this.events.emit('changed', {});
+    this.emitChanged();
     return s !== null;
   }
 
   dispose(): void {
     this.events.clear();
+  }
+
+  /** One change notification for a state that actually changed; suppressed while a derivation is being assembled. */
+  private emitChanged(): void {
+    if (this.batching === 0) this.events.emit('changed', {});
   }
 
   private remember(key: string): void {

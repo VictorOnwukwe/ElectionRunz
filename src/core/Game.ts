@@ -1176,9 +1176,11 @@ export class Game {
     this.cover.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
-    // The phone follows the journal: each change may add a message (deduplicated) and redraws the open phone.
+    // The phone follows the journal: each change may add a message (deduplicated). Every meaningful inbox change
+    // saves: new messages, messages marked read, and silently seen keys. `changed` is emitted after the whole
+    // journal derivation, so the checkpoint carries the resulting inbox rather than a partially updated one.
     this.investigation.events.on('changed', () => this.syncPhone());
-    this.phoneInbox.events.on('added', () => {
+    this.phoneInbox.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
     this.syncPhone();
