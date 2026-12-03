@@ -17,6 +17,14 @@ The investigation uses authored MCQ choices, social memory, personality, mood, k
 
 ### A living crowd after voting
 
+Planned Prompt 55 retention target: 5% immediate departure, 25% temporary stay for 30–60 fictional minutes after deposit, 55% stay until count/outcome, and 15% leave temporarily and intend to return. This raises the initial stay intention from 65% to 80% and the through-count share from 40% to 55%. These are provisional seeded design weights, not guaranteed attendance or real-world statistics. Preserve safe voluntary departure, per-person deadlines, mission fallback and existing saved intentions; apply new defaults to fresh runs without rerolling resumed NPCs.
+
+Planned Prompt 55 space target: expand the current polling-unit compound to three times its current usable ground area (3× area, not 3× each dimension), measured against the pre-change layout. Record baseline and resulting area in implementation evidence; neighborhood roads, parking outside the compound and decorative scenery do not count toward this target. Allocate usable space to queue circulation, voting privacy, social/waiting areas and count observation. Reposition entrances, collision boundaries, routes, interaction/discovery anchors and camera bounds coherently; preserve stable IDs and migrate affected checkpoint positions safely. Keep one polling unit and the existing actor cap unless measured performance supports a separately justified adjustment.
+
+
+Planned for Prompt 55: mix solo arrivals with loose pairs, fewer trios and occasional groups of four. Companions can walk at slightly different paces, separate to queue and vote individually, wait nearby after finishing, then leave together or split up. This adds social texture within the existing population cap. Each person retains their own personality, knowledge, memory and choices; friendship does not imply shared allegiance or independent evidence. Start with arrival, loose walking and optional waiting/departure; richer group conversations are deferred.
+
+
 Only a small minority intends to depart immediately. Some stay for another half-hour or hour of fictional time, many remain until counting, and others leave and later return. The queue gradually gives way to a social and observing crowd, with groups talking, resting, moving and watching independently of the player. Returning people are recognizable and remember earlier conversations; they have already voted and do not vote again. Personal obligations and safe departure remain legitimate. A witness may be temporarily away, creating a meaningful choice to follow an alternative lead or return later. Preserve a believable crowd within mobile performance limits rather than emptying the compound to make room for arrivals.
 
 ### Discretion and changing circumstances

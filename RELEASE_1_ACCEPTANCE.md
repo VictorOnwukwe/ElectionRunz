@@ -38,13 +38,19 @@ This is a checklist for agents and developer, not a record of completed tests. M
 | F29 | No-resource, expired or skipped search | No penalty for nonexistent resources; primary progression and prevention attainable without exhaustive search |
 | F30 | Resource final report | Actual confirmed securing and impact, no undiscovered locations/hidden truth, no bonus for intentionally causing crisis |
 
-| F31 | Calm post-vote population | Four seeded intention profiles; small immediate-departure share, 30–60 fictional minute dwell, substantial stay/return intentions; measure actual cohort and social activity |
+| F31 | Calm post-vote population | Planned Prompt 55 fresh-run weights 5/25/55/15: 80% initially stay, 55% through count; 30–60 fictional minute temporary dwell; compare realized calm retention against historical 10/25/40/25 at equal time/budget; preserve saved intentions and safe departure |
 | F32 | Temporarily away and returning voter | Same stable ID, appearance, knowledge, memory and voted state; natural exit/entry and no second ballot or queue slot |
 | F33 | Capacity and safety | Overall cap respected, arrivals and returns receive fair admission, no arbitrary observer eviction; safe departure allowed without penalty |
 | F34 | Witness and count availability | Away-source fallback stays attainable; voted observers gather at actual count milestone without blocking officials/eligible voters |
 | F35 | Retention persistence and reset | Supported checkpoint preserves intentions/deadlines/absence without reroll or duplicate NPC; reset clears per-run state; limits documented |
+| F36 | Companion arrivals and individual polling (planned Prompt 55) | Seeded solos/pairs/trios/occasional fours; loose collision-safe walking; individual queue slots, private voting and deposit; no repeat ballots |
+| F37 | Companion autonomy and evidence | Bounded optional waits/departures, safe splits and independent count attendance; individual dialogue/memory and attainable mission fallback; no shared allegiance/cover inference or hearsay corroboration farming |
+| F38 | Companion caps, persistence and reset | Partial admission/blocked routes/absent members do not deadlock or evict observers; supported saves retain IDs and waits without reroll; legacy migration and reset clear stale state; desktop/mobile checks recorded |
 
 ## B. Difficulty and reproducibility
+
+F39 — Expanded polling-unit space (planned Prompt 55): record pre-change and final usable compound areas demonstrating 3× area, excluding external roads/parking/scenery. Verify entrances, collision, queues, privacy, social/count areas, camera bounds, mission/discovery reachability and legacy position migration; keep actor budgets bounded and record desktop/mobile performance.
+
 
 Measure calm cohort assignment and realized attendance separately, including dwell/return times and cap deferrals; values are provisional tuning, not empirical statistics. Complete one full Medium run and targeted Easy/Hard paths. Use same seed to compare guidance, timing, cooperation, overlap, cover feedback and recovery. Verify prevention achievable on all modes, same election rules, greeting safety and discovery accessibility. Compare seeded zero/partial/full securing at equal readiness and difficulty; verify monotonic abstract intensity and prevention without exhaustive search. Run fixtures for each ending. Sweep at least 100 seeds where practical; validate references, availability and deterministic reconstruction. Record seed, commit, configuration, elapsed real time and outcome. Tune initial 30–40 minute target after actual playtests, not artificial timers that sacrifice solvability.
 

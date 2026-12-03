@@ -17,6 +17,15 @@ Alongside information gathering and civic coordination, players can discover sus
 
 Prompt 41 corrects excessive immediate departures using seeded intentions (10% immediate, 25% stay 30–60 fictional minutes, 40% stay until count, 25% leave and intend to return), active social routines, stable identity and bounded admission. Values are provisional tuning, not voter statistics. Actual attendance remains responsive to personal obligations, safety, crowd conditions and performance limits. Mission availability uses the existing graph; no repeat voting.
 
+## New planned tweak: small NPC companion groups
+
+Planned Prompt 55 space target: expand the current polling-unit compound to three times its current usable ground area (3× area, not 3× each dimension), measured against the pre-change layout. Record baseline and resulting area in implementation evidence; neighborhood roads, parking outside the compound and decorative scenery do not count toward this target. Allocate usable space to queue circulation, voting privacy, social/waiting areas and count observation. Reposition entrances, collision boundaries, routes, interaction/discovery anchors and camera bounds coherently; preserve stable IDs and migrate affected checkpoint positions safely. Keep one polling unit and the existing actor cap unless measured performance supports a separately justified adjustment.
+
+Planned Prompt 55 retention target: 5% immediate departure, 25% temporary stay for 30–60 fictional minutes after deposit, 55% stay until count/outcome, and 15% leave temporarily and intend to return. This raises the initial stay intention from 65% to 80% and the through-count share from 40% to 55%. These are provisional seeded design weights, not guaranteed attendance or real-world statistics. Preserve safe voluntary departure, per-person deadlines, mission fallback and existing saved intentions; apply new defaults to fresh runs without rerolling resumed NPCs. These supersede earlier size assumptions and retention weights for the future extension; completed Prompt 41 remains historical.
+
+
+Small NPC companion groups (planned, Prompt 55): retain plenty of solo arrivals; pairs are fairly common, trios less common and fours occasional. Use seeded, tunable game-design weights, not claimed real-world statistics. Arrive and walk loosely together, queue and vote individually, optionally wait nearby and leave together, or split up safely. Reuse existing population/roster, routines, routes and caps; preserve per-person identity, knowledge, memory, attendance intentions and mission availability. Group membership never implies allegiance or independent corroboration. Rich multi-person dialogue is deferred. Implement as a scoped extension in Prompt 55, not by rerunning completed Prompts 37/41. Prompt 44 remains the next task. Follow through in Prompts 56 (count), 62 (persistence), 63 (tuning) and 65 (release verification). No implementation is claimed by this planning update.
+
 ## Shared execution contract (applies to every new prompt)
 
 Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `PRD.md`, `ELECTION_DAY_EXTENDED_GAME_VISION.md`, `INVESTIGATION_SYSTEM_SPEC.md`, `RELEASE_1_ACCEPTANCE.md` and the relevant prompt. Inspect the actual code and latest commit; names below are conceptual, not instructions to duplicate existing modules. Identify owners and dependencies, adapt to repository reality, preserve completed behavior, and make the smallest coherent change. Use existing test/build commands; add focused automated regression tests, deterministic debug fixtures and manual browser checks where appropriate. Never claim tests or mobile-device checks you did not perform. Fix recoverable errors rather than stopping at a patch mismatch. If blocked by missing assets, use labeled placeholders and record the gap. Do not introduce secrets, real voter details or runtime model keys. Follow the absolute no-commit policy below. Report Changed / Behavior / Tests and evidence / Remaining blockers / Working tree status, then finish with the mandatory Manual Playtest section below.
@@ -537,6 +546,9 @@ If a case depends on unavailable future functionality, use an existing executabl
 # Remaining implementation sequence
 
 # Prompt 41 — Enhance post-voting population retention, social activities, departure and return behavior
+
+**Historical defaults below:** the later Prompt 55 amendment supersedes 10/25/40/25 with 5/25/55/15 for fresh runs. Do not rerun this completed prompt to apply the amendment.
+
 
 **Recommended model:** Gemini 3.8 Flash High; Claude Sonnet for focused lifecycle/ownership review if needed; GPT-6.2 Sol for difficult integration; GPT Astra if serious cross-system conflicts remain. Claude Opus only if the existing lifecycle architecture needs a high-risk redesign.
 
@@ -1101,6 +1113,8 @@ Integrate the motorcycle naturally before it is needed for the climax.
 
 ## Implementation requirements
 - Extend existing single-PU map with a short fictional start-to-PU route, parking marker, a few walkable civilian locations and a bounded arcade pursuit course. Use reusable modular assets and distant scenery; do not recreate an actual polling site.
+- Planned Prompt 55 space target: expand the current polling-unit compound to three times its current usable ground area (3× area, not 3× each dimension), measured against the pre-change layout. Record baseline and resulting area in implementation evidence; neighborhood roads, parking outside the compound and decorative scenery do not count toward this target. Allocate usable space to queue circulation, voting privacy, social/waiting areas and count observation. Reposition entrances, collision boundaries, routes, interaction/discovery anchors and camera bounds coherently; preserve stable IDs and migrate affected checkpoint positions safely. Keep one polling unit and the existing actor cap unless measured performance supports a separately justified adjustment. Measure the current footprint before editing; if proportions are preserved, each horizontal dimension scales by sqrt(3), not three. Keep human/prop scale unchanged. Revalidate travel times and attainable mission windows across difficulties.
+- Planned Prompt 55 retention target: 5% immediate departure, 25% temporary stay for 30–60 fictional minutes after deposit, 55% stay until count/outcome, and 15% leave temporarily and intend to return. This raises the initial stay intention from 65% to 80% and the through-count share from 40% to 55%. These are provisional seeded design weights, not guaranteed attendance or real-world statistics. Preserve safe voluntary departure, per-person deadlines, mission fallback and existing saved intentions; apply new defaults to fresh runs without rerolling resumed NPCs. Retain autonomous social/rest/observation activities so the increased stay share remains visibly active rather than idle crowd storage; companion preferences must not override individual intentions.
 - New-game flow: setup → ride tutorial → park/dismount → existing Act 1 arrival/vote. Preserve existing queue and tutorial milestones; returning legacy saves can resume with a safe parked-bike migration without replaying Act 1.
 - Persist parking location, ownership and vehicle state. Let player approach and remount after voting; clearly communicate accessible interactions and boundaries.
 - Place mission source routines within reachable, collision-safe areas. Do not make evidence dependent on inaccessible geometry. Bound world streaming/culling and mobile draw calls.
@@ -1108,9 +1122,17 @@ Integrate the motorcycle naturally before it is needed for the climax.
 
 - Revalidate all existing discovery interaction anchors after map changes, preserving stable IDs and checkpoint states. Do not relocate secured props or introduce inaccessible objectives.
 
+- Add the planned companion-group extension through the existing population/roster and routine owners: plenty of solos, fairly common pairs, fewer trios and occasional fours, with seeded configurable weights and maximum group size four. Keep the existing total actor budget and fair admission; never evict observers to fit a group. Use an isolated RNG stream so grouping cannot reroll investigation or attendance plans.
+- Coordinate loose arrival/walking with existing collision and entrance routing, not rigid formations or a new navigation system. Each person reserves their own queue slot and completes accreditation/private voting/deposit independently; no queue jumping, shared ballot state or second vote.
+- Allow optional bounded waiting at reachable nonblocking social anchors and departure together when compatible; members can split, depart safely or return independently. Existing per-person attendance deadlines, mission-source availability and fallback win over group preferences. Partial admission, blocked routes, absent companions and interrupted waits must degrade to independent movement without deadlock.
+- Keep individual casual interaction and memory. Speaking to one member may cause companions to wait briefly or continue nearby; do not lock the whole group or create group dialogue. Membership grants no knowledge, allegiance, suspicion or cover propagation. Distinguish companion IDs from evidence provenance: repeated hearsay is not independent corroboration; independent observations remain eligible.
+- Persist stable member IDs and active waiting state at supported checkpoints; restore without regrouping or duplicated actors, and clear on reset. Document checkpoint limits for Prompt 62. Defer richer multi-person conversations.
+
 ## Acceptance and verification
 - Complete new-game motorcycle arrival through Act 1 vote to Act 2; bike stays parked and available.
 - Legacy checkpoint loads safely. Test wrong parking, reset, clipping and reachable witness locations.
+- Verify the compound usable-area ratio is 3:1 with recorded baseline/result measurements; exclude decorative/off-compound expansion. Exercise entrances, queue, private voting, social anchors, discovery/witness access and count gathering without clipping or blocked routes.
+- Verify fresh seeded cohorts target 5/25/55/15 and distinguish assigned intentions from realized attendance. Compare calm-run retention against the historical 10/25/40/25 baseline at the same elapsed time and population budget; explain deviations caused by capacity/deadlines rather than silently removing observers.
 - Profile desktop and mobile-sized viewport; record actual device results only if available.
 
 ## Scope boundaries
@@ -1120,6 +1142,10 @@ No expanded city, enterable buildings, real polling maps or dynamic traffic AI.
 Follow the mandatory developer-facing playtest contract above. End your response with `Manual Playtest — Prompt 55`, giving exact steps and expected results for the newly implemented behavior. At minimum, cover these cases:
 - Start a new game, ride the tutorial route, park, dismount, complete voting and confirm the same bike remains available in Act 2.
 - Check a legacy checkpoint and reachable neighborhood locations; verify collision and safe parking using the implemented controls.
+- Show the measured 3× usable compound area, walk the expanded queue/social/observation routes and verify mission reachability. Observe a fresh calm cohort with the higher stay target, then load an older checkpoint to confirm unchanged intentions and safe migrated positions.
+- Use documented deterministic fixtures for solos, pairs, trios and fours: observe loose arrival, individual queue/voting and optional waiting/departure; show distinct IDs and no repeat ballots.
+- Talk to one companion, split a group, block an entrance and fill the population cap; verify individual movement, bounded waiting, fair admission, safe departure and attainable witness fallback. Verify shared hearsay cannot farm corroboration and greeting cannot compromise cover.
+- Reset and reload supported checkpoints during group arrival, waiting and separation; verify stable identities/memory, no reroll or stale waits, and keyboard/touch interaction access.
 If a case depends on unavailable future functionality, use an existing executable fixture or state inspection and explicitly identify what cannot yet be tested in gameplay.
 ```
 
@@ -1145,6 +1171,7 @@ Provide a complete polling-unit resolution while protecting ballot secrecy and c
 - Phone record distinguishes completed, pending assessment and unresolved. No collation yet.
 
 - Connect real closure/count milestones to Prompt 41 observation routines; existing stayers and returning voted civilians may observe without rejoining voting. Reserve access for officials and eligible queued voters; use bounded gathering and release at terminal outcome.
+- Integrate Prompt 55 companions with count gathering: individual eligibility and attendance intentions remain authoritative; companions may separate, observe or leave independently. Test a waiting pair spanning closure and a partially present group without blocked access or forced attendance.
 
 - Ballot box fill (added after Prompt 42 playtest): the unique ballot box visibly fills as polling progresses, driven by the single authoritative deposited-ballot aggregate (player and NPC deposits alike), not only the player's paper. Render a bounded, roughly proportional pile (capped instanced/merged paper meshes or fill levels, shared materials); papers carry no per-ballot data or party marks. Rebuild the visual from the aggregate on reload/reset without re-animating past deposits or double-counting; keep it consistent with box custody in Prompts 58/60 (missing box shows no fill at the station) and with the count sequence draining or transferring the pile. Replace the current single-paper `PollingUnitBlockout.depositPaper` behavior rather than adding a parallel box.
 
@@ -1390,10 +1417,12 @@ Ensure all new systems survive reload and reset without broken or contradictory 
 - Transactional snapshot/restore for scenario revision and crisis evaluation; idempotent domain events prevent replayed rewards. Pause time while unloaded.
 - Reset all per-run subscriptions, timers, reservations, modal locks, Three.js resources and scheduler state; preserve user settings on ordinary replay as intended.
 - Test corrupt/incomplete saves, invalid IDs and version mismatch with graceful recovery. No real personal data or private party-choice persistence.
+- Cover Prompt 55 expanded-compound position migration and retention-default changes: old saved intentions/deadlines remain intact; migrate invalid positions to valid accessible locations without duplicate votes, lost identity or random regrouping. Fresh runs use 5/25/55/15.
 
 - Persist stable prop IDs, assigned anchor IDs, lifecycle status, pending assessment, scenario applicability, resource ledger and frozen intensity decision. Legacy saves migrate deterministically without restoring secured props; if an exact migration cannot be reconstructed, document a safe boundary and do not invent prior accomplishments.
 
 - Include stable post-vote intention, deposit-relative deadline, away/return state, voted status, social memory and budget reservations in applicable checkpoint/migration tests; restore without new ballot, duplicate mesh or rerolled intention.
+- Include Prompt 55 companion IDs, membership, separation and active clock-based waits. Round-trip arrival, individual voting, waiting, split departure and same-ID return; test absent members, legacy saves without groups and repeated reset. Never regroup existing actors randomly, extend expired waits or duplicate queue slots on restore.
 
 ## Acceptance and verification
 - Automated snapshot round-trips at mission, revision, pre-count, crisis, recovery and ending milestones.
@@ -1439,6 +1468,8 @@ Make all modes genuinely different while preserving a stable, fair first release
 - Balance discovery lead frequency, time cost, benign props and intensity reduction with the same-seed difficulty comparison. Test partial securing and zero securing; prevention remains achievable on all modes without exhaustive collecting. Keep good-faith reporting fair.
 
 - Measure calm seeded post-vote retention, dwell and return attendance alongside queue throughput and frame budget. Tune distribution and admission fairly across difficulties; do not solve performance by indiscriminate post-vote removal.
+- Use Prompt 55 fresh-run 5/25/55/15 as the provisional retention baseline (80% initial stay, 55% through-count). Measure realized calm attendance against the prior baseline and assess travel times, crowd distribution and frame cost in the 3× usable compound; retain the higher-stay design intent when tuning.
+- Tune companion-group frequency and bounded waits using seeded cohorts: plenty of solos, pairs more frequent than trios, fours occasional. Measure actual group sizes, queue throughput, cap deferrals, entrance congestion and frame cost on documented desktop/mobile environments. Preserve individual attendance intentions and mission availability; these are design weights, not demographic claims.
 
 ## Acceptance and verification
 - Complete at least one Medium run and targeted Easy/Hard paths; compare timing, overlap, clues, consequences and prevention reachability.
@@ -1527,6 +1558,8 @@ Validate the complete playable polling-unit release and establish a clean future
 - Audit full discovery → report → official secure → reduced capability → frozen intensity → visible crisis/pursuit difference → final report. Include benign, no-threat, partial, duplicate, expiry, revision and persistence fixtures. Confirm no realistic weapon or concealment mechanics.
 
 - Verify F31–F35 in RELEASE_1_ACCEPTANCE.md: all four post-vote profiles, same-ID returns without repeat voting, active observer crowd, cap fairness, count gathering and reset/resume. Include deterministic tests and a full calm run with actual population traces.
+- Verify F36–F38 for companion arrivals, individual voting, bounded waiting/splitting, provenance independence, cap/route edge cases and save/reset. Include observed desktop/mobile interaction and performance evidence; do not mark this planned extension complete from documentation alone.
+- Verify F39 compound-area evidence and F31 increased-retention targets together: safe routes, reachable missions, active retained crowd, preserved legacy intentions/positions and measured desktop/mobile performance.
 
 ## Acceptance and verification
 - Release gate passes only if all mandatory criteria in RELEASE_1_ACCEPTANCE.md are demonstrated; explicitly list untested or failed criteria.
