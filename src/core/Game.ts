@@ -1104,6 +1104,11 @@ export class Game {
     if (import.meta.env.DEV && this.config.debug.enabled) window.addEventListener('keydown', this.handleDialogueDebugKey);
     document.addEventListener('visibilitychange', this.handleVisibility);
 
+    // Registered before resuming on purpose. `progress.restore(cp)` below notifies the phase/act owners, and one of
+    // them saves immediately; that save must already be able to read the restored (or primed) inbox, or it would
+    // overwrite the stored checkpoint with a phone-less state.
+    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
+
     // Resume from saved checkpoint if available and past setup
     const cp = this.checkpoint.state;
     let phoneRestored = false;
@@ -1176,7 +1181,6 @@ export class Game {
     this.phoneInbox.events.on('added', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
-    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
     this.syncPhone();
     this.investigationDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled
