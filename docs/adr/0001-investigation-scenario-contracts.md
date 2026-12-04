@@ -66,7 +66,7 @@ Variants are a small, authored, finite set of broad fictional conditions. There 
 
 ### 5. NPC availability and fallback
 
-`NpcAvailability`: `available`, `busy`/`private` (brief acknowledgement, defer), `away` (returns), `gone` (not this run). `resolveSources` lists who can still give an objective's claim (ignoring `gone`, marking non-independent options). With nobody left, the objective's authored `onSourceUnavailable` applies: `partial`, `expire` or `fallback` to another objective. The validator rejects an essential discover/corroborate objective that would simply `expire` while its claim has fewer than two independent source groups in any variant where it is true.
+`NpcAvailability`: `available`, `busy`/`private` (brief acknowledgement, defer), `away` (returns), `gone` (not this run). `resolveSources` lists who can still give an objective's claim (ignoring `gone`, marking non-independent options). With nobody left, the objective's authored `onSourceUnavailable` applies: `partial`, `expire` or `fallback` to another objective. The validator rejects an essential discover/corroborate objective that would simply `expire` while its claim has fewer than two independent source groups in any variant where it is true. Groups are counted as the runtime counts them: any access for a discover objective (a hearsay lead satisfies it), firsthand only for a corroborate objective (hearsay and belief never corroborate).
 
 ### 6. Dialogue
 
@@ -86,7 +86,7 @@ Implemented in `src/dialogue/` (`DialogueEngine`, `DialogueController`, `dialogu
 
 Implemented in `src/investigation/`: `EvidenceJournal`, `MissionGraph`, `InvestigationRuntime` (composes both and is the one entry point for dialogue results). Contract additions: `ClueDef` / `content.clues`, `MissionStatus`, `reportedUnverified` on the snapshot.
 
-- **Evidence:** one record per (source, knowledge); repeats and replayed events add nothing. Status is derived: corroborated needs two independent FIRSTHAND groups (hearsay and same-group echoes never count); a contradicting live claim makes both `disputed`; `outdated` (revision) and `disproven` (authoritative state) are sticky. Speaker trust is not an input. Evidence ids are opaque hashes because the journal shows them; provenance is rebuilt from content on restore, so a forged save cannot upgrade independence.
+- **Evidence:** one record per (source, knowledge); repeats and replayed events add nothing. Status is derived: corroborated needs two independent FIRSTHAND groups (hearsay and same-group echoes never count); a contradicting live claim makes both `disputed`; `outdated` (revision) and `disproven` (authoritative state) are sticky on the record. Historical records stay in the journal, but the claim-level status used by objectives/reporting is derived from current (non-outdated) records while any exist; a claim reads `outdated` only when no current record remains, so a fresh account can supersede a stale one. Speaker trust is not an input. Evidence ids are opaque hashes because the journal shows them; provenance is rebuilt from content on restore, so a forged save cannot upgrade independence.
 - **Objectives** only move forward (`locked -> available -> active -> resolved | partial | expired | superseded`). A discover objective is met by any live record (a hearsay lead counts); corroboration needs two groups; reports resolve only on a corroborated claim and an unverified report ends `partial` when the window closes. A lost source applies the authored outcome (`partial`/`expire`/`fallback`). A prerequisite that ends unmet ends its dependents, so a mission always reaches a terminal standing. Recovery objectives that were never opened do not hold a mission open. Mission standing is derived from essential objectives; optional missions never affect primary ones.
 - **Clues** are environmental text keyed to an objective and shown only while it is available/active. They name a visible role, never a person; the validator rejects a clue nobody can satisfy (`clue_unsatisfiable`), a claim mismatch and an orphan locked objective.
 - **Dialogue** may point at an objective (`available -> active`) but never resolve one. Revisions commit through `InvestigationRuntime.commitRevision` (scenario, evidence and objectives together; a result that does not follow from the current scenario is refused).
@@ -120,7 +120,7 @@ Investigation will persist as `InvestigationSnapshotV1` (scenario state, RNG str
 
 - A client-only game cannot hide state from developer tools. The guarantee is only that production UI, logs and the journal projection never read hidden fields; debug views are development-only.
 - The example fixture is contract test data with placeholder text keys, not release content.
-- The validator proves structural soundness, not timing solvability under every seed; the seed sweep (Prompt 41) covers that.
+- The validator proves structural soundness, not timing solvability under every seed; the seed sweep (Prompt 41) covers that. The solvability guard rejects an objective whose effective window (after investigation start and close clamping) has no positive playable span, and counts a source only when it reliably overlaps that window by a positive lead.
 
 ## Migration path
 

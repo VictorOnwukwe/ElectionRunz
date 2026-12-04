@@ -20,9 +20,11 @@ import { hashString } from './rng';
  *   sources) ; disputed (a contradicting claim is also on record) ; outdated (a prediction from an earlier scenario
  *   revision) ; disproven (authoritative in-game state contradicts it).
  *
- * `outdated` and `disproven` are sticky. Trust in the speaker is deliberately not an input anywhere: how willing
- * someone is to talk says nothing about whether what they said is true. Observations (things seen) are kept across a
- * revision; only predictions go stale.
+ * `outdated` and `disproven` are sticky on the record that carries them. Trust in the speaker is deliberately not an
+ * input anywhere: how willing someone is to talk says nothing about whether what they said is true. Observations
+ * (things seen) are kept across a revision; only predictions go stale. A stale record stays in the journal and in the
+ * player's history, but the claim's current status ignores outdated records while any current record remains; it is
+ * `outdated` only when nothing current is held for that claim.
  *
  * Pure logic: no DOM, no timers. It never reads hidden scenario truth; `disprove` is called by whichever owner holds
  * authoritative state (e.g. an official's confirmed process state).
@@ -79,9 +81,13 @@ export class EvidenceJournal {
   claimStatus(claimId: ClaimId): EvidenceStatus | 'unknown' {
     const rs = this.recordsFor(claimId);
     if (rs.length === 0) return 'unknown';
-    // A claim is only as settled as its most doubtful standing record.
-    for (const s of ['disproven', 'disputed', 'outdated'] as const) if (rs.some((r) => r.status === s)) return s;
-    return rs.some((r) => r.status === 'corroborated') ? 'corroborated' : 'unverified';
+    // Historical records remain in the journal, but a revision-stale account must never override a current one. Only
+    // when nothing current remains does the claim read as outdated (e.g. a superseded prediction with no re-check).
+    const current = rs.filter((r) => r.status !== 'outdated');
+    if (current.length === 0) return 'outdated';
+    // A claim is only as settled as its most doubtful current record.
+    for (const s of ['disproven', 'disputed'] as const) if (current.some((r) => r.status === s)) return s;
+    return current.some((r) => r.status === 'corroborated') ? 'corroborated' : 'unverified';
   }
 
   /** For dialogue conditions: whether there is at least this much (live, undisputed) evidence for the claim. */

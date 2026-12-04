@@ -1104,6 +1104,11 @@ export class Game {
     if (import.meta.env.DEV && this.config.debug.enabled) window.addEventListener('keydown', this.handleDialogueDebugKey);
     document.addEventListener('visibilitychange', this.handleVisibility);
 
+    // Registered before resuming on purpose. `progress.restore(cp)` below notifies the phase/act owners, and one of
+    // them saves immediately; that save must already be able to read the restored (or primed) inbox, or it would
+    // overwrite the stored checkpoint with a phone-less state.
+    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
+
     // Resume from saved checkpoint if available and past setup
     const cp = this.checkpoint.state;
     let phoneRestored = false;
@@ -1171,12 +1176,13 @@ export class Game {
     this.cover.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
-    // The phone follows the journal: each change may add a message (deduplicated) and redraws the open phone.
+    // The phone follows the journal: each change may add a message (deduplicated). Every meaningful inbox change
+    // saves: new messages, messages marked read, and silently seen keys. `changed` is emitted after the whole
+    // journal derivation, so the checkpoint carries the resulting inbox rather than a partially updated one.
     this.investigation.events.on('changed', () => this.syncPhone());
-    this.phoneInbox.events.on('added', () => {
+    this.phoneInbox.events.on('changed', () => {
       if (this.scenarioSession.isActive) this.saveAct2Checkpoint();
     });
-    this.checkpoint.setPhoneProvider(() => (this.scenarioSession.isActive ? this.phoneInbox.snapshot() : null));
     this.syncPhone();
     this.investigationDebugPanel =
       import.meta.env.DEV && this.config.debug.enabled

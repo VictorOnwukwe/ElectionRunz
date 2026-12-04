@@ -416,4 +416,25 @@ describe('content validation for missions and clues', () => {
     d.variants[0]!.assignments = d.variants[0]!.assignments.filter((a) => a.npcId !== 'npc_resident_01');
     expect(codes(d)).toContain('single_source_essential');
   });
+
+  it('counts only firsthand groups for an expiring corroboration objective, any access for a discover objective', () => {
+    const issues = (c: InvestigationContent) => validateInvestigationContent(c).filter((i) => i.code === 'single_source_essential').map((i) => i.path);
+    const expiring = () => {
+      const c = fixture();
+      c.missions[0]!.objectives.find((o) => o.id === 'obj_corroborate_visitors')!.onSourceUnavailable = 'expire';
+      return c;
+    };
+    // Two firsthand groups (vendor, resident): corroboration is attainable, nothing flagged.
+    expect(issues(expiring())).toEqual([]);
+    // The resident now only heard it: two groups by any access, one firsthand. Corroboration can never happen, so the
+    // corroborate objective is flagged; the discover objective (a hearsay lead satisfies it) is not.
+    const c = expiring();
+    c.knowledge.find((k) => k.id === 'know_resident_saw_visitors')!.access = 'hearsay';
+    expect(issues(c)).toEqual(['objectives.obj_corroborate_visitors', 'objectives.obj_corroborate_visitors', 'objectives.obj_corroborate_visitors']);
+    // A belief source does not count either.
+    const d = expiring();
+    d.knowledge.find((k) => k.id === 'know_resident_saw_visitors')!.access = 'belief';
+    expect(issues(d)).toContain('objectives.obj_corroborate_visitors');
+    expect(issues(d)).not.toContain('objectives.obj_hear_concern');
+  });
 });

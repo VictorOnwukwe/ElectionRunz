@@ -5,6 +5,7 @@ import { LocalizationService } from '../../core/i18n/LocalizationService';
 import { TRANSLATIONS } from '../../core/i18n/translations';
 import { MemoryStorage } from '../../core/settings/SettingsStore';
 import { InvestigationRuntime } from '../../investigation/InvestigationRuntime';
+import type { JournalObjectiveView, JournalView } from '../../investigation/journal';
 import type { CastCandidate } from '../../investigation/ScenarioGenerator';
 import { ScenarioSession } from '../../investigation/ScenarioSession';
 import { OBJ_REPORT, REPORT_ROLE, type CastSlotId } from '../../investigation/scenarioPools';
@@ -390,6 +391,63 @@ describe('phone inbox: bounded, deduplicated, read state, persistence', () => {
     expect(inbox.messages.length).toBe(MAX_PHONE_MESSAGES);
     expect(inbox.messages[0]!.key).toBe('k10');
     expect(inbox.push([{ key: 'k0', kind: 'evidence', text: { key: 'phone.msg.welcome' }, atSeconds: 1 }])).toEqual([]);
+  });
+
+  it('announces reading and silently seen keys so a save can capture them', () => {
+    const inbox = new PhoneInbox();
+    inbox.push([
+      { key: 'm1', kind: 'task', text: { key: 'phone.msg.welcome' }, atSeconds: 1 },
+      { key: 'm2', kind: 'task', text: { key: 'phone.msg.welcome' }, atSeconds: 2 },
+    ]);
+    const changes: ReturnType<PhoneInbox['snapshot']>[] = [];
+    inbox.events.on('changed', () => changes.push(inbox.snapshot()));
+
+    inbox.markAllRead();
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.messages.every((m) => m.read)).toBe(true);
+
+    inbox.markAllRead(); // already all read: no change event
+    expect(changes).toHaveLength(1);
+
+    inbox.markSeen(['silent:task_open']);
+    expect(changes).toHaveLength(2);
+    expect(changes[1]!.seen).toContain('silent:task_open');
+
+    inbox.markSeen(['silent:task_open']); // already seen: no change event
+    expect(changes).toHaveLength(2);
+  });
+
+  it('announces one complete change after a journal sync that marks keys seen and adds messages', () => {
+    const objective = (objectiveId: string, status: JournalObjectiveView['status']): JournalObjectiveView => ({
+      objectiveId,
+      missionId: 'mission',
+      textKey: 'inv.obj.hear_concern',
+      status,
+      kind: 'find_out',
+      accounts: 0,
+    });
+    const journal = (...objectives: JournalObjectiveView[]): JournalView => ({
+      missions: [],
+      clues: [],
+      objectives,
+      evidence: [],
+      observations: [],
+    });
+
+    const inbox = new PhoneInbox();
+    expect(inbox.syncJournal(journal(objective('obj_a', 'available')), 600, 100).map((m) => m.key)).toEqual(['obj:obj_a:open']);
+
+    const changes: ReturnType<PhoneInbox['snapshot']>[] = [];
+    inbox.events.on('changed', () => changes.push(inbox.snapshot()));
+
+    // obj_a becomes active (silent) and obj_b appears (message): both must land before the single change event.
+    const added = inbox.syncJournal(journal(objective('obj_a', 'active'), objective('obj_b', 'available')), 601, 101);
+    expect(added.map((m) => m.key)).toEqual(['obj:obj_b:open']);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.messages.map((m) => m.key)).toEqual(expect.arrayContaining(['obj:obj_a:open', 'obj:obj_b:open']));
+    expect(changes[0]!.seen).toEqual(
+      expect.arrayContaining(['obj:obj_a:available', 'obj:obj_a:active', 'obj:obj_b:available', 'obj:obj_b:open']),
+    );
   });
 
   it('round-trips through a real checkpoint (Act 2 only) and refuses junk', () => {

@@ -125,7 +125,8 @@ export function validateInvestigationContent(content: InvestigationContent, opti
   }
 
   // Objectives
-  const claimSources = sourcesByClaim(content);
+  const claimSources = sourcesByClaim(content, false);
+  const firsthandSources = sourcesByClaim(content, true);
   for (const o of objectives.values()) {
     const path = `objectives.${o.id}`;
     textKey(o.textKey, path);
@@ -140,9 +141,12 @@ export function validateInvestigationContent(content: InvestigationContent, opti
     }
     // Soft-lock guard: an essential discover/corroborate objective that simply expires when its source is lost needs
     // sources in two independence groups in every variant where its claim is true. `partial`/`fallback` degrade.
+    // Counted as the runtime counts them: any access for a discover objective (a hearsay lead satisfies it), firsthand
+    // only for a corroborate objective (corroboration and its reachability check ignore hearsay and belief).
     if (o.essential && o.onSourceUnavailable === 'expire' && r.kind !== 'report_claim') {
+      const sources = r.kind === 'corroborate_claim' ? firsthandSources : claimSources;
       for (const v of variants.values()) {
-        const groups = claimSources.get(v.id)?.get(r.claimId) ?? new Set<string>();
+        const groups = sources.get(v.id)?.get(r.claimId) ?? new Set<string>();
         if (v.truth[r.claimId] && groups.size < 2) {
           add('single_source_essential', `${path}`, `In variant "${v.id}" only ${groups.size} independent source(s) and no graceful outcome`);
         }
@@ -186,8 +190,11 @@ export function validateInvestigationContent(content: InvestigationContent, opti
   return issues;
 }
 
-/** variantId -> claimId -> independence groups of the NPCs who hold knowledge of it in that variant. */
-function sourcesByClaim(content: InvestigationContent): Map<string, Map<string, Set<string>>> {
+/**
+ * variantId -> claimId -> independence groups of the NPCs who hold knowledge of it in that variant. With
+ * `firsthandOnly`, hearsay and belief are left out (what can corroborate a claim at runtime).
+ */
+function sourcesByClaim(content: InvestigationContent, firsthandOnly: boolean): Map<string, Map<string, Set<string>>> {
   const kById = new Map(content.knowledge.map((k) => [k.id, k]));
   const out = new Map<string, Map<string, Set<string>>>();
   for (const v of content.variants) {
@@ -195,7 +202,7 @@ function sourcesByClaim(content: InvestigationContent): Map<string, Map<string, 
     for (const a of v.assignments) {
       for (const kid of a.knowledgeIds) {
         const k = kById.get(kid);
-        if (!k) continue;
+        if (!k || (firsthandOnly && k.access !== 'firsthand')) continue;
         let set = perClaim.get(k.claimId);
         if (!set) perClaim.set(k.claimId, (set = new Set()));
         set.add(k.independenceGroupId);
