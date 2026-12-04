@@ -187,6 +187,29 @@ describe('solvability checks catch broken scenarios', () => {
     expect(codes(s)).toEqual(expect.arrayContaining(['no_reliable_lead', 'truth_unknowable', 'report_unverifiable']));
   });
 
+  it('rejects an objective whose effective window has no playable time instead of counting sources', () => {
+    const s = base();
+    const defs = s.content.missions.flatMap((m) => m.objectives) as unknown as {
+      id: string;
+      window?: { opensAtMinutes?: number; closesAtMinutes?: number };
+    }[];
+    const report = defs.find((o) => o.id === OBJ_REPORT)!;
+    // Opens at the clock start, but closes before the investigation becomes playable (09:00).
+    report.window = { opensAtMinutes: 8 * 60 + 30, closesAtMinutes: 8 * 60 + 45 };
+    expect(codes(s)).toEqual(['no_playable_window']);
+  });
+
+  it('rejects an objective window that ends exactly when it becomes playable', () => {
+    const s = base();
+    const defs = s.content.missions.flatMap((m) => m.objectives) as unknown as {
+      id: string;
+      window?: { opensAtMinutes?: number; closesAtMinutes?: number };
+    }[];
+    const report = defs.find((o) => o.id === OBJ_REPORT)!;
+    report.window = { closesAtMinutes: 9 * 60 }; // investigation start is 09:00, so the window is empty
+    expect(codes(s)).toEqual(['no_playable_window']);
+  });
+
   it('rejects a false claim held as if seen, and an antagonist holding knowledge', () => {
     const s = base();
     const k = s.content.knowledge as unknown as { access: string; id: string }[];

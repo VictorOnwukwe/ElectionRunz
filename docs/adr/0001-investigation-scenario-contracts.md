@@ -120,7 +120,7 @@ Investigation will persist as `InvestigationSnapshotV1` (scenario state, RNG str
 
 - A client-only game cannot hide state from developer tools. The guarantee is only that production UI, logs and the journal projection never read hidden fields; debug views are development-only.
 - The example fixture is contract test data with placeholder text keys, not release content.
-- The validator proves structural soundness, not timing solvability under every seed; the seed sweep (Prompt 41) covers that.
+- The validator proves structural soundness, not timing solvability under every seed; the seed sweep (Prompt 41) covers that. The solvability guard rejects an objective whose effective window (after investigation start and close clamping) has no positive playable span, and counts a source only when it reliably overlaps that window by a positive lead.
 
 ## Migration path
 

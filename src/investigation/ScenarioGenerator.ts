@@ -138,6 +138,7 @@ export type ScenarioIssueCode =
   | 'antagonist_has_knowledge'
   | 'threat_mismatch'
   | 'duplicate_cast'
+  | 'no_playable_window'
   | 'revision_unrecoverable';
 
 export interface ScenarioIssue {
@@ -382,6 +383,8 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
   const variant = s.content.variants[0]!;
   const kById = new Map(s.content.knowledge.map((k) => [k.id, k]));
   const toElapsed = (minutes: number) => (minutes - timing.clockStartMinutes) * 60;
+  /** A window only exists for solvability when it covers a positive span of playable time. */
+  const hasPlayableWindow = (window: Interval) => window.until > window.from;
 
   const ids = s.cast.map((b) => b.npcId);
   if (new Set(ids).size !== ids.length) add('duplicate_cast', 'A person fills two cast slots');
@@ -390,11 +393,14 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
   /** Reliable sources of a claim (optionally firsthand only), as their independence groups with coverage. */
   const sourcesFor = (claimId: string, firsthandOnly: boolean, window: Interval) => {
     const groups = new Set<string>();
+    if (!hasPlayableWindow(window)) return groups;
+    const requiredLead = Math.min(minLead, window.until - window.from);
     for (const b of s.cast) {
       const presence = reliablePresence(b.schedule, end);
       if (!presence) continue;
       const overlap = Math.min(presence.until, window.until) - Math.max(presence.from, window.from);
-      if (overlap < Math.min(minLead, window.until - window.from)) continue;
+      // Every counted source must be reliably present for a positive part of the objective's playable window.
+      if (overlap <= 0 || overlap < requiredLead) continue;
       for (const kid of b.knowledgeIds) {
         const k = kById.get(kid);
         if (!k || k.claimId !== claimId || k.access === 'belief' || (firsthandOnly && k.access !== 'firsthand')) continue;
@@ -421,6 +427,11 @@ export function checkScenarioSolvability(s: GeneratedScenario, timing: ScenarioT
         from: Math.max(start, o.window?.opensAtMinutes !== undefined ? toElapsed(o.window.opensAtMinutes) : 0),
         until: Math.min(end, o.window?.closesAtMinutes !== undefined ? toElapsed(o.window.closesAtMinutes) : end),
       };
+      // No playable time means no source can satisfy this objective. Reject it before counting anyone as a source.
+      if (!hasPlayableWindow(window)) {
+        add('no_playable_window', `${o.id}: its window ends before it has any playable time`);
+        continue;
+      }
       if (o.requirement.kind === 'discover_claim' && sourcesFor(claimId, false, window).size === 0) {
         add('no_reliable_lead', `${o.id}: nobody reliably present can tell the player "${claimId}"`);
       }
