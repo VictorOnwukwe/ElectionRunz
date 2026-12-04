@@ -66,7 +66,7 @@ Variants are a small, authored, finite set of broad fictional conditions. There 
 
 ### 5. NPC availability and fallback
 
-`NpcAvailability`: `available`, `busy`/`private` (brief acknowledgement, defer), `away` (returns), `gone` (not this run). `resolveSources` lists who can still give an objective's claim (ignoring `gone`, marking non-independent options). With nobody left, the objective's authored `onSourceUnavailable` applies: `partial`, `expire` or `fallback` to another objective. The validator rejects an essential discover/corroborate objective that would simply `expire` while its claim has fewer than two independent source groups in any variant where it is true.
+`NpcAvailability`: `available`, `busy`/`private` (brief acknowledgement, defer), `away` (returns), `gone` (not this run). `resolveSources` lists who can still give an objective's claim (ignoring `gone`, marking non-independent options). With nobody left, the objective's authored `onSourceUnavailable` applies: `partial`, `expire` or `fallback` to another objective. The validator rejects an essential discover/corroborate objective that would simply `expire` while its claim has fewer than two independent source groups in any variant where it is true. Groups are counted as the runtime counts them: any access for a discover objective (a hearsay lead satisfies it), firsthand only for a corroborate objective (hearsay and belief never corroborate).
 
 ### 6. Dialogue
 
